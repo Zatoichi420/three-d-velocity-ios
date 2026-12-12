@@ -132,6 +132,10 @@ namespace TDV
 				addKey(Aircraft.Action.stopSAPI, Key.Q);
 				addKey(Aircraft.Action.decreaseMusicVolume, Key.F6);
 				addKey(Aircraft.Action.increaseMusicVolume, Key.F7);
+				addKey(Aircraft.Action.decreaseSoundVolume, Key.LeftShift, Key.F6);
+				addKey(Aircraft.Action.increaseSoundVolume, Key.LeftShift, Key.F7);
+				addKey(Aircraft.Action.decreaseVoiceVolume, Key.LeftAlt, Key.F6);
+				addKey(Aircraft.Action.increaseVoiceVolume, Key.LeftAlt, Key.F7);
 			}
 
 			if (device == Device.both
@@ -290,6 +294,9 @@ namespace TDV
 				return "";
 			return Common.returnSvOrSr(() =>
 			{
+				// Actions added after the original recordings have no keymapN.wav, so they only appear with a screen reader.
+				if (a > (long)Aircraft.Action.deCloak)
+					return "";
 				return ("keymap" + a + ".wav");
 			}, () =>
 			{
@@ -327,43 +334,90 @@ namespace TDV
 			s.Close();
 		}
 
+		/// <summary>
+		/// Loads the saved key maps. Actions the files don't mention (for example ones added in a newer version
+		/// of the game) keep their default keys, so updating never throws away the player's own key choices.
+		/// </summary>
+		/// <returns>False if a file could not be read, in which case the defaults are used.</returns>
 		public static bool readFromFile()
 		{
-			try
-			{
-				if (!File.Exists(keyMapFile))
-				{
-					initialize();
-					return true;
+			bool ok = true;
+			initialize(Device.keyboard);
+			if (File.Exists(keyMapFile)) {
+				try {
+					using (BinaryReader s = new BinaryReader(new FileStream(keyMapFile, FileMode.Open, FileAccess.Read))) {
+						while (s.BaseStream.Length - s.BaseStream.Position >= 20) {
+							int i = s.ReadInt32();
+							long m = s.ReadInt64(), r = s.ReadInt64();
+							if (i >= 0 && i < keysData.Length) {
+								keysData[i].modifier = m;
+								keysData[i].real = r;
+							}
+						}
+					}
 				}
-				BinaryReader s = new BinaryReader(new FileStream(keyMapFile, FileMode.Open));
-				int i = 0;
-				for (i = 0; i <= keysData.Length - 1; i++)
-					addKey((Aircraft.Action)s.ReadInt32() + 1,
-										  (Key)s.ReadInt64(), (Key)s.ReadInt64());
-				s.Close();
-				s = null;
+				catch (Exception) {
+					initialize(Device.keyboard);
+					ok = false;
+				}
+			}
 
-				if (!File.Exists(joystickKeymapFile))
-				{
-					initialize(Device.joystick); //loaded keyboard, but js doesn't exist: use this controller's defaults
+			initialize(Device.joystick);
+			if (File.Exists(joystickKeymapFile)) {
+				try {
+					using (BinaryReader s = new BinaryReader(new FileStream(joystickKeymapFile, FileMode.Open, FileAccess.Read))) {
+						while (s.BaseStream.Length - s.BaseStream.Position >= 20) {
+							int i = s.ReadInt32();
+							s.ReadInt64();
+							long r = s.ReadInt64();
+							if (i >= 0 && i < joystickData.Length) {
+								joystickData[i].modifier = 0;
+								joystickData[i].real = r;
+							}
+						}
+					}
+				}
+				catch (Exception) {
+					initialize(Device.joystick);
+					ok = false;
+				}
+			}
+			return ok;
+		}
+
+		/// <summary>
+		/// True if a modifier key is held down. Either SHIFT, CTRL or ALT counts, whichever side was saved in the key map.
+		/// </summary>
+		public static bool isModifierDown(Key m)
+		{
+			switch (m) {
+				case Key.LeftShift:
+				case Key.RightShift:
+					return DXInput.isKeyHeldDown(Key.LeftShift, false) || DXInput.isKeyHeldDown(Key.RightShift, false);
+				case Key.LeftControl:
+				case Key.RightControl:
+					return DXInput.isKeyHeldDown(Key.LeftControl, false) || DXInput.isKeyHeldDown(Key.RightControl, false);
+				case Key.LeftAlt:
+				case Key.RightAlt:
+					return DXInput.isKeyHeldDown(Key.LeftAlt, false) || DXInput.isKeyHeldDown(Key.RightAlt, false);
+				default:
+					return DXInput.isKeyHeldDown(m, false);
+			}
+		}
+
+		/// <summary>
+		/// True if another action uses this same key together with a modifier, and that modifier is held down.
+		/// Used so that pressing SHIFT+F6 does what SHIFT+F6 is for, and not also what F6 on its own does.
+		/// </summary>
+		public static bool isOtherModifierHeld(long key, Aircraft.Action exclude)
+		{
+			for (int i = 0; i < keysData.Length; i++) {
+				if (i + 1 == (int)exclude || keysData[i].real != key || keysData[i].modifier <= 0)
+					continue;
+				if (isModifierDown((Key)keysData[i].modifier))
 					return true;
-				}
-				s = new BinaryReader(new FileStream(joystickKeymapFile, FileMode.Open));
-				for (i = 0; i <= joystickData.Length - 1; i++)
-				{
-					Aircraft.Action a = (Aircraft.Action)s.ReadInt32() + 1;
-					s.ReadInt64();
-					int k = (int)s.ReadInt64();
-					addKey(a, k);
-				}
-				return true;
 			}
-			catch
-			{
-				initialize();
-				return false;
-			}
+			return false;
 		}
 
 		////Returns true if another modifier for this same key assignment is pressed,
@@ -384,27 +438,12 @@ namespace TDV
 		//key as their .real properties.
 		public static KeyData[] getAllAssignmentsFor(long k, Aircraft.Action exclude)
 		{
-			KeyData[] theKeys = new KeyData[keysData.Length];
-			int index = 0;
-			KeyData kd;
-			for (index = 0; index < keysData.Length; index++)
-			{
-				kd = keysData[index];
-				if (index + 1 != (int)exclude
-					&& k == kd.real)
-				{
-					theKeys[index] = kd;
-					index++;
-				}
+			System.Collections.Generic.List<KeyData> found = new System.Collections.Generic.List<KeyData>();
+			for (int index = 0; index < keysData.Length; index++) {
+				if (index + 1 != (int)exclude && k == keysData[index].real)
+					found.Add(keysData[index]);
 			}
-			if (index == 0)
-				return (null);
-			else
-			{
-				KeyData[] dest = new KeyData[index + 1];
-				theKeys.CopyTo(dest, 0);
-				return dest;
-			}
+			return found.Count == 0 ? null : found.ToArray();
 		}
 
 		public static void deleteKeymap(Device device)

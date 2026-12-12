@@ -81,6 +81,7 @@ namespace TDV
 			Common.mainGUI = this;
 			Common.guiHandle = this.Handle;
 			DSound.initialize(Addendums.File.commonAppPath);
+			Common.applySavedVolumes();
 			DXInput.DInputInit(this.Handle);
 			this.Deactivate += new EventHandler(GUI_Deactivate);
 			this.Activated += new EventHandler(GUI_Activated);

@@ -396,7 +396,25 @@ internal static partial class Program
 		b.OutputDevice = null;
 		b.Save();
 		check("back to the system default", AudioSettings.Load(folder).OutputDevice == null);
+		check("defaults: sound and voice volume 100 percent", b.SoundVolume == 100 && b.VoiceVolume == 100);
+		b.SoundVolume = 70;
+		b.VoiceVolume = 150;
+		b.Save();
+		AudioSettings c = AudioSettings.Load(folder);
+		check("saved: sound 70, voice 150 percent", c.SoundVolume == 70 && c.VoiceVolume == 150);
+		c.SoundVolume = 300;
+		c.VoiceVolume = -5;
+		check("volumes are kept in range", c.SoundVolume == 100 && c.VoiceVolume == 0);
+		File.AppendAllText(Path.Combine(folder, AudioSettings.FileName), "soundvolume=loud\n");
+		check("a damaged volume line gives the default", AudioSettings.Load(folder).SoundVolume == 100);
 		Directory.Delete(folder, true);
+
+		short[] pcm = { 1000, -1000, 30000, -30000 };
+		VoicePlayer.ApplyGain(pcm, pcm.Length, 0.5f);
+		check("voice volume 50 percent halves samples", pcm[0] == 500 && pcm[1] == -500 && pcm[2] == 15000);
+		pcm = new short[] { 1000, 30000, -30000 };
+		VoicePlayer.ApplyGain(pcm, pcm.Length, 2f);
+		check("voice volume 200 percent doubles and clips", pcm[0] == 2000 && pcm[1] == short.MaxValue && pcm[2] == short.MinValue);
 
 		IList<string> outputs = OpenAlDevices.Outputs();
 		IList<string> inputs = OpenAlDevices.Inputs();

@@ -299,7 +299,29 @@ namespace BPCSharedComponent.ExtendedAudio
 		/// <param name="v">The volume to set the sounds to.</param>
 		public static void setVolumeOfSounds(float v)
 		{
-			backend.SetVolume(AudioChannel.main, v);
+			soundsLevel = v;
+			backend.SetVolume(AudioChannel.main, soundsLevel * userSoundVolume);
+		}
+
+		private static float soundsLevel = 1.0f, userSoundVolume = 1.0f;
+
+		/// <summary>
+		/// Sets the player's own game sound volume, from 0 to 1. It scales the game sounds on top of the
+		/// muting and lowering the game does itself (setVolumeOfSounds), so the two never undo each other.
+		/// </summary>
+		public static void setUserSoundVolume(float v)
+		{
+			userSoundVolume = Math.Max(0.0f, Math.Min(1.0f, v));
+			if (backend != null)
+				backend.SetVolume(AudioChannel.main, soundsLevel * userSoundVolume);
+		}
+
+		/// <summary>
+		/// The player's own game sound volume, from 0 to 1.
+		/// </summary>
+		public static float getUserSoundVolume()
+		{
+			return userSoundVolume;
 		}
 	}
 }

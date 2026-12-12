@@ -90,6 +90,7 @@ namespace TDV
 					udp = null;
 				}
 				running = true;
+				System.Diagnostics.Trace.WriteLine("Voice chat started with " + server + (udp != null ? ", trying UDP" : ", game connection only"));
 				thread = new Thread(run) { IsBackground = true, Name = "Voice chat" };
 				thread.Start();
 				if (udp != null) {
@@ -171,7 +172,8 @@ namespace TDV
 			OpenAlCapture mic = null;
 			VoiceEncoder encoder = new VoiceEncoder();
 			short[] buffer = new short[VoiceFormat.SampleRate];
-			bool talking = false, warnedNoMic = false;
+			bool talking = false, warnedNoMic = false, warnedSilent = false;
+			int peak = 0, recorded = 0;
 			try {
 				cues = PlatformServices.Audio.CreateStream(AudioChannel.alwaysLoud, VoiceFormat.SampleRate, 1);
 			}
@@ -198,6 +200,8 @@ namespace TDV
 						if (mic != null) {
 							mic.Start();
 							talking = true;
+							peak = 0;
+							recorded = 0;
 							cue(true);
 						}
 					}
@@ -205,6 +209,7 @@ namespace TDV
 						int n = Math.Min(mic.Available, buffer.Length);
 						if (n > 0) {
 							mic.Read(buffer, n);
+							measure(buffer, n, ref peak, ref recorded);
 							foreach (List<byte[]> packet in encoder.Add(buffer, n))
 								send(packet);
 						}
@@ -213,6 +218,7 @@ namespace TDV
 							n = Math.Min(mic.Available, buffer.Length);
 							if (n > 0) {
 								mic.Read(buffer, n);
+								measure(buffer, n, ref peak, ref recorded);
 								foreach (List<byte[]> packet in encoder.Add(buffer, n))
 									send(packet);
 							}
@@ -221,6 +227,14 @@ namespace TDV
 								send(last);
 							talking = false;
 							cue(false);
+							System.Diagnostics.Trace.WriteLine("Voice chat: sent " + recorded + " samples, loudest " + peak + ", " + (usingUdp ? "over UDP" : "over the game connection"));
+							if (recorded == 0 && !warnedSilent) {
+								warnedSilent = true;
+								SapiSpeech.speak("Your microphone didn't record anything. " + micPermissionHint(), SapiSpeech.SpeakFlag.interruptable);
+							} else if (recorded >= VoiceFormat.SampleRate / 2 && peak < silentPeak && !warnedSilent) {
+								warnedSilent = true;
+								SapiSpeech.speak("Your microphone is only sending silence. " + micPermissionHint(), SapiSpeech.SpeakFlag.interruptable);
+							}
 						}
 					}
 					foreach (VoicePlayer p in talkers.Values)
@@ -234,6 +248,32 @@ namespace TDV
 			mic?.Dispose();
 			cues?.Dispose();
 			cues = null;
+		}
+
+		/// <summary>A recording whose loudest sample stays under this is treated as silence (out of 32767).</summary>
+		private const int silentPeak = 20;
+
+		private static void measure(short[] samples, int count, ref int peak, ref int recorded)
+		{
+			for (int i = 0; i < count; i++) {
+				int v = Math.Abs((int)samples[i]);
+				if (v > peak)
+					peak = v;
+			}
+			recorded += count;
+		}
+
+		/// <summary>
+		/// Where to look when the microphone gives nothing but silence, which is what the system does when the game
+		/// isn't allowed to use it.
+		/// </summary>
+		private static String micPermissionHint()
+		{
+			if (OperatingSystem.IsWindows())
+				return "Check that Windows lets desktop apps use the microphone, under Settings, Privacy and security, Microphone, and that the right microphone is chosen under Audio devices in Options.";
+			if (OperatingSystem.IsMacOS())
+				return "Check that 3D Velocity is allowed to use the microphone, under System Settings, Privacy and Security, Microphone, and that the right microphone is chosen under Audio devices in Options.";
+			return "Check that the microphone isn't muted and that the right one is chosen under Audio devices in Options.";
 		}
 
 		private static void send(List<byte[]> frames)

@@ -159,7 +159,12 @@ namespace TDV
 			removeBot,
 			endStrafe,
 			cloak,
-			deCloak
+			deCloak,
+			// Added in 2026. New actions go at the end so saved key maps keep their meaning.
+			increaseSoundVolume,
+			decreaseSoundVolume,
+			increaseVoiceVolume,
+			decreaseVoiceVolume
 		}
 
 
@@ -1140,29 +1145,20 @@ namespace TDV
 				return false;
 			if (keyOnce) {
 				if ((assignment[0] == -1
-					|| DXInput.isKeyHeldDown((Key)(assignment[0]), false)
+					? !KeyMap.isOtherModifierHeld(assignment[1], theAction)
+					: KeyMap.isModifierDown((Key)assignment[0])
 					) && DXInput.isFirstPress((Key)(assignment[1]), false))
 					return true; //key once
 			} else { //if not keyOnce
 				if (assignment[0] == -1) {
-					if (DXInput.isKeyHeldDown((Key)assignment[1], false)) {
-						KeyData[] possibleHolds =
-							KeyMap.getAllAssignmentsFor(assignment[1],
-							theAction); //get all other commands that have this key assigned
-						if (possibleHolds != null) {
-							foreach (KeyData kd in possibleHolds) {
-								if (kd.modifier != -1
-									&& DXInput.isKeyHeldDown((Key)kd.modifier, false))
-									return false; //don't assign anything,
-												  //since another modifier for this key is being held down and we're going to
-												  //register another action
-							} //for
-						} //if possibleHolds != null
+					// Don't fire if another action uses this key with a modifier that is held,
+					// since that other action is the one being asked for (Shift+F6 rather than F6).
+					if (DXInput.isKeyHeldDown((Key)assignment[1], false)
+						&& !KeyMap.isOtherModifierHeld(assignment[1], theAction))
 						return true;
-					} //if the key is held down
 				} else { //if modifier defined
-					if ((DXInput.isKeyHeldDown((Key)assignment[0], false))
-						&& (DXInput.isKeyHeldDown((Key)assignment[1], false)))
+					if (KeyMap.isModifierDown((Key)assignment[0])
+						&& DXInput.isKeyHeldDown((Key)assignment[1], false))
 						return true; //if both key and modifier held
 				} //if modifier defined
 			} //if not keyOnce
@@ -3681,6 +3677,10 @@ weapon.firingRange);
 					check(Action.exitGame, true);
 					check(Action.decreaseMusicVolume);
 					check(Action.increaseMusicVolume);
+					check(Action.decreaseSoundVolume, true);
+					check(Action.increaseSoundVolume, true);
+					check(Action.decreaseVoiceVolume, true);
+					check(Action.increaseVoiceVolume, true);
 					if (Options.isPlayingOnline) {
 						check(Action.chat, true);
 						check(Action.whoIs, true);
@@ -3942,6 +3942,18 @@ weapon.firingRange);
 						break;
 					case Action.increaseMusicVolume:
 						Common.increaseMusicVolume();
+						break;
+					case Action.increaseSoundVolume:
+						Common.increaseSoundVolume();
+						break;
+					case Action.decreaseSoundVolume:
+						Common.decreaseSoundVolume();
+						break;
+					case Action.increaseVoiceVolume:
+						Common.increaseVoiceVolume();
+						break;
+					case Action.decreaseVoiceVolume:
+						Common.decreaseVoiceVolume();
 						break;
 					case Action.optionsMenu:
 						optionsMenu();
@@ -5465,4 +5477,4 @@ weapon.firingRange);
 
 
 	} //class
-} //namespace
+} //namespace
