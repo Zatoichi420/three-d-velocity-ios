@@ -44,6 +44,9 @@ namespace TDV
 		private bool shutDownAndInstall = false;
 		private bool pressedEnter;
 		private bool pwd = false;
+		private String inputLabel;
+		[DllImport("user32.dll")]
+		private static extern IntPtr GetForegroundWindow();
 		private TableLayoutPanel tableLayoutPanel1;
 		private Button BtnLeave;
 		private Button BtnSend;
@@ -131,8 +134,9 @@ namespace TDV
 			this.textBox1.Location = new System.Drawing.Point(270, 128);
 			this.textBox1.Name = "textBox1";
 			this.textBox1.Size = new System.Drawing.Size(362, 20);
+			this.textBox1.AccessibleName = "Edit text";
+			this.textBox1.AccessibleRole = System.Windows.Forms.AccessibleRole.Text;
 			this.textBox1.TabIndex = 0;
-			this.textBox1.TabStop = false;
 			this.textBox1.Visible = false;
 			this.textBox1.TextChanged += new System.EventHandler(this.textBox1_TextChanged);
 			// 
@@ -293,9 +297,34 @@ namespace TDV
 				defaultText = "";
 			if (pwd)
 				this.textBox1.PasswordChar = '*';
+			// A name for the screen reader to say with the box, like the chat room's "Message" box, which can be reviewed.
+			textBox1.AccessibleName = String.IsNullOrEmpty(inputLabel) ? (pwd ? "Password" : "Edit text") : inputLabel;
 			this.textBox1.Text = defaultText;
 			textBox1.Visible = true;
-			textBox1.Focus();
+			// Make the box the window's focused control the way WinForms expects (Focus() alone can leave the
+			// screen reader's focus on the window after the previous box handed the focus back to the form),
+			// so the screen reader treats it as the edit box being typed in and can review it.
+			this.Activate();
+			this.ActiveControl = textBox1;
+			textBox1.Select();
+			textBox1.Select(textBox1.TextLength, 0);
+			System.Diagnostics.Trace.WriteLine("Text box opened (" + textBox1.AccessibleName + "): has focus " + textBox1.Focused
+				+ ", window in front " + (GetForegroundWindow() == this.Handle));
+		}
+
+		/// <summary>
+		/// F2 has the game read what is in the text box, in case the screen reader can't.
+		/// </summary>
+		private void sayTextBox()
+		{
+			String text = textBox1.Text;
+			String said = textBox1.AccessibleName + ", "
+				+ (text.Length == 0 ? "blank" : pwd ? text.Length + (text.Length == 1 ? " character" : " characters") : text);
+			// Off the window's thread, as purge waits for the voice to stop.
+			ThreadPool.QueueUserWorkItem(_ => {
+				SapiSpeech.purge();
+				SapiSpeech.speak(said);
+			});
 		}
 
 		private void textBox1_TextChanged(object sender, EventArgs e)
@@ -319,6 +348,9 @@ namespace TDV
 				this.Focus();
 				defaultText = "";
 				pressedEnter = true;
+			} else if (e.KeyData == Keys.F2) {
+				e.Handled = true;
+				sayTextBox();
 			} else
 				e.Handled = false;
 		}
@@ -369,7 +401,13 @@ namespace TDV
 		/// <returns>The string entered, empty or null if nothing was entered</returns>
 		public String receiveInput(String defaultText, bool password)
 		{
+			return receiveInput(defaultText, password, null);
+		}
+
+		public String receiveInput(String defaultText, bool password, String label)
+		{
 			this.defaultText = defaultText;
+			inputLabel = label;
 			pwd = password;
 			SapiSpeech.enableJAWSHook();
 			pressedEnter = false;

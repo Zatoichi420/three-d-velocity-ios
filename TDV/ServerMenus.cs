@@ -79,15 +79,15 @@ namespace TDV
 		private static void changePassword()
 		{
 			SapiSpeech.speak("Enter your current password, or the one-time code an admin gave you.", SapiSpeech.SpeakFlag.interruptable);
-			String current = Common.mainGUI.receiveInput("", true);
+			String current = Common.mainGUI.receiveInput("", true, "Current password");
 			if (String.IsNullOrEmpty(current))
 				return;
 			SapiSpeech.speak("Enter your new password. It needs at least 6 characters.", SapiSpeech.SpeakFlag.interruptable);
-			String replacement = Common.mainGUI.receiveInput("", true);
+			String replacement = Common.mainGUI.receiveInput("", true, "New password");
 			if (String.IsNullOrEmpty(replacement))
 				return;
 			SapiSpeech.speak("Enter your new password again.", SapiSpeech.SpeakFlag.interruptable);
-			String again = Common.mainGUI.receiveInput("", true);
+			String again = Common.mainGUI.receiveInput("", true, "New password again");
 			if (again == null)
 				return;
 			if (again != replacement) {

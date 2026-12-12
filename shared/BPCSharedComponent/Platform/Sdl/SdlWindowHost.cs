@@ -15,7 +15,7 @@ namespace BPCSharedComponent.Platform.Sdl
 	/// <summary>
 	/// A line of text being typed into the game window (a name, a server address, a chat message).
 	/// SDL has no accessible text box, so the window speaks each character as it is typed instead:
-	/// backspace says the character it removed, and the up or down arrow reads the whole line.
+	/// backspace says the character it removed, and the up or down arrow (or F2) reads the whole line.
 	/// </summary>
 	public sealed class TextEntry
 	{
@@ -37,8 +37,17 @@ namespace BPCSharedComponent.Platform.Sdl
 		/// <summary>Called when ESCAPE is pressed. The entry ends.</summary>
 		public Action Escape;
 
-		/// <summary>Called when TAB is pressed, if set.</summary>
-		public Action Tab;
+		/// <summary>
+		/// Called first for every key pressed, if set, with the SDL scancode, whether SHIFT is held and the line typed so far.
+		/// Return null to let the entry handle the key as usual, or the text to say (empty to say nothing) if it was used.
+		/// </summary>
+		public Func<int, bool, string, string> KeyPressed;
+
+		/// <summary>
+		/// Called first for typed text, if set. Return null to add it to the line as usual, or the text to say
+		/// (empty to say nothing) if it was used for something else.
+		/// </summary>
+		public Func<string, string> TextTyped;
 
 		internal readonly StringBuilder Text = new StringBuilder();
 	}
@@ -102,7 +111,7 @@ namespace BPCSharedComponent.Platform.Sdl
 
 		private static string describe(TextEntry e, string text)
 		{
-			string label = e.Password ? "Password" : e.Label;
+			string label = e.Password && e.Label == "Edit text" ? "Password" : e.Label;
 			if (text.Length == 0)
 				return label + ", blank";
 			return label + ", " + (e.Password ? text.Length + " characters" : text);
@@ -147,7 +156,7 @@ namespace BPCSharedComponent.Platform.Sdl
 						typed(SDL.FromUtf8(e.text));
 						break;
 					case SDL.EVENT_KEY_DOWN:
-						keyDown((int)e.keyScancode);
+						keyDown((int)e.keyScancode, (e.keyMod & 0x0003) != 0); // SDL_KMOD_LSHIFT | SDL_KMOD_RSHIFT
 						break;
 				}
 			}
@@ -176,16 +185,31 @@ namespace BPCSharedComponent.Platform.Sdl
 			if (string.IsNullOrEmpty(text))
 				return;
 			TextEntry current;
-			lock (entryLock) {
+			lock (entryLock)
 				current = entry;
-				if (current == null)
+			if (current == null)
+				return;
+			if (current.TextTyped != null) {
+				string handled = null;
+				try {
+					handled = current.TextTyped(text);
+				} catch (Exception) {
+				}
+				if (handled != null) {
+					if (handled.Length > 0)
+						say(handled);
+					return;
+				}
+			}
+			lock (entryLock) {
+				if (entry != current)
 					return;
 				current.Text.Append(text);
 			}
 			say(current.Password ? "star" : nameOf(text));
 		}
 
-		private void keyDown(int scancode)
+		private void keyDown(int scancode, bool shift)
 		{
 			TextEntry current;
 			string line;
@@ -194,6 +218,19 @@ namespace BPCSharedComponent.Platform.Sdl
 				if (current == null)
 					return;
 				line = current.Text.ToString();
+			}
+			if (current.KeyPressed != null) {
+				string handled = null;
+				try {
+					handled = current.KeyPressed(scancode, shift, line);
+				} catch (Exception) {
+					// A review key must never take down the event loop.
+				}
+				if (handled != null) {
+					if (handled.Length > 0)
+						say(handled);
+					return;
+				}
 			}
 			switch (scancode) {
 				case 40: // Return
@@ -232,10 +269,8 @@ namespace BPCSharedComponent.Platform.Sdl
 					break;
 				case 81: // Down
 				case 82: // Up
+				case 59: // F2, the same key as on Windows
 					say(line.Length == 0 ? "blank" : current.Password ? line.Length + " characters" : line);
-					break;
-				case 43: // Tab
-					current.Tab?.Invoke();
 					break;
 			}
 		}

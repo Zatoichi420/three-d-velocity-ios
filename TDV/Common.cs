@@ -693,13 +693,13 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 					return;
 				}
 				SapiSpeech.speak("Enter your call sign. This is how you'll be known on the server.", SapiSpeech.SpeakFlag.interruptable);
-				String callSign = Common.mainGUI.receiveInput(SavedServers.callSignFor(ip), false).Trim();
+				String callSign = Common.mainGUI.receiveInput(SavedServers.callSignFor(ip), false, "Call sign").Trim();
 				if (callSign.Equals("")) {
 					menuNotifier.Set();
 					return;
 				}
 				SapiSpeech.speak("Enter your password. If your call sign isn't registered on this server yet, this registers it and saves your stats. Leave it blank to play as a guest. Don't use a password you use anywhere else.", SapiSpeech.SpeakFlag.interruptable);
-				String password = Common.mainGUI.receiveInput(SavedServers.passwordFor(ip), true) ?? "";
+				String password = Common.mainGUI.receiveInput(SavedServers.passwordFor(ip), true, "Password") ?? "";
 				Options.ipOrDomain = ip;
 				Options.callSign = callSign;
 				Options.onlinePassword = password;

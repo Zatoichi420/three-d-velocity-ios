@@ -26,6 +26,12 @@ namespace TDV
 		String receiveInput(String defaultText, bool password);
 
 		/// <summary>
+		/// As <see cref="receiveInput(String, bool)"/>, with a name for the text box that the screen reader
+		/// (or, on the Mac, the game) says when it opens, such as "Call sign".
+		/// </summary>
+		String receiveInput(String defaultText, bool password, String label);
+
+		/// <summary>
 		/// Lets the user type a line of text, starting empty.
 		/// </summary>
 		String receiveInput();

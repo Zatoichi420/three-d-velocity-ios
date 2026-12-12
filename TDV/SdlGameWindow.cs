@@ -19,15 +19,15 @@ namespace TDV
 	/// The game window on macOS (SDL3). It does what GUI.cs does on Windows: opens the window, starts
 	/// GameFlow on its own thread, and handles text entry and the multiplayer chat room. There is no
 	/// text box for a screen reader to read, so typed characters are spoken by the game itself:
-	/// backspace says what it removed, the up or down arrow reads the whole line,
-	/// and TAB in the chat room reads who is in the room.
+	/// backspace says what it removed, and the up or down arrow (or F2) reads the whole line.
+	/// In the chat room, TAB and SHIFT+TAB move between the message, the chat history and the list of who is
+	/// in the room, as on Windows, and the arrow keys read the history or the list (see ChatPanel).
 	/// </summary>
 	public sealed class SdlGameWindow : IGameWindow
 	{
 		private readonly SdlWindowHost host;
 		private readonly string title;
-		private readonly object membersLock = new object();
-		private readonly List<ChatRoomMember> members = new List<ChatRoomMember>();
+		private readonly ChatPanel chat = new ChatPanel();
 		private volatile bool inChat;
 
 		/// <summary>
@@ -67,12 +67,18 @@ namespace TDV
 
 		public String receiveInput(String defaultText, bool password)
 		{
+			return receiveInput(defaultText, password, null);
+		}
+
+		public String receiveInput(String defaultText, bool password, String label)
+		{
 			SapiSpeech.enableJAWSHook();
 			DXInput.releaseKeyboard();
 			string result = null;
 			ManualResetEventSlim done = new ManualResetEventSlim(false);
 			TextEntry entry = new TextEntry {
 				Password = password,
+				Label = string.IsNullOrEmpty(label) ? "Edit text" : label + (password ? ", secure text" : ", edit text"),
 				Enter = text => {
 					result = text;
 					done.Set();
@@ -108,6 +114,7 @@ namespace TDV
 
 		public void startChat(String caption)
 		{
+			chat.Start();
 			inChat = true;
 			host.SetTitle(caption);
 			TextEntry entry = new TextEntry {
@@ -127,8 +134,9 @@ namespace TDV
 						Client.sendCommand(CSCommon.cmd_leaveChatRoom);
 					});
 				},
-				Tab = sayMembers,
-				Label = "Chat message"
+				KeyPressed = chat.Key,
+				TextTyped = chat.Typed,
+				Label = "TAB moves between the message, the chat history and who is here. Chat message"
 			};
 			host.BeginTextEntry(entry, "");
 		}
@@ -145,35 +153,21 @@ namespace TDV
 			inChat = false;
 			if (endEntry)
 				host.EndTextEntry();
-			lock (membersLock)
-				members.Clear();
+			chat.Reset();
 			host.SetTitle(title);
 			Common.repop();
 			try { SapiSpeech.disableJAWSHook(); } catch (MissingMethodException) { }
 		}
 
-		private void sayMembers()
-		{
-			string text;
-			lock (membersLock) {
-				List<string> names = new List<string>();
-				foreach (ChatRoomMember m in members)
-					names.Add(m.name);
-				names.Sort(StringComparer.CurrentCultureIgnoreCase);
-				text = names.Count == 0 ? "Nobody else is here." : names.Count + " in the room: " + string.Join(", ", names);
-			}
-			SapiSpeech.purge();
-			SapiSpeech.speak(text);
-		}
-
 		/// <summary>
-		/// On Windows the chat history is a text box the screen reader can review; incoming messages are
-		/// already spoken by the client, so here the history is only written to the trace log.
+		/// Adds a line to the chat history, which TAB reaches in the chat room. Incoming messages are already
+		/// spoken by the client as they arrive; the history lets the player read them again.
 		/// </summary>
 		public void addToHistory(String message)
 		{
 			if (!inChat)
 				return;
+			chat.AddHistory(message);
 			System.Diagnostics.Trace.WriteLine("Chat: " + message);
 		}
 
@@ -184,22 +178,20 @@ namespace TDV
 
 		public void commit(ChatRoomMember[] newMembers)
 		{
-			lock (membersLock) {
-				members.Clear();
-				members.AddRange(newMembers);
-			}
+			List<KeyValuePair<string, string>> list = new List<KeyValuePair<string, string>>();
+			foreach (ChatRoomMember m in newMembers)
+				list.Add(new KeyValuePair<string, string>(m.id, m.name));
+			chat.SetMembers(list);
 		}
 
 		public void add(ChatRoomMember member)
 		{
-			lock (membersLock)
-				members.Add(member);
+			chat.AddMember(member.id, member.name);
 		}
 
 		public void remove(ChatRoomMember member)
 		{
-			lock (membersLock)
-				members.Remove(member);
+			chat.RemoveMember(member.id);
 		}
 	}
 }
