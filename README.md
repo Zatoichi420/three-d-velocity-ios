@@ -368,6 +368,8 @@ In flight, the options menu (O) has the announcement settings, Realistic flight 
 
 You arrive in the hangar. From there you can connect to the free-for-all game, join an existing game, start a new game (death match or team death match; you choose whether it uses realistic flight), hear stats and leaderboards, or join or create a chat room. Admins also get "Server admin".
 
+**Text boxes and chat rooms with a screen reader.** In any text box (call sign, password, addresses), F2 has the game read what you've typed, in case your screen reader can't; on Mac and Linux the up and down arrows do too. In a chat room, Tab and Shift+Tab move between the message box, the chat history and the list of who's in the room. On Windows these are normal controls for your screen reader. On Mac and Linux the game speaks them: in the history and the list, the up and down arrows move one line, Home and End go to the first and last, and in the list a letter jumps to the next name starting with it. Enter sends your message and Escape leaves the room, wherever you are.
+
 The game connects on TCP port 4444, and tries 4445, 4567, 6969 and 32000 if that fails. Voice chat uses the same port number over UDP.
 
 ## Hosting a server
