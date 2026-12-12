@@ -108,6 +108,31 @@ namespace BPCSharedComponent.Voice
 		/// <summary>A gap this long ends a stretch of talking, so the next one starts fresh.</summary>
 		public const int SilenceMs = 400;
 
+		private static volatile float gain = 1.0f;
+
+		/// <summary>
+		/// The voice chat volume for everyone heard: 1 plays voices as they arrive, 0 silences them, and up to 2
+		/// boosts quiet microphones (loud peaks are clipped rather than wrapped around).
+		/// </summary>
+		public static float Gain
+		{
+			get { return gain; }
+			set { gain = Math.Max(0.0f, Math.Min(2.0f, value)); }
+		}
+
+		/// <summary>
+		/// Scales decoded samples by <see cref="Gain"/>.
+		/// </summary>
+		public static void ApplyGain(short[] samples, int count, float g)
+		{
+			if (g == 1.0f)
+				return;
+			for (int i = 0; i < count; i++) {
+				int v = (int)Math.Round(samples[i] * g);
+				samples[i] = (short)(v > short.MaxValue ? short.MaxValue : (v < short.MinValue ? short.MinValue : v));
+			}
+		}
+
 		private readonly IOpusDecoder decoder;
 		private readonly IStreamVoice stream;
 		private readonly short[] pcm = new short[VoiceFormat.FrameSamples];
@@ -174,6 +199,7 @@ namespace BPCSharedComponent.Voice
 					for (int i = 0; i < missing * VoiceFormat.FramesPerPacket; i++) {
 						int concealed = decoder.Decode(ReadOnlySpan<byte>.Empty, pcm, VoiceFormat.FrameSamples, false);
 						if (concealed > 0) {
+							ApplyGain(pcm, concealed, gain);
 							byte[] piece = new byte[concealed * 2];
 							Buffer.BlockCopy(pcm, 0, piece, 0, piece.Length);
 							pieces.Add(piece);
@@ -189,6 +215,7 @@ namespace BPCSharedComponent.Voice
 					}
 					if (samples <= 0)
 						continue;
+					ApplyGain(pcm, samples, gain);
 					byte[] piece = new byte[samples * 2];
 					Buffer.BlockCopy(pcm, 0, piece, 0, piece.Length);
 					pieces.Add(piece);

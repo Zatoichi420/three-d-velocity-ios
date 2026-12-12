@@ -61,6 +61,7 @@ namespace TDV
 			Common.mainGUI = this;
 			Common.guiHandle = host.Handle;
 			DSound.initialize(Addendums.File.commonAppPath);
+			Common.applySavedVolumes();
 			DXInput.DInputInit(host.Handle);
 			new Thread(GameFlow.startGame).Start();
 		}

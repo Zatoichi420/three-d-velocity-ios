@@ -106,7 +106,7 @@ The first release of this version is v1.1.0. Each release's notes are on the [Re
 
 **Online**
 
-* Voice chat: hold backslash (\\) to talk to the other players. It uses UDP, and falls back to the game connection if UDP is blocked.
+* Voice chat: hold backslash (\\) to talk to the other players. It uses UDP, and falls back to the game connection if UDP is blocked. Alt+F6 and Alt+F7 change how loud other players are. If your microphone sends only silence (usually because the system hasn't given the game permission to use it), the game tells you.
 * Accounts: register your call sign on a server with a password, so nobody else can use it.
 * Stats and leaderboards for kills, deaths, matches won, valor points and time played.
 * Admin tools for server owners: kick, ban, announcements, message of the day, restart, and password resets.
@@ -194,7 +194,7 @@ You can also update by hand: download the newest release and extract it over you
 
 When the game first starts, it asks whether menus and status messages should use the original recorded voices ("self-voicing") or your screen reader. You can change this later.
 
-Menus use the arrow keys, Enter to choose, and Escape to back out. Home and End jump to the top and bottom. Menus wrap around. F6 and F7 lower and raise the music.
+Menus use the arrow keys, Enter to choose, and Escape to back out. Home and End jump to the top and bottom. Menus wrap around. F6 and F7 lower and raise the music, Shift+F6 and Shift+F7 the game sounds, and Alt+F6 and Alt+F7 voice chat.
 
 The main menu has Start a new game, Load a saved game, Mode selection, Test speakers, Settings, Sound description, and Exit. Under Mode selection you'll find Racing mode, Death match mode, Training mode, Mission mode (the story), Autoplay mode, and Multiplayer mode. **Training mode** is the best place to start: it teaches the basics.
 
@@ -282,6 +282,10 @@ Pressing Tab twice announces your locked target's name; then H reads its integri
 | Switch point of view | V |
 | Music quieter | F6 |
 | Music louder | F7 |
+| Game sounds quieter (spoken, saved) | Shift+F6 |
+| Game sounds louder | Shift+F7 |
+| Voice chat quieter (spoken, saved) | Alt+F6 (Option+F6 on a Mac) |
+| Voice chat louder, up to 200 percent | Alt+F7 (Option+F7 on a Mac) |
 | Skip a cut scene | Enter (fixed) |
 | Leave the game | Escape (fixed) |
 

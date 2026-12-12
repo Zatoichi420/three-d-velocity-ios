@@ -23,6 +23,7 @@ using System.Reflection;
 using System.Text;
 using System.Threading;
 using BPCSharedComponent.Platform;
+using BPCSharedComponent.Voice;
 
 namespace TDV
 {
@@ -223,9 +224,17 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 					initializeRegistration();
 
 					musicExtraItem = new ExtraItem[] {
+		  new ExtraItem(Aircraft.Action.increaseSoundVolume, new ExtraItemFunction(increaseSoundVolume)),
+		  new ExtraItem(Aircraft.Action.decreaseSoundVolume, new ExtraItemFunction(decreaseSoundVolume)),
+		  new ExtraItem(Aircraft.Action.increaseVoiceVolume, new ExtraItemFunction(increaseVoiceVolume)),
+		  new ExtraItem(Aircraft.Action.decreaseVoiceVolume, new ExtraItemFunction(decreaseVoiceVolume)),
 		  new ExtraItem(Aircraft.Action.increaseMusicVolume, new ExtraItemFunction(increaseMusicVolume)),
 		  new ExtraItem(Aircraft.Action.decreaseMusicVolume, new ExtraItemFunction(decreaseMusicVolume))};
 					serverExtraItem = new ExtraItem[] {
+		  new ExtraItem(Aircraft.Action.increaseSoundVolume, new ExtraItemFunction(increaseSoundVolume)),
+		  new ExtraItem(Aircraft.Action.decreaseSoundVolume, new ExtraItemFunction(decreaseSoundVolume)),
+		  new ExtraItem(Aircraft.Action.increaseVoiceVolume, new ExtraItemFunction(increaseVoiceVolume)),
+		  new ExtraItem(Aircraft.Action.decreaseVoiceVolume, new ExtraItemFunction(decreaseVoiceVolume)),
 		  new ExtraItem(Aircraft.Action.increaseMusicVolume, new ExtraItemFunction(increaseMusicVolume)),
 		  new ExtraItem(Aircraft.Action.decreaseMusicVolume, new ExtraItemFunction(decreaseMusicVolume)),
 					new ExtraItem(Aircraft.Action.chat, new ExtraItemFunction(serverChat)),
@@ -1384,6 +1393,72 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 			Options.writeToFile();
 		}
 
+		/// <summary>
+		/// Puts back the game sound and voice chat volumes saved in audio.cfg. Called once the sound device is open.
+		/// </summary>
+		public static void applySavedVolumes()
+		{
+			AudioSettings s = AudioSettings.Current;
+			if (s == null)
+				return;
+			DSound.setUserSoundVolume(s.SoundVolume / 100f);
+			VoicePlayer.Gain = s.VoiceVolume / 100f;
+		}
+
+		/// <summary>
+		/// Game sound volume (everything except music, speech, menus and voice chat), in steps of 10 percent,
+		/// spoken and saved in audio.cfg.
+		/// </summary>
+		public static void increaseSoundVolume()
+		{
+			changeSoundVolume(+1);
+		}
+		public static void decreaseSoundVolume()
+		{
+			changeSoundVolume(-1);
+		}
+		private static void changeSoundVolume(int direction)
+		{
+			int percent = stepPercent(DSound.getUserSoundVolume(), direction, 100);
+			DSound.setUserSoundVolume(percent / 100f);
+			AudioSettings s = AudioSettings.Current;
+			if (s != null) {
+				s.SoundVolume = percent;
+				s.Save();
+			}
+			SapiSpeech.speak("Sound " + percent + " percent", SapiSpeech.SpeakFlag.interruptable);
+		}
+
+		/// <summary>
+		/// Voice chat volume, from 0 to 200 percent in steps of 10, spoken and saved in audio.cfg.
+		/// Above 100 percent quiet microphones are boosted.
+		/// </summary>
+		public static void increaseVoiceVolume()
+		{
+			changeVoiceVolume(+1);
+		}
+		public static void decreaseVoiceVolume()
+		{
+			changeVoiceVolume(-1);
+		}
+		private static void changeVoiceVolume(int direction)
+		{
+			int percent = stepPercent(VoicePlayer.Gain, direction, AudioSettings.MaxVoiceVolume);
+			VoicePlayer.Gain = percent / 100f;
+			AudioSettings s = AudioSettings.Current;
+			if (s != null) {
+				s.VoiceVolume = percent;
+				s.Save();
+			}
+			SapiSpeech.speak("Voice chat " + percent + " percent", SapiSpeech.SpeakFlag.interruptable);
+		}
+
+		private static int stepPercent(float current, int direction, int max)
+		{
+			int percent = (int)Math.Round(current * 10) * 10 + direction * 10;
+			return Math.Max(0, Math.Min(max, percent));
+		}
+
 		private static void serverChat()
 		{
 			Client.sendChatMessage();
@@ -1401,8 +1476,13 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 				keyInfo = KeyMap.getKey(e.action);
 				if (keyInfo == null)
 					continue; //no key assigned
-				if ((keyInfo[0] == -1 && DXInput.isFirstPress((Key)keyInfo[1]))
-					|| (keyInfo[0] != -1 && DXInput.isFirstPress((Key)keyInfo[0]) && DXInput.isFirstPress((Key)keyInfo[1])))
+				DXInput.updateKeyboardState();
+				// The modifier only has to be held; the key itself must be a new press. A key without a modifier
+				// is left alone while another command's modifier for it is held (SHIFT+F6 is not also F6).
+				bool modifierOk = keyInfo[0] == -1
+					? !KeyMap.isOtherModifierHeld(keyInfo[1], e.action)
+					: KeyMap.isModifierDown((Key)keyInfo[0]);
+				if (modifierOk && DXInput.isFirstPress((Key)keyInfo[1], false))
 					e.extraItemProc();
 			}
 		}

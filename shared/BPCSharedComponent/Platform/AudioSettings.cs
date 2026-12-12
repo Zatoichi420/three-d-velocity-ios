@@ -64,6 +64,35 @@ namespace BPCSharedComponent.Platform
 			set { values["voicechat"] = value ? "1" : "0"; }
 		}
 
+		/// <summary>The highest voice chat volume, in percent.</summary>
+		public const int MaxVoiceVolume = 200;
+
+		/// <summary>
+		/// Game sound volume in percent, 0 to 100. 100 by default.
+		/// </summary>
+		public int SoundVolume
+		{
+			get { return percent("soundvolume", 100, 100); }
+			set { values["soundvolume"] = Math.Max(0, Math.Min(100, value)).ToString(System.Globalization.CultureInfo.InvariantCulture); }
+		}
+
+		/// <summary>
+		/// Voice chat volume in percent, 0 to <see cref="MaxVoiceVolume"/>. 100 by default.
+		/// </summary>
+		public int VoiceVolume
+		{
+			get { return percent("voicevolume", 100, MaxVoiceVolume); }
+			set { values["voicevolume"] = Math.Max(0, Math.Min(MaxVoiceVolume, value)).ToString(System.Globalization.CultureInfo.InvariantCulture); }
+		}
+
+		private int percent(string key, int fallback, int max)
+		{
+			if (values.TryGetValue(key, out string v)
+				&& int.TryParse(v, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int n))
+				return Math.Max(0, Math.Min(max, n));
+			return fallback;
+		}
+
 		private string get(string key)
 		{
 			return values.TryGetValue(key, out string v) && v.Length > 0 ? v : null;
