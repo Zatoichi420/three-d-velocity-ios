@@ -472,7 +472,15 @@ internal static partial class Program
 		var lr = rms(b);
 		Console.WriteLine($"     playback level L {lr.left:0.0000} R {lr.right:0.0000}");
 		check("the voice is heard on both sides", lr.left > 0.02f && lr.right > 0.02f);
-		player.Receive(0, packets[4], t.AddMilliseconds(130 + VoicePlayer.SilenceMs + 100));
+		// That played everything queued, so the stream ran dry, as it does when the network is a little late.
+		player.Receive(4, packets[4], t.AddMilliseconds(200));
+		check("a packet after running dry is queued, not thrown away", player.QueuedFrames, 3, 0);
+		for (int i = 5; i < 8; i++)
+			player.Receive((ushort)i, packets[i], t.AddMilliseconds(200 + (i - 4) * 10));
+		lr = rms(b);
+		Console.WriteLine($"     after running dry: L {lr.left:0.0000} R {lr.right:0.0000}");
+		check("and is heard", lr.left > 0.02f && lr.right > 0.02f);
+		player.Receive(0, packets[8], t.AddMilliseconds(230 + VoicePlayer.SilenceMs + 100));
 		check("after a pause, talking starts fresh (sequence restarts are fine)", player.QueuedFrames, 3, 0);
 		player.Dispose();
 		b.Dispose();
