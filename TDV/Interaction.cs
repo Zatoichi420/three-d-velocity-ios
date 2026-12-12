@@ -84,7 +84,15 @@ namespace TDV
 		public static bool inOnlineGame
 		{
 			get { return m_inOnlineGame; }
-			set { m_inOnlineGame = value; }
+			set
+			{
+				// Quitting a game lowers the game sounds while it asks "Do you really want to quit?" and never puts
+				// them back, since the game is over. Offline the main menu restores them; online the next game
+				// starts from the lobby instead, so restore them here or every later game is much quieter.
+				if (value)
+					unmuteAllObjects();
+				m_inOnlineGame = value;
+			}
 		}
 		public static Dictionary<String, Projector> theArray;
 		public static int bColor, gColor, yColor, rColor;
