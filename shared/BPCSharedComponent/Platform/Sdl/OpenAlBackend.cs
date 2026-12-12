@@ -689,6 +689,12 @@ namespace BPCSharedComponent.Platform.Sdl
 		{
 			lock (backend.sync) {
 				freeProcessed();
+				// A source that ran out of data is STOPPED, and OpenAL counts anything queued on a stopped source as
+				// already played, so it would be thrown away unheard. Rewind it to the initial state first.
+				if (get(AL.SOURCE_STATE) == AL.STOPPED) {
+					uint s = source;
+					AL.alSourceRewindv(1, &s);
+				}
 				foreach (byte[] piece in pieces) {
 					short[] stereo = toStereo(piece);
 					uint buffer;
