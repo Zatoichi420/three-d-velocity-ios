@@ -168,17 +168,29 @@ def main():
         mallory.sock.close()
         time.sleep(1)
 
+        def try_login(name, password):
+            # Closed connections only stop counting toward the per-address limit once the server has noticed
+            # them, which can take a moment on a busy machine. Until then it turns the login away unanswered.
+            deadline = time.time() + 15
+            while True:
+                try:
+                    return acc.try_login(port, name, password)
+                except (RuntimeError, OSError):
+                    if time.time() > deadline:
+                        raise
+                    time.sleep(0.5)
+
         print("New accounts per address are limited")
         mp.Player(port, "Reg1", "password1").sock.close()
         mp.Player(port, "Reg2", "password2").sock.close()
-        flags, message = acc.try_login(port, "Reg3", "password3")
+        flags, message = try_login("Reg3", "password3")
         assert flags & acc.REFUSED and "Too many new call signs" in message, (flags, message)
 
         print("Wrong passwords are limited")
         for i in range(5):
-            flags, message = acc.try_login(port, "Reg1", "wrong%d" % i)
+            flags, message = try_login("Reg1", "wrong%d" % i)
             assert flags & acc.REFUSED and "Wrong password" in message, (flags, message)
-        flags, message = acc.try_login(port, "Reg1", "password1")
+        flags, message = try_login("Reg1", "password1")
         assert flags & acc.REFUSED and "Too many wrong passwords" in message, (flags, message)
 
         acc.stop(proc, output)
