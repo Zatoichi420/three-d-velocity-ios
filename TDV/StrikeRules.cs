@@ -1,0 +1,222 @@
+/* This source is provided under the GNU AGPLv3  license. You are free to modify and distribute this source and any containing work (such as sound files) provided that:
+* - You make available complete source code of modifications, even if the modifications are part of a larger project, and make the modified work available under the same license (GNU AGPLv3).
+* - You include all copyright and license notices on the modified source.
+* - You state which parts of this source were changed in your work
+* Note that containing works (such as SharpDX) may be available under a different license.
+* Copyright (C) Munawar Bijani
+*/
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace TDV
+{
+	/// <summary>
+	/// When a strike mission is won or lost, and what the game says about it. Kept free of game state so the
+	/// tests can check it; StrikeMission feeds it what is happening in the game.
+	/// </summary>
+	public static class StrikeRules
+	{
+		/// <summary>How a strike mission turned out.</summary>
+		public enum Outcome
+		{
+			/// <summary>Still going.</summary>
+			none,
+			won,
+			/// <summary>The time ran out before every enemy was destroyed.</summary>
+			outOfTime,
+			/// <summary>An attacker reached the carrier.</summary>
+			carrierReached,
+			/// <summary>The player's jet went down.</summary>
+			playerDown,
+			/// <summary>The player landed before finishing.</summary>
+			landedEarly
+		}
+
+		/// <summary>An attacker this close to the carrier, in miles, loses a defend mission.</summary>
+		public const float DefendRadiusMiles = 2f;
+
+		/// <summary>The player is warned when an attacker comes this close to the carrier, in miles.</summary>
+		public const float DefendWarningMiles = 6f;
+
+		/// <summary>At night the player's radar only reaches this far, in miles.</summary>
+		public const float NightRadarMiles = 8f;
+
+		/// <summary>
+		/// Decides how the mission stands now.
+		/// </summary>
+		/// <param name="spec">The mission.</param>
+		/// <param name="playerDown">True if the player's jet was destroyed.</param>
+		/// <param name="playerLanded">True if the player landed.</param>
+		/// <param name="enemiesLeft">Enemies still to destroy, counting waves that haven't arrived yet.</param>
+		/// <param name="nearestAttackerMiles">How close the nearest attacker is to the carrier, or a large number if none.</param>
+		/// <param name="elapsedMinutes">Minutes since the mission started.</param>
+		public static Outcome decide(StrikeMissionSpec spec, bool playerDown, bool playerLanded, int enemiesLeft,
+			float nearestAttackerMiles, double elapsedMinutes)
+		{
+			if (playerDown)
+				return Outcome.playerDown;
+			if (enemiesLeft <= 0)
+				return Outcome.won;
+			if (spec.goal == StrikeMissionSpec.Goal.defend && nearestAttackerMiles <= DefendRadiusMiles)
+				return Outcome.carrierReached;
+			if (spec.timeLimit > 0f && elapsedMinutes >= spec.timeLimit)
+				return spec.goal == StrikeMissionSpec.Goal.defend ? Outcome.won : Outcome.outOfTime;
+			if (playerLanded)
+				return Outcome.landedEarly;
+			return Outcome.none;
+		}
+
+		/// <summary>True if the outcome is a win.</summary>
+		public static bool isWin(Outcome o)
+		{
+			return o == Outcome.won;
+		}
+
+		/// <summary>What the game says as the mission starts: its name, briefing, goal and the keys that matter.</summary>
+		/// <param name="statusKey">The key that says how the mission is going, such as "F5", or null.</param>
+		/// <param name="helpKey">The key help key, such as "H", or null.</param>
+		public static String briefing(StrikeMissionSpec spec, String statusKey, String helpKey)
+		{
+			StringBuilder s = new StringBuilder();
+			s.Append("Strike mission: ").Append(spec.name).Append(". ");
+			if (spec.briefing.Length > 0)
+				s.Append(endSentence(spec.briefing)).Append(' ');
+			s.Append(goalText(spec)).Append(' ');
+			if (spec.night)
+				s.Append($"It's night, so your radar only picks things up within {(int)NightRadarMiles} miles. ");
+			if (statusKey != null)
+				s.Append($"Press {statusKey} to hear how the mission is going. ");
+			if (helpKey != null)
+				s.Append($"Press {helpKey} to hear what your last keys did. ");
+			s.Append("Take off when you're ready.");
+			return s.ToString();
+		}
+
+		/// <summary>The goal in one or two sentences, such as "Destroy all 4 enemies."</summary>
+		public static String goalText(StrikeMissionSpec spec)
+		{
+			int enemies = spec.enemyCount;
+			String time = spec.timeLimit > 0f ? spokenMinutes(spec.timeLimit) : null;
+			if (spec.goal == StrikeMissionSpec.Goal.defend) {
+				String s = $"Defend the aircraft carrier: don't let any attacker come within {(int)DefendRadiusMiles} miles of it.";
+				if (time != null)
+					return s + $" Hold out for {time}, or destroy all {count(enemies, "enemy", "enemies")}.";
+				return s + $" Destroy all {count(enemies, "enemy", "enemies")} to win.";
+			}
+			if (time != null)
+				return $"Destroy all {count(enemies, "enemy", "enemies")} within {time}.";
+			return $"Destroy all {count(enemies, "enemy", "enemies")}.";
+		}
+
+		/// <summary>How the mission is going, for the status key: what's left and the time.</summary>
+		/// <param name="left">Enemies left by kind, not counting waves still to come.</param>
+		/// <param name="wavesToCome">Enemies in waves that haven't arrived yet.</param>
+		public static String status(StrikeMissionSpec spec, IDictionary<StrikeMissionSpec.Kind, int> left, int wavesToCome,
+			double elapsedMinutes, float nearestAttackerMiles)
+		{
+			StringBuilder s = new StringBuilder();
+			List<String> parts = new List<String>();
+			int total = 0;
+			foreach (KeyValuePair<StrikeMissionSpec.Kind, int> k in left) {
+				if (k.Value <= 0)
+					continue;
+				total += k.Value;
+				parts.Add(k.Value + " " + StrikeMissionSpec.kindName(k.Key, k.Value != 1));
+			}
+			if (total == 0)
+				s.Append("No enemies left in the area. ");
+			else
+				s.Append(join(parts)).Append(total == 1 ? " left. " : " left. ");
+			if (wavesToCome > 0)
+				s.Append($"{count(wavesToCome, "more enemy is", "more enemies are")} on the way. ");
+			if (spec.goal == StrikeMissionSpec.Goal.defend && nearestAttackerMiles < 1000f)
+				s.Append($"Nearest attacker is {Math.Round(nearestAttackerMiles, 1).ToString(System.Globalization.CultureInfo.InvariantCulture)} miles from the carrier. ");
+			if (spec.timeLimit > 0f) {
+				double leftMin = Math.Max(0.0, spec.timeLimit - elapsedMinutes);
+				s.Append(spokenTime(TimeSpan.FromMinutes(leftMin))).Append(" left.");
+			} else
+				s.Append(spokenTime(TimeSpan.FromMinutes(elapsedMinutes))).Append(" flown.");
+			return s.ToString().Trim();
+		}
+
+		/// <summary>What the game says when the mission ends.</summary>
+		/// <param name="destroyed">How many enemies the player destroyed.</param>
+		public static String summary(StrikeMissionSpec spec, Outcome outcome, int destroyed, TimeSpan elapsed)
+		{
+			String took = spokenTime(elapsed);
+			String kills = $"You destroyed {count(destroyed, "enemy", "enemies")}";
+			switch (outcome) {
+				case Outcome.won:
+					return "Mission complete! " + (spec.success.Length > 0 ? endSentence(spec.success) + " " : "")
+						+ kills + $" in {took}. Start a new game to fly it again, or choose another mission under Mode selection.";
+				case Outcome.outOfTime:
+					return "Mission failed: time ran out. " + failText(spec) + kills + ".";
+				case Outcome.carrierReached:
+					return "Mission failed: an attacker reached the carrier. " + failText(spec) + kills + ".";
+				case Outcome.landedEarly:
+					return "Mission incomplete: you landed before finishing. " + kills + $" in {took}.";
+				default:
+					return "Mission failed: your jet went down. " + failText(spec) + kills + $" in {took}.";
+			}
+		}
+
+		/// <summary>Said when an enemy is destroyed, such as "SAM battery destroyed. 3 enemies left."</summary>
+		public static String destroyedText(StrikeMissionSpec.Kind kind, int enemiesLeft)
+		{
+			String what = StrikeMissionSpec.kindName(kind, false);
+			what = Char.ToUpperInvariant(what[0]) + what.Substring(1);
+			if (what.StartsWith("Sam"))
+				what = "SAM" + what.Substring(3);
+			if (enemiesLeft <= 0)
+				return what + " destroyed.";
+			return $"{what} destroyed. {count(enemiesLeft, "enemy", "enemies")} left.";
+		}
+
+		/// <summary>Said when a wave arrives, such as "Radar contact: 2 fighters inbound from course 10."</summary>
+		public static String waveText(StrikeMissionSpec.Placement p)
+		{
+			return $"Radar contact: {p.count} {StrikeMissionSpec.kindName(p.kind, p.count != 1)} inbound, course {p.course} from the runway, {(int)Math.Round(p.miles)} miles.";
+		}
+
+		private static String failText(StrikeMissionSpec spec)
+		{
+			return spec.failure.Length > 0 ? endSentence(spec.failure) + " " : "";
+		}
+
+		private static String endSentence(String s)
+		{
+			s = s.Trim();
+			if (s.Length == 0)
+				return s;
+			char last = s[s.Length - 1];
+			return last == '.' || last == '!' || last == '?' ? s : s + ".";
+		}
+
+		private static String count(int n, String one, String many)
+		{
+			return n + " " + (n == 1 ? one : many);
+		}
+
+		private static String join(List<String> parts)
+		{
+			if (parts.Count == 0)
+				return "";
+			if (parts.Count == 1)
+				return parts[0];
+			return String.Join(", ", parts.GetRange(0, parts.Count - 1)) + " and " + parts[parts.Count - 1];
+		}
+
+		/// <summary>Minutes as said aloud, such as "5 minutes" or "1 minute 30 seconds".</summary>
+		public static String spokenMinutes(float minutes)
+		{
+			return spokenTime(TimeSpan.FromMinutes(minutes));
+		}
+
+		/// <summary>A duration as said aloud, such as "2 minutes 5 seconds".</summary>
+		public static String spokenTime(TimeSpan t)
+		{
+			return PracticeRange.spokenTime(t);
+		}
+	}
+}

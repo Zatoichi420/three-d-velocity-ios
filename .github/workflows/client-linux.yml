@@ -16,6 +16,7 @@ on:
       - 'tests/TutorialTests/**'
       - 'tests/NetTests/**'
       - 'tests/BotSafetyTests/**'
+      - 'tests/StrikeMissionTests/**'
       - '.github/workflows/client-linux.yml'
   pull_request:
     paths:
@@ -28,6 +29,7 @@ on:
       - 'tests/TutorialTests/**'
       - 'tests/NetTests/**'
       - 'tests/BotSafetyTests/**'
+      - 'tests/StrikeMissionTests/**'
       - '.github/workflows/client-linux.yml'
   workflow_dispatch:
   # Lets the Release workflow build the Linux game as part of a release.
@@ -94,6 +96,11 @@ jobs:
       - name: Bot safety tests
         if: matrix.rid == 'linux-x64'
         run: dotnet run --project tests/BotSafetyTests -c Release
+
+      # Strike missions: reading and writing mission files, every built-in mission, wins, losses and what's said.
+      - name: Strike mission tests
+        if: matrix.rid == 'linux-x64'
+        run: dotnet run --project tests/StrikeMissionTests -c Release
 
       - name: Get appimagetool
         if: matrix.rid == 'linux-x64'

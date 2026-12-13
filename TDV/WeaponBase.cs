@@ -133,7 +133,7 @@ namespace TDV
 				   Interaction.RangeFlag.existing);
 			updateTotalDistance();
 			move();
-			if (Options.mode == Options.Modes.mission
+			if (Options.groundAttackRules
 				&& followTarget
 				&& origTarget != null)
 				z = origTarget.z;

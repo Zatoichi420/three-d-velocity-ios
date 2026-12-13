@@ -1,0 +1,15 @@
+# Three-D Velocity strike mission. Lines starting with # are notes.
+name: Deep strike
+difficulty: 4
+goal: destroy
+time limit: 20
+night: no
+briefing: The enemy's forward base is 40 miles north-east. It's guarded by a ring of six SAM batteries, two radar stations and three patrolling tanks, with fighters in the air and more on the way. You have 20 minutes to destroy everything before they move out.
+success: The forward base is wiped out.
+failure: The enemy moved out before you finished.
+
+sam: course 50, 40 miles, count 6, spread 3
+radar: course 50, 40 miles, count 2, spread 1
+tank: course 50, 38 miles, count 3, spread 2, patrol 1
+fighter: course 40, 35 miles, count 2, spread 1
+fighter: course 60, 45 miles, count 2, spread 1, after 4

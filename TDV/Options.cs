@@ -106,6 +106,28 @@ namespace TDV
 		}
 
 		/// <summary>
+		/// True if a strike mission was chosen under Mode selection: an offline death match whose objects come from a
+		/// mission file (see StrikeMission). Not saved; choosing any other mode turns it off.
+		/// </summary>
+		public static bool strikeMission;
+
+		/// <summary>True while the game being played is a strike mission.</summary>
+		public static bool isStrikeMission
+		{
+			get { return strikeMission && !isPlayingOnline && mode == Modes.deathMatch; }
+		}
+
+		/// <summary>
+		/// True in games with ground targets: the story mission and strike missions. Weapons can then reach targets on
+		/// the ground from altitude, computer pilots go after the player only and fight below the hard deck, and the
+		/// hard deck warning isn't given.
+		/// </summary>
+		public static bool groundAttackRules
+		{
+			get { return mode == Modes.mission || isStrikeMission; }
+		}
+
+		/// <summary>
 		/// True if jets should use the realistic flight model right now. Online it follows the game's setting, so every
 		/// player flies by the same rules. Training always uses classic handling so the lessons work as recorded.
 		/// </summary>

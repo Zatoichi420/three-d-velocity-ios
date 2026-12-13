@@ -1,0 +1,12 @@
+# Three-D Velocity strike mission. Lines starting with # are notes.
+name: Intercept
+difficulty: 2
+goal: destroy
+time limit: 8
+night: no
+briefing: Two enemy fighters are heading our way from the north, and two more will follow from the east a couple of minutes later. Climb fast and shoot all four down before they reach the base.
+success: All raiders down. The base is safe.
+failure: The raiders got through to the base.
+
+fighter: course 20, 25 miles, count 2, spread 1
+fighter: course 60, 25 miles, count 2, spread 1, after 2

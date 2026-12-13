@@ -27,6 +27,7 @@ Website: https://dark-inversion.github.io/Three-D-Velocity-Updated/
   * [Hand-to-hand fights](#hand-to-hand-fights)
 * [Gamepads and flight sticks](#gamepads-and-flight-sticks)
 * [Settings](#settings)
+* [Strike mission files](#strike-mission-files)
 * [Playing online](#playing-online)
 * [Hosting a server](#hosting-a-server)
 * [Troubleshooting](#troubleshooting)
@@ -109,6 +110,7 @@ The first release of this version is v1.1.0. Each release's notes are on the [Re
 **Learning and help**
 
 * Practice range (under Mode selection): three slow target jets fly the circuit and never fire back, so you can practise locking on and shooting before facing real computer pilots. At the end the game tells you how many you hit and how long it took.
+* Strike missions (under Mode selection): short missions against ground targets, ships, choppers and fighters, with a spoken briefing at the start and a spoken result at the end. Seven come with the game, from easy to very hard, including clearing SAM sites, stopping a tank column, an intercept, defending the carrier and a night strike. You can also write your own (see [Strike mission files](#strike-mission-files)).
 * Key help: press H in flight to hear what the last few keys you pressed do, such as "Space: fire the selected weapon".
 * What just happened: press Backspace in flight to hear the last announcement again. Keep pressing to go further back.
 
@@ -204,7 +206,7 @@ When the game first starts, it asks whether menus and status messages should use
 
 Menus use the arrow keys, Enter to choose, and Escape to back out. Home and End jump to the top and bottom. Menus wrap around. F6 and F7 lower and raise the music, Shift+F6 and Shift+F7 the game sounds, and Alt+F6 and Alt+F7 voice chat.
 
-The main menu has Start a new game, Load a saved game, Mode selection, Test speakers, Settings, Tutorial and controls, Sound description, and Exit. Under Mode selection you'll find Racing mode, Death match mode, Training mode, Mission mode (the story), Autoplay mode, Multiplayer mode, and the Practice range.
+The main menu has Start a new game, Load a saved game, Mode selection, Test speakers, Settings, Tutorial and controls, Sound description, and Exit. Under Mode selection you'll find Racing mode, Death match mode, Training mode, Mission mode (the story), Autoplay mode, Multiplayer mode, the Practice range, and Strike missions.
 
 **Tutorial and controls** is the best place to start. The game offers it once when it first starts. It has:
 
@@ -215,6 +217,8 @@ The main menu has Start a new game, Load a saved game, Mode selection, Test spea
 Training mode, under Mode selection, is the original game's recorded training, which names keyboard keys.
 
 After the tutorial, try the **Practice range** under Mode selection: three slow target jets fly the circuit without firing back, so you can practise locking on and shooting before a death match.
+
+Then try a **Strike mission** under Mode selection. Pick one from the list (easiest first), listen to the briefing, and take off. During the mission, press Tab then O to hear what's left to destroy, how much time is left, and where the carrier is. The game says each kill and what's left, and warns you when new enemies arrive.
 
 To take off: throttle up with Up Arrow, and once you pass 150 mph (press F2 to hear your speed), hold Page Down to climb. Raise the landing gear with G once you are above 1,000 feet, and press Home to level off.
 
@@ -386,6 +390,48 @@ Settings, in the main menu, has:
 * **Settings profiles**: save your controls under a name and switch between setups, such as keyboard and gamepad (see [Settings profiles](#settings-profiles)).
 
 In flight, the options menu (O) has the announcement settings, Realistic flight on or off, and in Mission mode, Save game and Load game.
+
+## Strike mission files
+
+Strike missions are plain text files ending in `.tdvm`. To add one, put the file in the `missions` folder inside the game's data folder (Strike missions, then "Where to put mission files", says the exact place on your computer) and it shows up in the list. To share a mission, send someone the file.
+
+A mission file has one setting or object per line. Lines starting with `#` are notes. For example:
+
+```
+name: Coastal SAM sweep
+difficulty: 1
+goal: destroy
+time limit: 0
+night: no
+briefing: Four SAM batteries guard the coast 18 miles north of the runway.
+success: The coast is clear.
+failure: You didn't make it.
+
+sam: course 10, 18 miles, count 4, spread 1.5
+tank: course 40, 15 miles, patrol 1
+carrier: course 45, 12 miles
+battleship: course 65, 22 miles, count 2, attacks
+fighter: course 20, 25 miles, count 2, after 3
+```
+
+Settings:
+
+* **name**: what the mission is called in the list. Needed.
+* **difficulty**: 1 (easy) to 5 (expert). The list is sorted by it.
+* **goal**: `destroy` (destroy every enemy, including ones that arrive later) or `defend` (keep every attacker more than 2 miles from the carrier; destroy them all to win).
+* **time limit**: minutes, or 0 for none. In a destroy mission, running out of time loses. In a defend mission, holding out until the time is up wins.
+* **night**: `yes` means your radar only picks things up within 8 miles.
+* **briefing**, **success**, **failure**: what the game says at the start, and when you win or lose. Each goes on one line.
+
+Objects: `sam` (SAM battery), `tower` (guard tower), `radar` (radar station), `tank`, `battleship`, `chopper`, `fighter`, and `carrier` (yours, to defend; one at most). Each needs a course and a distance from the runway you take off from: course 0 is north and 90 is east, and the map covers courses 0 to 90. Then any of:
+
+* **count N**: that many of them (up to 12).
+* **spread N**: spread a group evenly around a circle N miles from the point.
+* **patrol N**: tanks and battleships drive a square N miles across.
+* **attacks**: tanks and battleships head for the carrier.
+* **after N**: they arrive N minutes after you take off, and the game tells you when.
+
+A mission can hold up to 60 objects. If a file has a mistake, the list says which file and which line.
 
 ## Playing online
 

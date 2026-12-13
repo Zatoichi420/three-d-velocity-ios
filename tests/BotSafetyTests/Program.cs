@@ -7,6 +7,7 @@ using System.Threading;
 using BPCSharedComponent.ExtendedAudio;
 using BPCSharedComponent.Platform;
 using TDV;
+using BPCSharedComponent.VectorCalculation;
 
 // Each check runs the real game code. Anything that used to hang is run on its own thread with a time limit,
 // so a regression shows up as a FAIL instead of a test run that never ends.
@@ -194,6 +195,7 @@ static class Program
 			PracticeRangeTargets(false);
 			PracticeRangeTargets(true);
 			PrivateMessagesAndMutes();
+			StrikeMissions();
 		} finally {
 			Directory.SetCurrentDirectory(Path.GetTempPath());
 			try { Directory.Delete(soundRoot, true); } catch (IOException) { }
@@ -333,6 +335,140 @@ static class Program
 			Options.realisticFlight = realistic;
 			Options.practiceRange = false;
 		}
+	}
+
+	static List<Projector> HolderObjects()
+	{
+		ArrayList list = (ArrayList)GetField(Interaction.holderAt(0), "projectors");
+		List<Projector> r = new List<Projector>();
+		foreach (object o in list)
+			r.Add((Projector)o);
+		return r;
+	}
+
+	/// <summary>
+	/// Every strike mission that comes with the game: its objects go in and fly for a few minutes without an error,
+	/// attackers head for the carrier, patrols move, enemy jets only go after the player, waves arrive on time, and
+	/// destroying everything wins.
+	/// </summary>
+	static void StrikeMissions()
+	{
+		Console.WriteLine("Strike missions");
+		List<StrikeMissionSpec> missions = StrikeMission.builtIn();
+		Check("The game's own missions load", missions.Count >= 6, missions.Count + " loaded");
+		bool easiestFirst = true;
+		for (int i = 1; i < missions.Count; i++)
+			easiestFirst &= missions[i - 1].difficulty <= missions[i].difficulty;
+		Check("They're listed easiest first", easiestFirst);
+		MethodInfo place = typeof(StrikeMission).GetMethod("place", BindingFlags.Static | BindingFlags.NonPublic);
+		MethodInfo reset = typeof(StrikeMission).GetMethod("reset", BindingFlags.Static | BindingFlags.NonPublic);
+		Options.strikeMission = true;
+		try {
+			foreach (StrikeMissionSpec m in missions) {
+				StrikeMission.current = m;
+				// First pass makes any sound files the objects ask for, so the real pass below adds each object once.
+				NewGame();
+				AddPlayer();
+				WithSounds(() => { reset.Invoke(null, null); foreach (StrikeMissionSpec.Placement p in m.placements) place.Invoke(null, new object[] { Interaction.holderAt(0), p }); });
+				NewGame();
+				AddPlayer();
+				Mission.player.x = 2f; Mission.player.y = 2f; Mission.player.z = 12000f;
+				reset.Invoke(null, null);
+				// The carrier first, as populate does.
+				List<StrikeMissionSpec.Placement> order = new List<StrikeMissionSpec.Placement>(m.placements);
+				order.Sort((a, b) => (b.kind == StrikeMissionSpec.Kind.carrier).CompareTo(a.kind == StrikeMissionSpec.Kind.carrier));
+				int waveEnemies = 0;
+				foreach (StrikeMissionSpec.Placement p in order) {
+					if (p.isWave) {
+						((IList)GetStatic(typeof(StrikeMission), "waves")).Add(Activator.CreateInstance(typeof(StrikeMission).GetNestedType("Wave", BindingFlags.NonPublic)));
+						object w = ((IList)GetStatic(typeof(StrikeMission), "waves"))[((IList)GetStatic(typeof(StrikeMission), "waves")).Count - 1];
+						SetField(w, "placement", p);
+						waveEnemies += p.count;
+					} else
+						place.Invoke(null, new object[] { Interaction.holderAt(0), p });
+				}
+				StrikeMission.startClock();
+				List<Projector> objs = HolderObjects();
+				int expected = 0;
+				foreach (StrikeMissionSpec.Placement p in m.placements)
+					if (!p.isWave)
+						expected += p.count;
+				Check(m.name + ": every object is in the game", objs.Count == expected, objs.Count + " of " + expected);
+				Check(m.name + ": the game counts it as a strike mission", Options.isStrikeMission && Options.groundAttackRules);
+				Dictionary<Projector, float[]> start = new Dictionary<Projector, float[]>();
+				foreach (Projector o in objs)
+					start[o] = new float[] { o.x, o.y };
+				AircraftCarrier carrier = null;
+				foreach (Projector o in objs)
+					if (o is AircraftCarrier)
+						carrier = (AircraftCarrier)o;
+				bool lockedOnOthers = false;
+				string error;
+				// Two minutes of the mission.
+				int ticks = (int)(120000 / Common.intervalMS);
+				bool ok = Finishes(() => {
+					for (int t = 0; t < ticks; t++) {
+						foreach (Projector o in HolderObjects()) {
+							WithSounds(o.move);
+							MissionObjectBase mob = o as MissionObjectBase;
+							if (mob != null && mob.weapon != null && mob.weapon.isValidLock()) {
+								if (mob.weapon.lockIndex != Mission.player.id)
+									lockedOnOthers = true;
+							}
+						}
+						StrikeMission.tick();
+					}
+				}, 120000, out error);
+				Check(m.name + ": two minutes run without an error", ok, error);
+				Check(m.name + ": enemies only lock on to the player", !lockedOnOthers);
+				if (carrier != null) {
+					Check(m.name + ": the carrier stays at anchor", Math.Abs(carrier.x - start[carrier][0]) < 0.01f && Math.Abs(carrier.y - start[carrier][1]) < 0.01f);
+					bool closer = true;
+					foreach (Projector o in objs)
+						if (o is BattleShip)
+							closer &= Degrees.getDistanceBetween(o.x, o.y, carrier.x, carrier.y)
+								< Degrees.getDistanceBetween(start[o][0], start[o][1], carrier.x, carrier.y) - 1f;
+					Check(m.name + ": attackers head for the carrier", closer);
+				}
+				foreach (Projector o in objs)
+					if (o is Tank) {
+						Check(m.name + ": tanks drive about", Degrees.getDistanceBetween(o.x, o.y, start[o][0], start[o][1]) > 0.05f
+							|| o.direction != 0);
+						break;
+					}
+				// Bring the waves in by moving the clock on.
+				if (waveEnemies > 0) {
+					// Just after the last wave is due, and before any time limit runs out.
+					float last = 0f;
+					foreach (StrikeMissionSpec.Placement p in m.placements)
+						last = Math.Max(last, p.after);
+					SetStatic(typeof(StrikeMission), "startedAtMs", Environment.TickCount64 - (long)((last + 0.1f) * 60000f));
+					SetStatic(typeof(StrikeMission), "lastCheckMs", 0L);
+					int before = HolderObjects().Count;
+					WithSounds(() => StrikeMission.tick());
+					Check(m.name + ": waves arrive when due", HolderObjects().Count == before + waveEnemies, (HolderObjects().Count - before) + " of " + waveEnemies);
+				}
+				// Destroy everything that's left.
+				StrikeRules.Outcome result = StrikeRules.Outcome.none;
+				foreach (Projector o in HolderObjects()) {
+					if (o is AircraftCarrier)
+						continue;
+					o.damage = 0;
+					StrikeMission.onKilled(o);
+				}
+				result = (StrikeRules.Outcome)GetStatic(typeof(StrikeMission), "outcome");
+				Check(m.name + ": destroying every enemy wins", StrikeMission.isOver(false, false) && result == StrikeRules.Outcome.won, result.ToString());
+				Check(m.name + ": the status key still answers", StrikeMission.statusText(null).Length > 0);
+			}
+		} finally {
+			Options.strikeMission = false;
+			StrikeMission.current = null;
+		}
+	}
+
+	static object GetStatic(Type type, string field)
+	{
+		return type.GetField(field, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).GetValue(null);
 	}
 
 	static void ComputerJetStallAndRecovery()

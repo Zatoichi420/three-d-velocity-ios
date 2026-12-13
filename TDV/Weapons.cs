@@ -266,8 +266,12 @@ namespace TDV
 		{
 			get
 			{
-				if (creator is Aircraft)
-					return (new Range(creator.z / 10000f * 20f, maxVRange));
+				if (creator is Aircraft) {
+					float h = creator.z / 10000f * 20f;
+					if (!creator.isAI && StrikeMission.isNight)
+						h = Math.Min(h, StrikeRules.NightRadarMiles); // a night strike: radar only reaches a short way
+					return (new Range(h, maxVRange));
+				}
 				else
 					return (m_radarRange);
 			}
@@ -313,7 +317,7 @@ namespace TDV
 
 				//Next, if firing at object
 				//increase v range so we can drop missiles
-				if (Options.mode == Options.Modes.mission
+				if (Options.groundAttackRules
 								&& isValidLock()
 								&& getLockedTarget().isObject)
 					r.verticalDistance = 50000f;
@@ -402,7 +406,7 @@ namespace TDV
 			m_lockIndex = "-";
 			System.Diagnostics.Trace.WriteLineIf(creator is JuliusAircraft, "Mode during weapons create is " + Options.mode);
 			if (creator is Aircraft
-							&& (!creator.isAI || Options.mode != Options.Modes.mission))
+							&& (!creator.isAI || !Options.groundAttackRules))
 				m_radarRange = new Range(creator.z / 10000f * 20f, maxVRange);
 			else
 				m_radarRange = new Range(10f, maxVRange);

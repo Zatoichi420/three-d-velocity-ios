@@ -90,6 +90,11 @@
     <AssemblyMetadata Include="UpdateRepository" Value="$(UpdateRepository)" />
   </ItemGroup>
 
+  <!-- The strike missions that come with the game (StrikeMission.builtIn); players' own go in data/missions. -->
+  <ItemGroup>
+    <EmbeddedResource Include="missions\*.tdvm" LogicalName="missions/%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\shared\BPCSharedComponent\BPCSharedComponent.csproj" />
   </ItemGroup>

@@ -1,0 +1,11 @@
+# Three-D Velocity strike mission. Lines starting with # are notes.
+name: Chopper hunt
+difficulty: 3
+goal: destroy
+time limit: 0
+night: no
+briefing: Four attack choppers are operating 20 miles to the north-east under cover of two SAM batteries. Choppers are slow but tough, and they'll chase you. Take out the SAM batteries and all four choppers.
+success: The chopper squadron is grounded for good.
+
+chopper: course 30, 20 miles, count 4, spread 3
+sam: course 30, 20 miles, count 2, spread 1

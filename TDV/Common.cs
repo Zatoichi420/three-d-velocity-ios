@@ -764,7 +764,11 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 			System.Diagnostics.Trace.WriteLine("started music");
 			Track t = null;
 			int i = 0;
-			if (!Mission.isMission) {
+			if (!Mission.isMission && Options.isStrikeMission) {
+				// A strike mission: the player's jet and the mission file's objects instead of computer jets.
+				t = new Track(Options.currentTrack);
+				StrikeMission.populate(Interaction.holderAt(0), t);
+			} else if (!Mission.isMission) {
 				t = new Track(Options.currentTrack);
 				Holder h = Interaction.holderAt(0);
 				int jets = (Options.mode == Options.Modes.testing || Options.mode == Options.Modes.training) ? 1
@@ -840,6 +844,10 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 					fireKey == null ? null : KeyHelp.assignmentName(fireKey[0], fireKey[1]),
 					helpKey == null ? null : KeyHelp.assignmentName(helpKey[0], helpKey[1])), SapiSpeech.SpeakFlag.interruptable);
 				PracticeRange.startedAtMs = Environment.TickCount64;
+			}
+			if (Options.isStrikeMission) {
+				SapiSpeech.speak(StrikeMission.briefingText(), SapiSpeech.SpeakFlag.interruptable);
+				StrikeMission.startClock(); // the clock starts once the briefing is over
 			}
 			//all projectors are registered and ready to go, so start them.
 			Interaction.startAllThreads();
