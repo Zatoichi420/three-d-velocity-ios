@@ -48,7 +48,7 @@ namespace TDV
 		private static ulong token;
 		private static UdpClient udp;
 		private static DateTime lastUdpReply = DateTime.MinValue, lastHello = DateTime.MinValue, startedAt;
-		private static bool warnedNoUdp;
+		private static bool warnedNoUdp, loggedHelloError;
 		private static ushort sequence;
 		private static readonly ConcurrentDictionary<String, VoicePlayer> talkers = new ConcurrentDictionary<String, VoicePlayer>();
 		private static IStreamVoice cues;
@@ -85,6 +85,10 @@ namespace TDV
 				lastUdpReply = DateTime.MinValue;
 				lastHello = DateTime.MinValue;
 				startedAt = DateTime.UtcNow;
+				// The game connection's socket takes both IPv4 and IPv6, so an IPv4 server shows up as an IPv6
+				// address with the IPv4 one inside (::ffff:1.2.3.4). A UDP socket made for that IPv6 address can't
+				// send to it on macOS, so voice never got through over UDP there. Use the plain IPv4 address.
+				server = udpEndPoint(server);
 				try {
 					udp = new UdpClient(server.AddressFamily);
 					udp.Connect(server);
@@ -102,6 +106,16 @@ namespace TDV
 					udpThread.Start();
 				}
 			}
+		}
+
+		/// <summary>
+		/// The address to send UDP to: an IPv4 address wrapped in IPv6 (::ffff:1.2.3.4) unwrapped to plain IPv4.
+		/// </summary>
+		internal static IPEndPoint udpEndPoint(IPEndPoint server)
+		{
+			if (server.Address.IsIPv4MappedToIPv6)
+				return new IPEndPoint(server.Address.MapToIPv4(), server.Port);
+			return server;
 		}
 
 		/// <summary>
@@ -365,6 +379,10 @@ namespace TDV
 				u.Send(hello, hello.Length);
 			}
 			catch (Exception e) when (e is SocketException || e is ObjectDisposedException) {
+				if (!loggedHelloError) {
+					loggedHelloError = true;
+					System.Diagnostics.Trace.WriteLine("Voice chat: UDP hello failed: " + e.Message);
+				}
 			}
 		}
 
