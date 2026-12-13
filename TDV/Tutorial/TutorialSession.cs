@@ -188,7 +188,7 @@ namespace TDV.Tutorial
 				"In the hangar you can create or join a game. Free for all, one on one and team death match are played against other people. The host can add computer players.",
 				"In a game, {chat} opens chat. {prevMessage} and {nextMessage} read earlier and later messages, and {copyMessage} copies one. {whoIs} says who's playing.",
 				"If you're the host, you can add a computer player with {addBot} and remove one with {removeBot}. Server admins have an admin menu on {admin}.",
-				"Voice chat, if the server allows it, has its own volume: {decreaseVoiceVolume} and {increaseVoiceVolume}.",
+				"Voice chat, if the server allows it: hold Backslash to talk, and let go when you're done. The game says each player's call sign when they start talking. Voice chat has its own volume: {decreaseVoiceVolume} and {increaseVoiceVolume}.",
 				"Everything from the flying lessons works the same online, but nobody pauses for you, and other pilots shoot back."
 			};
 			for (int i = 0; i < paragraphs.Length; i++)

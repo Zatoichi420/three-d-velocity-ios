@@ -435,7 +435,7 @@ namespace TDV
 				},
 				new TutorialStep {
 					text = "You can change volumes at any time. Music: {decreaseMusicVolume} and {increaseMusicVolume}. Game sounds: {decreaseSoundVolume} and {increaseSoundVolume}. "
-						+ "Voice chat: {decreaseVoiceVolume} and {increaseVoiceVolume}. {stopSAPI} stops the game's own voice."
+						+ "Voice chat: {decreaseVoiceVolume} and {increaseVoiceVolume}. In online games, hold Backslash to talk to the other players. {stopSAPI} stops the game's own voice."
 				},
 				new TutorialStep {
 					text = "The game tells you about your jet when you ask. Ask for your altitude now with {status:altitude}.",
