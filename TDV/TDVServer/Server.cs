@@ -16,6 +16,7 @@
 * (see Accounts.cs) and shown as leaderboards, and admins can kick, ban, announce, set the message of the day,
 * restart the server and reset passwords (see ServerCommands.cs).
 * Changes (2026, server window): admin commands can be typed into the server window (see ConsoleCommands.cs).
+* Changes (2026, online racing): races (GameType race) are created with a track from ServerTracks; the login says so (LoginMessages.racing).
 * Changes (2026, chat rooms): the permanent rooms come from rooms.json (SavedRooms.cs) instead of being built in; admins
 * can add permanent rooms and remove any room, which sends anyone in it back to the lobby.
 */
@@ -79,7 +80,9 @@ namespace TDVServer
 		/// Private messages reach anyone on the server, wherever they are (cmd_listPlayers, cmd_privateMessage),
 		/// and the sender hears when the other player has left.
 		/// </summary>
-		messaging = 32768
+		messaging = 32768,
+		/// <summary>The server runs online races (GameType race, cmd_raceTracks..cmd_removeRaceTrack).</summary>
+		racing = 131072
 	}
 
 	[Flags]
@@ -828,7 +831,7 @@ namespace TDVServer
 				String loggedOnMessage = callSign + " has logged on.";
 				queueAction(() => sendChatMessage(null, loggedOnMessage, MessageType.enterRoom, true));
 				String serverTag = Guid.NewGuid().ToString();
-				LoginMessages responses = LoginMessages.serverAssignedTag | LoginMessages.realisticFlight | LoginMessages.statsAndAdmin | LoginMessages.changePassword | LoginMessages.messaging;
+				LoginMessages responses = LoginMessages.serverAssignedTag | LoginMessages.realisticFlight | LoginMessages.statsAndAdmin | LoginMessages.changePassword | LoginMessages.messaging | LoginMessages.racing;
 				if (admin)
 					responses |= LoginMessages.admin;
 				if (outcome == LoginOutcome.guest)
@@ -1141,7 +1144,23 @@ namespace TDVServer
 							else
 								clientList[tag].team = (TeamColors)rcvData.ReadInt32();
 							bool hostRealistic = rcvData.ReadBoolean(); // the host's "Realistic flight" setting
-							createdGame = createNewGame(tag, gameType, hostRealistic);
+							TDV.TrackFile raceTrack = null;
+							int raceLaps = 0;
+							if (gameType == Game.GameType.race) {
+								// Races also carry the track's name and the laps (0 for the track's own number).
+								ServerTracks.Entry chosenTrack = ServerTracks.Find(rcvData.ReadString());
+								raceLaps = rcvData.ReadByte();
+								if (chosenTrack == null)
+									chosenTrack = ServerTracks.All().FirstOrDefault();
+								if (chosenTrack == null) {
+									CSCommon.sendData(client, CSCommon.buildCMDString(CSCommon.cmd_serverMessage, "This server has no race tracks."));
+									break;
+								}
+								raceTrack = chosenTrack.track;
+							} else if (gameType != Game.GameType.oneOnOne && gameType != Game.GameType.teamDeath) {
+								gameType = Game.GameType.oneOnOne; // Not a type players can create.
+							}
+							createdGame = createNewGame(tag, gameType, hostRealistic, raceTrack, raceLaps);
 							sendMessage(nc + " Has created a new " + createdGame.getTitle() + ". The game is open to new players.", client);
 							break;
 
@@ -1290,13 +1309,28 @@ namespace TDVServer
 		/// <param name="tag">The GUID of the player creating the game. If null, the method will create an FFA game.</param>
 		/// <param name="type">The type of game to create</param>
 		/// <returns>The created game instance</returns>
+		/// <summary>Answers cmd_raceTracks: short count, then each track's name and spoken summary.</summary>
+		public static void sendRaceTrackList(TcpClient client)
+		{
+			List<ServerTracks.Entry> tracks = ServerTracks.All();
+			using (BinaryWriter w = new BinaryWriter(new MemoryStream())) {
+				w.Write((short)tracks.Count);
+				foreach (ServerTracks.Entry e in tracks) {
+					w.Write(e.track.name);
+					w.Write(e.track.summary() + (e.builtIn ? "" : ", added by the server") + (e.track.about.Length > 0 ? ". " + e.track.about : ""));
+				}
+				w.Flush();
+				CSCommon.sendResponse(client, w);
+			}
+		}
+
 		private static Game createNewGame(String tag, Game.GameType type)
 		{
 			return createNewGame(tag, type, config == null || config.RealisticFlight);
 		}
 
 		/// <param name="realisticFlight">True if everyone in this game flies by the realistic flight model.</param>
-		private static Game createNewGame(String tag, Game.GameType type, bool realisticFlight)
+		private static Game createNewGame(String tag, Game.GameType type, bool realisticFlight, TDV.TrackFile raceTrack = null, int raceLaps = 0)
 		{
 			if (tag != null)
 				output(LoggingLevels.debug, "creating game at request of " + tag);
@@ -1305,6 +1339,8 @@ namespace TDVServer
 			String id = getID(gameList);
 			Game g = new Game(id, type);
 			g.realisticFlight = realisticFlight;
+			if (raceTrack != null)
+				g.setRace(raceTrack, raceLaps);
 			g.gameFinished += gameFinishedEvent;
 			gameList.Add(id, g);
 			if (tag != null) {

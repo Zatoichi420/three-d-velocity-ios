@@ -8,6 +8,7 @@
 * Changes (2026): New file. Online menus for stats, leaderboards and server admin tools. The server sends
 * ready-to-speak lines, so these menus read well with a screen reader or the built-in speech.
 * Changes (2026): "Chat rooms" in the admin menu lists, adds (permanent) and removes chat rooms.
+* Changes (2026, online racing): "Race tracks" in the admin menu adds the admin's own tracks to the server and removes added ones.
 */
 using System;
 using System.Collections.Generic;
@@ -198,8 +199,11 @@ namespace TDV
 				"Restart the server",
 				"Cancel a restart",
 				"Reset a player's password",
-				"Chat rooms"
+				"Chat rooms",
+				Client.serverHasRacing ? "Race tracks" : ""
 			};
+			if (!Client.serverHasRacing)
+				Array.Resize(ref items, items.Length - 1);
 			int choice = 0;
 			while (true) {
 				choice = Common.GenerateMenu("Server admin", items, choice, Common.getIncDecVol());
@@ -246,6 +250,9 @@ namespace TDV
 						}
 					case 8:
 						manageRooms();
+						break;
+					case 9:
+						manageRaceTracks();
 						break;
 				}
 			}
@@ -310,6 +317,66 @@ namespace TDV
 				int sure = Common.GenerateMenu("Remove " + name + "? Anyone in it goes back to the lobby.", new String[] { "No", "Yes" });
 				if (sure == 1)
 					sendAdmin(AdminAction.removeRoom, rooms[which].Key);
+			}
+		}
+
+		/// <summary>
+		/// Lists the server's race tracks. Choosing one an admin added offers to remove it; the last item sends one of
+		/// your own tracks (made with the track editor) to the server, for everyone's races.
+		/// </summary>
+		private static void manageRaceTracks()
+		{
+			while (!Client.closed) {
+				BinaryReader r;
+				if (!Client.tryGetResponse(CSCommon.buildCMDString(CSCommon.cmd_raceTracks), out r))
+					return;
+				List<String> names = new List<String>(), items = new List<String>();
+				using (r) {
+					int count = r.ReadInt16();
+					for (int i = 0; i < count; i++) {
+						names.Add(r.ReadString());
+						items.Add(r.ReadString());
+					}
+				}
+				items.Add("Add one of your own tracks");
+				int which = Common.GenerateMenu("Race tracks on this server. Choose one an admin added to remove it, or add one of your own.", items.ToArray());
+				if (which == -1)
+					return;
+				if (which == names.Count) {
+					addRaceTrack();
+					continue;
+				}
+				if (!items[which].Contains("added by the server")) {
+					SapiSpeech.speak(names[which] + " is built in, so it can't be removed.", SapiSpeech.SpeakFlag.noInterrupt);
+					continue;
+				}
+				if (Common.GenerateMenu("Remove " + names[which] + " from the server? Races already started on it carry on.", new String[] { "No", "Yes" }) == 1)
+					sendTrackCommand(CSCommon.cmd_removeRaceTrack, names[which]);
+			}
+		}
+
+		private static void addRaceTrack()
+		{
+			List<String> problems = new List<String>();
+			List<TrackLibrary.Entry> mine = TrackLibrary.from(TrackLibrary.Source.user, problems);
+			if (mine.Count == 0) {
+				SapiSpeech.speak("You have no tracks of your own yet. Make one with the Race track editor on the main menu.", SapiSpeech.SpeakFlag.noInterrupt);
+				return;
+			}
+			int which = Common.GenerateMenu("Which of your tracks should the server have? A track with the same name is replaced.", mine.ConvertAll(e => e.summary()).ToArray());
+			if (which == -1)
+				return;
+			sendTrackCommand(CSCommon.cmd_addRaceTrack, mine[which].file.toText());
+		}
+
+		private static void sendTrackCommand(byte command, String argument)
+		{
+			BinaryReader r;
+			if (!Client.tryGetResponse(CSCommon.buildCMDString(command, argument), out r))
+				return;
+			using (r) {
+				r.ReadBoolean();
+				SapiSpeech.speak(r.ReadString(), SapiSpeech.SpeakFlag.noInterrupt);
 			}
 		}
 

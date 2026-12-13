@@ -277,6 +277,22 @@ namespace TDV
 			return File.Exists(Path.Combine(userFolder, fileName + TrackFile.Extension));
 		}
 
+		/// <summary>
+		/// Keeps a track an online server sent for a race, so the race can load it and it shows up in the offline
+		/// track list too ("from the server"). Returns its reference. Throws FormatException if it can't be read.
+		/// </summary>
+		public static String saveServer(String text)
+		{
+			TrackFile t = TrackFile.parse(text);
+			String fileName = TrackFile.fileNameFor(t.name) ?? "Server track";
+			Directory.CreateDirectory(serverFolder);
+			String path = Path.Combine(serverFolder, fileName + TrackFile.Extension);
+			String tmp = path + ".tmp";
+			File.WriteAllText(tmp, t.toText(), new UTF8Encoding(false));
+			File.Move(tmp, path, true);
+			return ServerPrefix + fileName + TrackFile.Extension;
+		}
+
 		public static void deleteUser(String reference)
 		{
 			String path = pathFor(reference);

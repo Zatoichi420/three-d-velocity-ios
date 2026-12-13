@@ -11,6 +11,8 @@
 * client expects.
 * Changes (2026, accounts and admin tools): kills, deaths and match results go to the players' saved stats, stats,
 * leaderboard and admin commands work in games too, and players kicked by an admin are removed.
+* Changes (2026, online racing): GameType race. The server sends the track, follows every racer with RaceReferee,
+* announces laps and finishes, and ends the race with results and valor points for the places.
 */
 #define SERVER
 using System;
@@ -32,7 +34,9 @@ namespace TDVServer
 		{
 			freeForAll = 8,
 			oneOnOne,
-			teamDeath
+			teamDeath,
+			// 11 is the game's own Options.Modes.testing; the game reads this number as its mode.
+			race = 12
 		}
 		private enum DisconnectMethod
 		{
@@ -101,6 +105,20 @@ namespace TDVServer
 		/// </summary>
 		public bool realisticFlight = true;
 
+		// Online racing (GameType race). The referee is used on this game's thread only.
+		private TDV.TrackFile raceTrack;
+		private int raceLaps;
+		private RaceReferee referee;
+		private bool raceResultsSent;
+
+		/// <summary>Sets the track for a race. Call before anyone joins.</summary>
+		public void setRace(TDV.TrackFile track, int laps)
+		{
+			raceTrack = track;
+			raceLaps = laps > 0 ? Math.Min(laps, TDV.TrackFile.MaxLaps) : (track.laps > 0 ? track.laps : 3);
+			referee = new RaceReferee(track.toSegments(), raceLaps);
+		}
+
 		public Game(String id, GameType type)
 		{
 			returnsLock = new Object();
@@ -155,8 +173,13 @@ namespace TDVServer
 				lock (lockObject) {
 					if (clientList.Count == 0 && type != GameType.freeForAll) //This is first player being added, so this is the host.
 						p.host = true;
+					// Racers and spectators alike need the track before their jets are made.
+					if (type == GameType.race && raceTrack != null)
+						CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_raceTrack, ServerTracks.TextForRace(raceTrack, raceLaps)));
 					//Create local player.
 					if (p.entryMode != 1) {
+						if (referee != null)
+							referee.addRacer(tag, p.name, true);
 						int maxWeight = 0;
 						CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_position, next++, (short)0));
 						CSCommon.sendData(p.client,
@@ -364,6 +387,10 @@ namespace TDVServer
 									CSCommon.sendData(client, CSCommon.buildCMDString(CSCommon.cmd_serverMessage, "This game already has " + Limits.MaxBotsPerGame + " bots, the most it can have."));
 									break;
 								}
+								if (type == GameType.race && gameStarted) {
+									CSCommon.sendData(client, CSCommon.buildCMDString(CSCommon.cmd_serverMessage, "Bots can only join a race before it starts."));
+									break;
+								}
 								createBot(tag, ObjectType.aircraft);
 								break;
 
@@ -393,6 +420,11 @@ namespace TDVServer
 							case CSCommon.cmd_requestStartGame:
 								if (type == GameType.oneOnOne && (clientList.Count + bots.Count) > 1)
 									gameStarted = true;
+								if (type == GameType.race && clientList[tag].host && (clientList.Values.Count(r => r.entryMode != 1) + bots.Count) > 1) {
+									gameStarted = true;
+									referee.begin(DateTime.UtcNow);
+									sendMessage("The race on " + raceTrack.name + " has started: " + raceLaps + (raceLaps == 1 ? " lap." : " laps."), null);
+								}
 								if (type == GameType.teamDeath) {
 									if (getNumberOfTeams() >= 2)
 										gameStarted = true;
@@ -484,6 +516,8 @@ namespace TDVServer
 							rcvData.BaseStream.Position = start + updateSize;
 							continue; // Dropped by the anti-cheat (only when it is enforcing).
 						}
+						if ((c == 2 || c == 3) && referee != null && referee.started)
+							followRacer(tag, id, buffer);
 						bool updateBot = false;
 						int botIndex = 0;
 						if (c == 3) {
@@ -577,6 +611,67 @@ namespace TDVServer
 			return ok;
 		}
 
+		/// <summary>
+		/// Passes a racer's flight update to the referee, and tells everyone about new laps and finishes.
+		/// Only the sender's own jet and bots count.
+		/// </summary>
+		private void followRacer(String tag, String id, byte[] update)
+		{
+			if (!objectsFlownBy(tag).Contains(id))
+				return;
+			FlightUpdate u;
+			try {
+				u = FlightUpdate.Parse(update);
+			}
+			catch (Exception e) when (e is EndOfStreamException || e is IOException || e is InvalidDataException) {
+				return;
+			}
+			foreach (RaceReferee.RaceEvent e in referee.update(id, u.X, u.Y, u.Direction, u.OnRunway, DateTime.UtcNow)) {
+				if (e.kind == RaceReferee.EventKind.lap) {
+					sendMessage(e.name + " is on lap " + e.number + (e.number == raceLaps ? ", the last lap." : "."), null);
+				} else {
+					propogate(CSCommon.buildCMDString(CSCommon.cmd_raceFinished, e.id, e.name, (byte)Math.Min(e.number, 255), (int)e.time.TotalMilliseconds), null);
+					output(LoggingLevels.info, e.name + " finished the race " + RaceReferee.placeName(e.number).ToLowerInvariant() + " in " + RaceReferee.timeText(e.time));
+				}
+			}
+		}
+
+		/// <summary>
+		/// Tells everyone who raced (including those who left the game but are still on the server) the results,
+		/// and records each player's place in their stats.
+		/// </summary>
+		private void sendRaceResults()
+		{
+			if (raceResultsSent || referee == null || !referee.started)
+				return;
+			raceResultsSent = true;
+			List<String> lines = referee.results();
+			String text = "Race results on " + raceTrack.name + ": " + String.Join(" ", lines);
+			MemoryStream message = CSCommon.buildCMDString(CSCommon.cmd_serverMessage, text);
+			byte[] bytes = message.ToArray();
+			foreach (Player p in participants) {
+				if (p.client != null && CSCommon.isLiveConnection(p.client)) {
+					try {
+						CSCommon.sendData(p.client, new MemoryStream(bytes));
+					}
+					catch (Exception e) when (e is IOException || e is ObjectDisposedException || e is InvalidOperationException) {
+						// They just left; the results are in the log anyway.
+					}
+				}
+			}
+			output(LoggingLevels.chat, text);
+			int humans = referee.all.Count(r => r.human);
+			if (referee.all.Count() < 2)
+				return; // A race against nobody doesn't count.
+			foreach (RaceReferee.Racer r in referee.all) {
+				if (!r.human)
+					continue;
+				Player p = participants.FirstOrDefault(x => x.tag == r.id);
+				if (p != null && p.record != null)
+					Accounts.RecordMatch(p.record, r.finished && r.place == 1, RaceReferee.valorFor(r));
+			}
+		}
+
 		/// <summary>The player's own plane and the bots they fly.</summary>
 		private List<String> objectsFlownBy(String tag)
 		{
@@ -623,7 +718,10 @@ namespace TDVServer
 		{
 			antiCheat.Forget(tag);
 			Player leaving = clientList[tag];
-			if (leaving.host) //If this is the game host,
+			if (referee != null)
+				referee.leave(tag);
+			// In a race that has started, the host may finish and leave; the others race on.
+			if (leaving.host && !(type == GameType.race && gameStarted)) //If this is the game host,
 				forceGameEnd = true; //If they drop or disconnect, end the game.
 			Server.returnFromGame(tag, leaving, keepOnServer);
 			clientList.Remove(tag);
@@ -657,6 +755,8 @@ namespace TDVServer
 			String r = "";
 			if (type == GameType.oneOnOne)
 				r += "One-on-one death match with ";
+			else if (type == GameType.race)
+				r += "Race on " + (raceTrack == null ? "a track" : raceTrack.summary(false)) + ", " + raceLaps + (raceLaps == 1 ? " lap" : " laps") + ", with ";
 			else
 				r += "Team death with ";
 			String[] names = playerNames;
@@ -718,6 +818,11 @@ namespace TDVServer
 				return false;
 			if (clientList.Count == 0)
 				return true;
+			if (type == GameType.race && referee != null && referee.over(DateTime.UtcNow)) {
+				sendRaceResults();
+				setForceGameEnd("the race is over.");
+				return true;
+			}
 			if (type == GameType.teamDeath)
 				return bColor > 0 ^ gColor > 0 ^ rColor > 0 ^ yColor > 0;
 			return false;
@@ -728,6 +833,10 @@ namespace TDVServer
 		/// </summary>
 		private void allocatePoints()
 		{
+			if (type == GameType.race) {
+				sendRaceResults();
+				return;
+			}
 			if (type == GameType.teamDeath) {
 				//Find out which team value has > 0 players, this is winner
 				int t = Math.Max(bColor, Math.Max(gColor, Math.Max(rColor, yColor)));
@@ -865,6 +974,8 @@ namespace TDVServer
 				return "one-on-one death match";
 			else if (type == GameType.teamDeath)
 				return "team death";
+			else if (type == GameType.race)
+				return "race on " + (raceTrack == null ? "a track" : raceTrack.name);
 			return null;
 		}
 
@@ -998,6 +1109,8 @@ namespace TDVServer
 				return null;
 			String id = bots[index].id;
 			bots.RemoveAt(index);
+			if (referee != null)
+				referee.leave(id);
 			return id;
 		}
 
@@ -1017,6 +1130,8 @@ namespace TDVServer
 			if (objectType == ObjectType.aircraft)
 				sendMessage(botName + " has been created.", null);
 			bots.Add(new BotInfo(creator, botId, botName, objectType));
+			if (referee != null && objectType == ObjectType.aircraft)
+				referee.addRacer(botId, botName, false);
 			bots.Sort();
 			output(LoggingLevels.debug, "Bot " + botName + " created");
 		}

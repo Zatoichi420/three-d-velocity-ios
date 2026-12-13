@@ -4,6 +4,7 @@
 * - You state which parts of this source were changed in your work
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
+* Changes (2026, race tracks): a track may set its laps; in an online race the jet flies on after the last lap and the server decides the finish.
 */
 using BPCSharedComponent;
 using BPCSharedComponent.ExtendedAudio;
@@ -462,6 +463,9 @@ namespace TDV
 			get { return (m_currentTrack); }
 			set { m_currentTrack = value; }
 		}
+		/// <summary>In an online race: this jet has flown every lap, and waits for the server's result.</summary>
+		public bool raceComplete { get; set; }
+
 		private Straightaway currentStraightaway
 		{
 			get { return (m_currentStraightaway); }
@@ -761,7 +765,7 @@ namespace TDV
 			if (!isFalling && isStallCondition())
 				isFalling = true;
 
-			if (Options.mode == Options.Modes.racing && !requestedLand) {
+			if (Options.isRacing && !requestedLand && !raceComplete) {
 				if ((currentDistance >= currentStraightaway.length)
 					&& (!isInTurn))
 					isInTurn = true;
@@ -1023,7 +1027,7 @@ namespace TDV
 
 			if (!inSplitS) {
 				if (!isOnRunway) {
-					if (Options.mode != Options.Modes.racing && weapon.isValidLock()) {
+					if (!Options.isRacing && weapon.isValidLock()) {
 						int d = targetDegrees();
 						Degrees.Rotation r = Degrees.getShortestRotation(direction, targetDegrees());
 						RelativePosition w = getPosition(weapon.getLockedTarget());
@@ -1051,7 +1055,7 @@ namespace TDV
 							if (w.isBehind && !inSplitS && z > minAltitude && Common.getRandom(100) <= (this is JuliusAircraft ? 30 : 10))
 								actionsArray.Add(Action.splitS);
 						} //if validlock
-						else if (Options.mode == Options.Modes.racing
+						else if (Options.isRacing
 							&& weapon.isValidLock()
 												&& Degrees.getDifference(direction, targetDegrees()) <= 5) {
 							if (Degrees.getShortestRotation(direction, targetDegrees()) == Degrees.Rotation.clockwise)
@@ -1542,7 +1546,19 @@ namespace TDV
 		private void moveToNextStraightaway()
 		{
 			if (currentTrack.isEnd(currentStraightaway)) {
-				if ((lap >= currentTrack.lapsToRace)) {
+				if (Options.mode == Options.Modes.onlineRace) {
+					// Online, the server decides who finished and in what order (see Client, cmd_raceFinished).
+					// The jet flies on, and laps don't move it back to the start, so the server can follow it.
+					if (lap >= currentTrack.lapsToRace) {
+						raceComplete = true;
+						if (!isAI)
+							speak("Finish line! Waiting for the server to confirm your place.", SapiSpeech.SpeakFlag.interruptable);
+					} else {
+						lap += 1;
+						currentDistance = 0f;
+						currentStraightaway = currentTrack.getStraightaway(0);
+					}
+				} else if ((lap >= currentTrack.lapsToRace)) {
 					hit(0, Interaction.Cause.finishedRace);
 				} else {
 					////if laps < options.laps
@@ -1863,7 +1879,7 @@ namespace TDV
 		public override void hit(int decrementValue, Interaction.Cause cause)
 		{
 			//don't let the object die if this is racing mode.
-			if (Options.mode == Options.Modes.racing && cause == Interaction.Cause.destroyedByWeapon) {
+			if (Options.isRacing && cause == Interaction.Cause.destroyedByWeapon) {
 				decelerate(decrementValue);
 				return;
 			}
@@ -2245,7 +2261,7 @@ weapon.firingRange);
 					Common.executeSvOrSr(() => SelfVoice.VoiceNumber(Mission.refuelCount, true), () => SapiSpeech.speak("" + Mission.refuelCount, flag), Options.statusVoiceMode);
 					return true;
 				case Status.lap:
-					if (Options.mode == Options.Modes.racing)
+					if (Options.isRacing)
 						Common.executeSvOrSr(() => SelfVoice.VoiceNumber(lap, true), () => SapiSpeech.speak(""+lap, flag), Options.statusVoiceMode);
 					return true;
 				case Status.distance:
