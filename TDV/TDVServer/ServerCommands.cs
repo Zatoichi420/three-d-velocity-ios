@@ -6,6 +6,7 @@
 * Copyright (C) Munawar Bijani
 *
 * Changes (2026): New file. Stats, leaderboard and admin commands, answered the same way in the lobby and in games.
+* Changes (2026): admins can list, add (permanent) and remove chat rooms.
 */
 using System;
 using System.Collections.Generic;
@@ -28,7 +29,10 @@ namespace TDVServer
 		announce = 5,      // string message
 		setMessageOfTheDay = 6, // string message ("" clears it)
 		restart = 7,       // int minutes of warning, 0 cancels a restart in progress
-		resetPassword = 8  // string call sign
+		resetPassword = 8, // string call sign
+		listRooms = 9,     // -> pairs of (room id, description)
+		addRoom = 10,      // string name, string password ("" for an open room)
+		removeRoom = 11    // string room id
 	}
 
 	/// <summary>
@@ -38,6 +42,8 @@ namespace TDVServer
 	/// </summary>
 	public static class ServerCommands
 	{
+		public const string LobbyBusy = "The server is busy. Try again in a moment.";
+
 		/// <summary>
 		/// Handles the command if it is one of these shared commands.
 		/// </summary>
@@ -151,7 +157,12 @@ namespace TDVServer
 				case AdminAction.announce:
 				case AdminAction.setMessageOfTheDay:
 				case AdminAction.resetPassword:
+				case AdminAction.removeRoom:
 					text = args.ReadString();
+					break;
+				case AdminAction.addRoom:
+					text = args.ReadString();
+					reason = args.ReadString(); // The password.
 					break;
 				case AdminAction.restart:
 					minutes = args.ReadInt32();
@@ -251,6 +262,29 @@ namespace TDVServer
 						Server.output(LoggingLevels.info, admin.name + " reset the password for " + name);
 						answer(admin, true, "The password for " + name + " is reset. Their one-time code is " + Accounts.SpokenCode(code)
 							+ ". Give it to them privately. They log on with it, then choose their own password.");
+						break;
+					}
+
+				case AdminAction.listRooms: {
+						List<KeyValuePair<string, string>> rooms = Server.withLobby(Server.listRooms, null);
+						if (rooms == null)
+							answer(admin, false, LobbyBusy);
+						else
+							answer(admin, true, rooms.Count == 0 ? "There are no chat rooms." : "", rooms);
+						break;
+					}
+
+				case AdminAction.addRoom: {
+						bool added = false;
+						string message = Server.withLobby(() => Server.addPermanentRoom(text, reason, admin.name, out added), LobbyBusy);
+						answer(admin, added, message);
+						break;
+					}
+
+				case AdminAction.removeRoom: {
+						bool removed = false;
+						string message = Server.withLobby(() => Server.removeRoom(text, admin.name, out removed), LobbyBusy);
+						answer(admin, removed, message);
 						break;
 					}
 

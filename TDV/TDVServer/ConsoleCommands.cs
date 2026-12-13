@@ -7,7 +7,7 @@
 *
 * Changes (2026): New file. Admin commands typed into the server window (players, kick, ban, unban, announce,
 * reset passwords, make and remove admins, restart), the same things admins can do in the game with F3.
-* Changes (2026): motd shows, sets or clears the message of the day.
+* Changes (2026): motd shows, sets or clears the message of the day. rooms, addroom and removeroom manage chat rooms.
 */
 using System;
 using System.Collections.Generic;
@@ -37,6 +37,10 @@ namespace TDVServer
   motd                         Say the message of the day.
   motd <text>                  Set the message of the day. Players get it when they log on.
   motd clear                   Remove the message of the day.
+  rooms                        List the chat rooms with their numbers.
+  addroom <name>               Add a permanent chat room. Saved, so it lasts after restarts.
+  addroom <name> password <pw> Add a permanent chat room that needs a password.
+  removeroom <number or name>  Remove a chat room (permanent or made by a player). Anyone in it goes back to the lobby.
   resetpassword <name>         Give a player a one-time code to log on with, then they pick a password.
   admins                       List admins.
   makeadmin <name>             Make a registered player an admin. Saved, so it lasts after restarts.
@@ -83,6 +87,13 @@ namespace TDVServer
 				case "motd":
 				case "message":
 					return motd(rest);
+				case "rooms":
+					return rooms();
+				case "addroom":
+					return addRoom(rest);
+				case "removeroom":
+				case "deleteroom":
+					return removeRoom(rest);
 				case "resetpassword":
 					return resetPassword(rest);
 				case "admins":
@@ -232,6 +243,62 @@ namespace TDVServer
 			}
 			Server.setMessageOfTheDayFromAdmin(rest, By);
 			return lines("The message of the day is set. Players get it when they log on.");
+		}
+
+		private static List<string> rooms()
+		{
+			List<KeyValuePair<string, string>> list = Server.withLobby(Server.listRooms, null);
+			if (list == null)
+				return lines(ServerCommands.LobbyBusy);
+			if (list.Count == 0)
+				return lines("There are no chat rooms. Use addroom and a name to add one.");
+			List<string> result = new List<string>();
+			for (int i = 0; i < list.Count; i++)
+				result.Add("  " + (i + 1) + ": " + list[i].Value);
+			result.Add("Use removeroom and the number, or removeroom and the name.");
+			return result;
+		}
+
+		private static List<string> addRoom(string rest)
+		{
+			if (rest.Length == 0)
+				return lines("Type the room's name, for example: addroom Pilots Lounge. Add password and a password to lock it: addroom Pilots Lounge password secret.");
+			string name = rest, password = null;
+			int at = rest.LastIndexOf(" password ", StringComparison.OrdinalIgnoreCase);
+			if (at > 0) {
+				name = rest.Substring(0, at).Trim();
+				password = rest.Substring(at + " password ".Length).Trim();
+				if (password.Length == 0)
+					return lines("Type the password after the word password.");
+			}
+			bool added = false;
+			return lines(Server.withLobby(() => Server.addPermanentRoom(name, password, By, out added), ServerCommands.LobbyBusy));
+		}
+
+		private static List<string> removeRoom(string rest)
+		{
+			if (rest.Length == 0)
+				return lines("Type the room's number from the rooms list, or its name.");
+			bool removed = false;
+			string message = Server.withLobby(() => {
+				List<KeyValuePair<string, string>> list = Server.listRooms();
+				string id = null;
+				int number;
+				if (Int32.TryParse(rest, NumberStyles.Integer, CultureInfo.InvariantCulture, out number) && number >= 1 && number <= list.Count)
+					id = list[number - 1].Key;
+				else {
+					// Descriptions start with the room's name and a comma.
+					List<KeyValuePair<string, string>> named = list.Where(r => r.Value.StartsWith(rest + ",", StringComparison.OrdinalIgnoreCase)).ToList();
+					if (named.Count > 1)
+						return "More than one room is called " + rest + ". Type rooms, then removeroom and the number.";
+					if (named.Count == 1)
+						id = named[0].Key;
+				}
+				if (id == null)
+					return "No room matches " + rest + ". Type rooms to see them.";
+				return Server.removeRoom(id, By, out removed);
+			}, ServerCommands.LobbyBusy);
+			return lines(message);
 		}
 
 		private static List<string> resetPassword(string rest)

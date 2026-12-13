@@ -7,6 +7,7 @@
 *
 * Changes (2026): New file. Online menus for stats, leaderboards and server admin tools. The server sends
 * ready-to-speak lines, so these menus read well with a screen reader or the built-in speech.
+* Changes (2026): "Chat rooms" in the admin menu lists, adds (permanent) and removes chat rooms.
 */
 using System;
 using System.Collections.Generic;
@@ -27,7 +28,10 @@ namespace TDV
 		announce = 5,
 		setMessageOfTheDay = 6,
 		restart = 7,
-		resetPassword = 8
+		resetPassword = 8,
+		listRooms = 9,
+		addRoom = 10,
+		removeRoom = 11
 	}
 
 	public static class ServerMenus
@@ -193,7 +197,8 @@ namespace TDV
 				"Set the message of the day",
 				"Restart the server",
 				"Cancel a restart",
-				"Reset a player's password"
+				"Reset a player's password",
+				"Chat rooms"
 			};
 			int choice = 0;
 			while (true) {
@@ -239,6 +244,9 @@ namespace TDV
 								sendAdmin(AdminAction.resetPassword, name);
 							break;
 						}
+					case 8:
+						manageRooms();
+						break;
 				}
 			}
 		}
@@ -274,6 +282,52 @@ namespace TDV
 				sendAdmin(AdminAction.ban, players[who].Key, minutes, reason);
 			else
 				sendAdmin(AdminAction.kick, players[who].Key, reason);
+		}
+
+		/// <summary>
+		/// Lists the chat rooms. Choosing one offers to remove it (anyone in it goes back to the lobby); the last item
+		/// adds a permanent room, which the server saves.
+		/// </summary>
+		private static void manageRooms()
+		{
+			while (!Client.closed) {
+				List<KeyValuePair<String, String>> rooms;
+				if (!sendAdmin(AdminAction.listRooms, out rooms))
+					return; // An older server, or no answer; it has said why.
+				List<String> items = rooms.ConvertAll(r => r.Value);
+				items.Add("Add a permanent room");
+				int which = Common.GenerateMenu("Chat rooms. Choose one to remove it, or add a permanent room.", items.ToArray());
+				if (which == -1)
+					return;
+				if (which == rooms.Count) {
+					addRoom();
+					continue;
+				}
+				String name = rooms[which].Value;
+				int comma = name.IndexOf(',');
+				if (comma > 0)
+					name = name.Substring(0, comma);
+				int sure = Common.GenerateMenu("Remove " + name + "? Anyone in it goes back to the lobby.", new String[] { "No", "Yes" });
+				if (sure == 1)
+					sendAdmin(AdminAction.removeRoom, rooms[which].Key);
+			}
+		}
+
+		private static void addRoom()
+		{
+			String name = ask("Enter the name of the new permanent room.");
+			if (name == null)
+				return;
+			int locked = Common.GenerateMenu("Should " + name + " need a password?", new String[] { "No", "Yes" });
+			if (locked == -1)
+				return;
+			String password = "";
+			if (locked == 1) {
+				password = ask("Enter the room's password.");
+				if (password == null)
+					return;
+			}
+			sendAdmin(AdminAction.addRoom, name, password);
 		}
 
 		private static void unban()
