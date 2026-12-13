@@ -96,7 +96,13 @@ namespace TDV
 		cmd_raceTrack = 52, // server to player joining a race: string track text (TrackFile format, laps line set to the race's laps)
 		cmd_raceFinished = 54, // server to racers: string id, string name, byte place, int milliseconds (decided by the server)
 		cmd_addRaceTrack = 55, // admin: string track text -> bool added, string message
-		cmd_removeRaceTrack = 56; // admin: string track name -> bool removed, string message
+		cmd_removeRaceTrack = 56, // admin: string track name -> bool removed, string message
+		// Scoring rules for online death matches (servers that set LoginMessages.scoringModes; no protocol change).
+		// Numbers 49-59 are taken by the jets and racing work.
+		cmd_setGameRules = 60, // host to its game before it starts: byte rule, int minutes, int kill target
+		cmd_gameRules = 61, // server to a player in a game with respawns: byte rule, int minutes, int kill target, int seconds left (-1 before the start)
+		cmd_respawn = 62, // lobby: rejoin the game you were just shot down in -> bool
+		cmd_ruleDefaults = 63; // lobby -> byte rule, int minutes, int kill target: the server's defaults for the host's menu
 		/// <summary>
 		/// Version of the messages between game and server. 2 added the "realistic flight" setting to games,
 		/// 3 voice chat (cmd_voice), which a game older than 3 would misread, and 4 passwords at login, stats,

@@ -926,12 +926,22 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 					if (DXInput.isFirstPress(Key.Escape))
 						exitOnline = true;
 
-					if (!Client.spectatorPending)
+					// Shot down in a death match where pilots come back: straight back in, unless they press Escape.
+					bool respawned = OnlineRules.respawnPending && OnlineRules.tryRespawn();
+					if (respawned)
+						choice = RespawnChoice;
+					else if (!Client.spectatorPending)
 						choice = Common.returnSvOrSr(() => sVGenerateMenu(menuIntro, topLevelMenu, getServerItems()), () => GenerateMenu(menuIntro, topLevelMenu, getServerItems()), Options.menuVoiceMode);
 					else
 						choice = 0; //enter FFA
+					if (choice != RespawnChoice)
+						OnlineRules.rule = OnlineRules.Rule.lastStanding; // a new game: the server says its rule if it has one
 					menuIntro = null; //Only say menu prompt first time user enters hangar
 					switch (choice) {
+						case RespawnChoice:
+							Interaction.inOnlineGame = true;
+							break;
+
 						case 0: //join FFA
 							Client.joinFFA();
 							break;
@@ -991,10 +1001,18 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 							bool inGame = true;
 							switch (t) {
 								case 0: //create one-on-one game
+									// How it's scored: last jet standing (as before), timed, or a kill target.
+									if (!OnlineRules.choose(out OnlineRules.Rule scoring, out int scoringMinutes, out int scoringKills)) {
+										inGame = false;
+										Client.gameHost = false;
+										break;
+									}
 									Options.mode = Options.Modes.oneOnOne;
 									Client.sendData(Client.serverKnowsRealisticFlight
 										? CSCommon.buildCMDString(CSCommon.cmd_createGame, (byte)1, (int)Options.Modes.oneOnOne, Options.realisticFlight)
 										: CSCommon.buildCMDString(CSCommon.cmd_createGame, (byte)1, (int)Options.Modes.oneOnOne));
+									if (Client.serverHasScoring && scoring != OnlineRules.Rule.lastStanding)
+										Client.sendData(CSCommon.buildCMDString(CSCommon.cmd_setGameRules, (byte)scoring, scoringMinutes, scoringKills));
 									break;
 
 								case 1: //create team death
@@ -1148,6 +1166,9 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 			} //parent loop to control data clearing
 		}
 
+
+		/// <summary>The hangar's "choice" when a shot-down pilot goes straight back into their game.</summary>
+		private const int RespawnChoice = 1000;
 
 		public static void fadeMusic(bool stop)
 		{

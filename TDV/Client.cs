@@ -140,7 +140,9 @@ namespace TDV
 			/// <summary>Private messages reach anyone on the server (cmd_listPlayers, cmd_privateMessage).</summary>
 			messaging = 32768,
 			/// <summary>The server runs online races (cmd_raceTracks and friends).</summary>
-			racing = 131072
+			racing = 131072,
+			/// <summary>Hosts pick how a death match is scored, and shot-down pilots can come back (see OnlineRules).</summary>
+			scoringModes = 1 << 20
 		}
 
 		/// <summary>Says who finished a race, and where; for our own jet, it also stops waiting for the result.</summary>
@@ -170,6 +172,11 @@ namespace TDV
 		}
 
 		/// <summary>True if the server can pass private messages to anyone on it, wherever they are.</summary>
+		public static bool serverHasScoring
+		{
+			get { return (m_messages & LoginMessages.scoringModes) == LoginMessages.scoringModes; }
+		}
+
 		public static bool serverHasMessaging
 		{
 			get { return (m_messages & LoginMessages.messaging) == LoginMessages.messaging; }
@@ -707,6 +714,11 @@ namespace TDV
 
 									case CSCommon.cmd_gameEnded:
 										Options.serverEndedGame = true;
+										OnlineRules.gameEnded();
+										break;
+
+									case CSCommon.cmd_gameRules:
+										OnlineRules.received(cmds.ReadByte(), cmds.ReadInt32(), cmds.ReadInt32(), cmds.ReadInt32());
 										break;
 
 									case CSCommon.cmd_raceTrack: // The track for the race we're joining, before our jet is made.

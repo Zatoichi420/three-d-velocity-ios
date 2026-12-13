@@ -14,6 +14,7 @@ on:
       - '.github/scripts/server-account-persistence-test.py'
       - '.github/scripts/server-console-test.py'
       - '.github/scripts/server-rooms-test.py'
+      - '.github/scripts/server-scoring-test.py'
       - '.github/scripts/server-voice-test.py'
       - '.github/scripts/server-security-test.py'
       - '.github/scripts/server-encryption-test.py'
@@ -34,6 +35,7 @@ on:
       - '.github/scripts/server-account-persistence-test.py'
       - '.github/scripts/server-console-test.py'
       - '.github/scripts/server-rooms-test.py'
+      - '.github/scripts/server-scoring-test.py'
       - '.github/scripts/server-voice-test.py'
       - '.github/scripts/server-security-test.py'
       - '.github/scripts/server-encryption-test.py'
@@ -99,6 +101,8 @@ jobs:
         run: ${{ matrix.python }} .github/scripts/server-console-test.py out/TDVServer-${{ matrix.rid }}/${{ matrix.exe }}
       - name: Chat room management test (permanent rooms, removing rooms)
         run: ${{ matrix.python }} .github/scripts/server-rooms-test.py out/TDVServer-${{ matrix.rid }}/${{ matrix.exe }}
+      - name: Death match scoring test (kill target, last jet standing, timed, coming back)
+        run: ${{ matrix.python }} .github/scripts/server-scoring-test.py out/TDVServer-${{ matrix.rid }}/${{ matrix.exe }}
       - name: Voice chat test (UDP relay, TCP fallback)
         run: ${{ matrix.python }} .github/scripts/server-voice-test.py out/TDVServer-${{ matrix.rid }}/${{ matrix.exe }}
 

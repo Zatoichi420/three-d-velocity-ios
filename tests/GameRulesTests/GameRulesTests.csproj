@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <Compile Include="..\..\TDV\MatchRules.cs" Link="MatchRules.cs" />
+    <Compile Include="..\..\TDV\TDVServer\MatchScoring.cs" Link="MatchScoring.cs" />
     <Compile Include="..\..\TDV\SectorMath.cs" Link="SectorMath.cs" />
     <Compile Include="..\..\TDV\SpokenNumbers.cs" Link="SpokenNumbers.cs" />
     <Compile Include="..\..\TDV\AnnouncementLog.cs" Link="AnnouncementLog.cs" />

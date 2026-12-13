@@ -1889,7 +1889,9 @@ namespace TDV
 			//otherwise we'll get a read of 0 object since other objects will start ending themselves
 			//after player's health drops
 			//Also after the first spectatorPending run the method may check again, so block it from reevaluating the condition
-			if (Options.isPlayingOnline && !isAI && damage - decrementValue <= 0 && !Client.spectatorPending)
+			// In a death match where shot-down pilots come back, they come back instead of watching.
+			if (Options.isPlayingOnline && !isAI && damage - decrementValue <= 0 && !Client.spectatorPending
+				&& !(Options.mode == Options.Modes.oneOnOne && OnlineRules.respawns))
 				askForSpectatorMode();
 			if (Options.mode == Options.Modes.training && !isAI && cause == Interaction.Cause.destroyedByWeapon)
 				return; //make player invincible
@@ -2212,6 +2214,10 @@ weapon.firingRange);
 				case Status.missionObjective:
 					if (Options.isStrikeMission) {
 						SapiSpeech.speak(StrikeMission.statusText(this), flag);
+						return true;
+					}
+					if (Options.isPlayingOnline && Options.mode == Options.Modes.oneOnOne && Client.serverHasScoring) {
+						SapiSpeech.speak(OnlineRules.statusText(), flag);
 						return true;
 					}
 					if (Options.mode == Options.Modes.mission && (int)Mission.missionNumber > 0) {

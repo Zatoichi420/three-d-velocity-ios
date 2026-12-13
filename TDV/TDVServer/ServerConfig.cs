@@ -62,6 +62,12 @@ namespace TDVServer
 		public bool AllowUnencrypted { get; private set; } = true;
 		/// <summary>watch (log only), enforce (also drop bad data and kick repeat offenders) or off.</summary>
 		public AntiCheatMode AntiCheat { get; private set; } = AntiCheatMode.watch;
+		/// <summary>The scoring rule the host's menu starts on when they create a death match.</summary>
+		public ScoringRule Scoring { get; private set; } = ScoringRule.lastStanding;
+		/// <summary>Minutes the host's menu suggests for a timed death match.</summary>
+		public int TimeLimit { get; private set; } = 10;
+		/// <summary>Kills the host's menu suggests for a kill target death match.</summary>
+		public int KillTarget { get; private set; } = 5;
 		public bool ShowHelp { get; private set; }
 		public bool ShowVersion { get; private set; }
 
@@ -89,6 +95,9 @@ namespace TDVServer
 			{ "TDV_NEW_ACCOUNTS_PER_HOUR", "new-accounts-per-hour" },
 			{ "TDV_ALLOW_UNENCRYPTED", "allow-unencrypted" },
 			{ "TDV_ANTI_CHEAT", "anti-cheat" },
+			{ "TDV_SCORING", "scoring" },
+			{ "TDV_TIME_LIMIT", "time-limit" },
+			{ "TDV_KILL_TARGET", "kill-target" },
 		};
 
 		public static string Usage
@@ -128,6 +137,12 @@ Options (each can also be set as TDV_<NAME> environment variable or name=value l
   --anti-cheat <mode>      watch: log impossible flight data (speed, jumps, too many shots, false
                            kill credit); enforce: also drop it and kick repeat offenders; off.
                            Default: watch. Type suspects in the server window to see what it noticed.
+  --scoring <rule>         The scoring a host's menu starts on for a new death match: last-standing
+                           (shot-down pilots are out), timed (pilots come back; most kills when time
+                           is up wins) or kill-target (pilots come back; first to the target wins).
+                           Hosts can still pick any. Default: last-standing.
+  --time-limit <minutes>   Suggested length of a timed death match, 1 to 60. Default: 10.
+  --kill-target <kills>    Suggested kill target, 1 to 50. Default: 5.
   --version                Print the server version and exit.
   --help                   Print this help and exit.
 
@@ -349,6 +364,15 @@ The server shuts down cleanly on SIGTERM or SIGINT.";
 							throw new FormatException("use watch, enforce or off");
 						AntiCheat = mode;
 						break;
+					case "scoring":
+						Scoring = MatchScoring.parseRule(value);
+						break;
+					case "time-limit":
+						TimeLimit = ParseRange(value, MatchScoring.MinMinutes, MatchScoring.MaxMinutes);
+						break;
+					case "kill-target":
+						KillTarget = ParseRange(value, MatchScoring.MinTarget, MatchScoring.MaxTarget);
+						break;
 					case "help":
 						ShowHelp = ParseBool(value);
 						break;
@@ -370,6 +394,14 @@ The server shuts down cleanly on SIGTERM or SIGINT.";
 			int n = int.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture);
 			if (n < 0)
 				throw new FormatException("must be 0 or more");
+			return n;
+		}
+
+		private static int ParseRange(string value, int min, int max)
+		{
+			int n = int.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture);
+			if (n < min || n > max)
+				throw new FormatException("must be from " + min + " to " + max);
 			return n;
 		}
 
@@ -439,9 +471,10 @@ The server shuts down cleanly on SIGTERM or SIGINT.";
 		public string Describe()
 		{
 			return String.Format(CultureInfo.InvariantCulture,
-				"ports={0} bind={1} log={2} data-dir={3} log-to-file={4} interactive={5} realistic-flight={7} voice-chat={8} allow-guests={9}{6}",
+				"ports={0} bind={1} log={2} data-dir={3} log-to-file={4} interactive={5} realistic-flight={7} voice-chat={8} allow-guests={9} scoring={10} time-limit={11} kill-target={12}{6}",
 				String.Join(",", Ports), BindAddress, LogLevel, DataDirectory, LogToFile, IsInteractive,
-				ConfigFile != null ? " config=" + ConfigFile : "", RealisticFlight, VoiceChat, AllowGuests);
+				ConfigFile != null ? " config=" + ConfigFile : "", RealisticFlight, VoiceChat, AllowGuests,
+				MatchScoring.ruleName(Scoring), TimeLimit, KillTarget);
 		}
 	}
 
