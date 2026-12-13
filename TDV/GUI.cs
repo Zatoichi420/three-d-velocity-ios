@@ -70,6 +70,8 @@ namespace TDV
 		{
 			//This call is required by the Windows Form Designer.
 			InitializeComponent();
+			// Backslash is push-to-talk, so holding it in a chat room shouldn't also type backslashes.
+			TxtChat.KeyPress += (s, e) => { if (e.KeyChar == VoiceChat.pushToTalkCharacter) e.Handled = true; };
 			UseWaitCursor = true;
 			Name = " Three-D Velocity";
 			lockObject = new Object();

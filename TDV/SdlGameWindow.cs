@@ -136,7 +136,8 @@ namespace TDV
 					});
 				},
 				KeyPressed = chat.Key,
-				TextTyped = chat.Typed,
+				// Backslash is push-to-talk, so holding it shouldn't also type backslashes ("" = handled, say nothing).
+				TextTyped = text => text.IndexOf(VoiceChat.pushToTalkCharacter) >= 0 ? "" : chat.Typed(text),
 				Label = "TAB moves between the message, the chat history and who is here. Chat message"
 			};
 			host.BeginTextEntry(entry, "");
