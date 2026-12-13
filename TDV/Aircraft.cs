@@ -1542,7 +1542,7 @@ namespace TDV
 		private void moveToNextStraightaway()
 		{
 			if (currentTrack.isEnd(currentStraightaway)) {
-				if ((lap >= Options.laps)) {
+				if ((lap >= currentTrack.lapsToRace)) {
 					hit(0, Interaction.Cause.finishedRace);
 				} else {
 					////if laps < options.laps
