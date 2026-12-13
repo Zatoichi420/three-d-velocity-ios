@@ -443,9 +443,8 @@ internal static partial class Program
 			packets.AddRange(encoder.Add(piece, piece.Length));
 		}
 		List<byte[]> last = encoder.Flush();
-		check("one second makes 16 full packets", packets.Count, 16, 0);
-		check("and a last packet of 2 frames", last != null && last.Count == 2);
-		packets.Add(last);
+		check("one second makes 25 packets of 40 ms", packets.Count, 25, 0);
+		check("with nothing left over", last == null);
 		int bytes = 0;
 		foreach (List<byte[]> p in packets)
 			foreach (byte[] f in p)
@@ -458,38 +457,63 @@ internal static partial class Program
 		VoicePlayer player = new VoicePlayer(b, AudioChannel.alwaysLoud);
 		DateTime t = DateTime.UtcNow;
 		player.Receive(0, packets[0], t);
-		check("waits a moment before playing", !player.Playing);
-		player.Tick(t.AddMilliseconds(VoicePlayer.StartDelayMs + 10));
-		check("then plays", player.Playing);
-		check("3 frames queued", player.QueuedFrames, 3, 0);
-		player.Receive(1, packets[1], t.AddMilliseconds(60));
-		check("next packet adds 3 frames", player.QueuedFrames, 6, 0);
-		player.Receive(1, packets[1], t.AddMilliseconds(70));
+		check("waits for a cushion before playing", !player.Playing);
+		player.Tick(t.AddMilliseconds(50));
+		check("still waiting while more is coming", !player.Playing);
+		player.Receive(1, packets[1], t.AddMilliseconds(40));
+		player.Receive(2, packets[2], t.AddMilliseconds(80));
+		check("plays once 120 ms is in hand", player.Playing);
+		check("6 frames queued", player.QueuedFrames, 6, 0);
+		player.Receive(2, packets[2], t.AddMilliseconds(90));
 		check("a repeated packet is dropped", player.QueuedFrames, 6, 0);
-		player.Receive(3, packets[3], t.AddMilliseconds(120));
-		check("a lost packet is covered (3 concealed + 3 new frames)", player.QueuedFrames, 12, 0);
-		player.Receive(2, packets[2], t.AddMilliseconds(130));
-		check("the lost packet arriving late is dropped", player.QueuedFrames, 12, 0);
+		player.Receive(4, packets[4], t.AddMilliseconds(160));
+		check("a lost packet is covered (2 concealed + 2 new frames)", player.QueuedFrames, 10, 0);
+		player.Receive(3, packets[3], t.AddMilliseconds(170));
+		check("the lost packet arriving late is dropped", player.QueuedFrames, 10, 0);
 		var lr = rms(b);
 		Console.WriteLine($"     playback level L {lr.left:0.0000} R {lr.right:0.0000}");
 		check("the voice is heard on both sides", lr.left > 0.02f && lr.right > 0.02f);
+
 		// That played everything queued, so the stream ran dry, as it does when the network is a little late.
-		player.Receive(4, packets[4], t.AddMilliseconds(200));
-		check("a packet after running dry is queued, not thrown away", player.QueuedFrames, 3, 0);
+		int before = player.DelayMs;
+		player.Receive(5, packets[5], t.AddMilliseconds(200));
+		check("a packet after running dry is queued, not thrown away", player.QueuedFrames, 2, 0);
 		check("running dry waits for a cushion again instead of playing bits as they come", !player.Playing);
-		check("and the cushion grows", player.DelayMs, VoicePlayer.StartDelayMs + VoicePlayer.DelayStepMs, 0);
-		for (int i = 5; i < 8; i++)
-			player.Receive((ushort)i, packets[i], t.AddMilliseconds(200 + (i - 4) * 10));
-		player.Tick(t.AddMilliseconds(200 + player.DelayMs - 10));
-		check("still collecting just before the cushion is full", !player.Playing);
-		player.Tick(t.AddMilliseconds(200 + player.DelayMs + 10));
-		check("plays once it is", player.Playing);
+		check("and the cushion grows", player.DelayMs >= before + VoicePlayer.DelayStepMs - 1);
+		for (int i = 6; i < 12 && !player.Playing; i++)
+			player.Receive((ushort)i, packets[i], t.AddMilliseconds(200 + (i - 5) * 40));
+		check("plays again once the bigger cushion is in hand", player.Playing && player.QueuedFrames * VoicePlayer.FrameMs >= player.DelayMs);
 		lr = rms(b);
 		Console.WriteLine($"     after running dry: L {lr.left:0.0000} R {lr.right:0.0000}");
 		check("and is heard", lr.left > 0.02f && lr.right > 0.02f);
-		player.Receive(0, packets[8], t.AddMilliseconds(230 + VoicePlayer.SilenceMs + 100));
-		check("after a pause, talking starts fresh (sequence restarts are fine)", player.QueuedFrames, 3, 0);
+
+		// The network stalls, then everything it held arrives at once.
+		DateTime burst = t.AddMilliseconds(1000);
+		for (int i = 12; i < 25; i++)
+			player.Receive((ushort)i, packets[i], burst);
+		check("after a burst it plays", player.Playing);
+		check("and skips ahead rather than staying behind", player.QueuedFrames * VoicePlayer.FrameMs <= player.DelayMs + VoicePlayer.CatchUpMs);
+		rms(b);
+
+		DateTime word = t.AddMilliseconds(3000);
+		player.Receive(0, packets[0], word);
+		check("after a pause, talking starts fresh (sequence restarts are fine)", player.QueuedFrames, 2, 0);
+		player.Tick(word.AddMilliseconds(VoicePlayer.FlushAfterMs + 10));
+		check("a word shorter than the cushion still plays", player.Playing);
 		player.Dispose();
+
+		VoicePlayer uneven = new VoicePlayer(b, AudioChannel.alwaysLoud);
+		DateTime u = t.AddMilliseconds(5000);
+		for (int i = 0; i < 20; i++)
+			uneven.Receive((ushort)i, packets[i], u.AddMilliseconds(i * 40 + (i % 2 == 0 ? 0 : 60)));
+		Console.WriteLine($"     cushion on an uneven connection: {uneven.DelayMs} ms");
+		check("an uneven connection keeps a bigger cushion", uneven.DelayMs > 120);
+		uneven.Dispose();
+		VoicePlayer steady = new VoicePlayer(b, AudioChannel.alwaysLoud);
+		for (int i = 0; i < 20; i++)
+			steady.Receive((ushort)i, packets[i], u.AddMilliseconds(i * 40 + 2000));
+		check("a steady connection keeps a small one", steady.DelayMs <= VoicePlayer.StartDelayMs);
+		steady.Dispose();
 		b.Dispose();
 	}
 
