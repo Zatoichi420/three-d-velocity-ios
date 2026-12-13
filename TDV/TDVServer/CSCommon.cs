@@ -87,7 +87,10 @@ namespace TDV
 		cmd_getLeaderboard = 43, // byte index -> string title, short count, lines
 		cmd_getPlayerStats = 44, // string call sign ("" for yourself) -> short count, lines
 		cmd_admin = 45, // byte AdminAction, arguments -> see AdminAction
-		cmd_changePassword = 46; // string current, string new -> bool changed, string message (servers that set LoginMessages.changePassword)
+		cmd_changePassword = 46, // string current, string new -> bool changed, string message (servers that set LoginMessages.changePassword)
+		// Private messages to anyone on the server (servers that set LoginMessages.messaging; no protocol change).
+		cmd_listPlayers = 47, // -> short count, then each player's tag, call sign, bool admin and where they are
+		cmd_privateMessage = 48; // string tag, string call sign (either may find them), string text; sent as cmd_chat privateMessage
 		/// <summary>
 		/// Version of the messages between game and server. 2 added the "realistic flight" setting to games,
 		/// 3 voice chat (cmd_voice), which a game older than 3 would misread, and 4 passwords at login, stats,

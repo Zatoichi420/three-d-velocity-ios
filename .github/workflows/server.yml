@@ -17,6 +17,7 @@ on:
       - '.github/scripts/server-security-test.py'
       - '.github/scripts/server-encryption-test.py'
       - '.github/scripts/server-anticheat-test.py'
+      - '.github/scripts/server-messaging-test.py'
   pull_request:
     paths:
       - 'TDV/TDVServer/**'
@@ -32,6 +33,7 @@ on:
       - '.github/scripts/server-security-test.py'
       - '.github/scripts/server-encryption-test.py'
       - '.github/scripts/server-anticheat-test.py'
+      - '.github/scripts/server-messaging-test.py'
   workflow_dispatch:
   # Lets the Release workflow build and test the server as part of a release.
   workflow_call:
@@ -81,6 +83,8 @@ jobs:
 
       - name: Accounts, stats and admin tools test
         run: ${{ matrix.python }} .github/scripts/server-accounts-test.py out/TDVServer-${{ matrix.rid }}/${{ matrix.exe }}
+      - name: Private messaging test (anyone on the server, left players, old games)
+        run: ${{ matrix.python }} .github/scripts/server-messaging-test.py out/TDVServer-${{ matrix.rid }}/${{ matrix.exe }}
       - name: Account saving test (crash, damaged file, taken call sign, data folder)
         run: ${{ matrix.python }} .github/scripts/server-account-persistence-test.py out/TDVServer-${{ matrix.rid }}/${{ matrix.exe }}
       - name: Server window commands test
