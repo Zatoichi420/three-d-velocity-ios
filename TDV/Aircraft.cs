@@ -839,6 +839,8 @@ namespace TDV
 				if (Options.mode == Options.Modes.training && !isAI)
 					acHistory.Clear();
 
+				if (!isAI && Options.isStrikeMission)
+					StrikeMission.tick(this);
 				if (Options.mode == Options.Modes.mission) {
 					startFighterSwarm();
 					if (Mission.missionNumber > Mission.Stage.chopperFight
@@ -1068,12 +1070,12 @@ namespace TDV
 					if (gunFireCount != 0
 		||
 		 Common.getRandom(1, 100) <= maxProbability
-						&& ((Options.mode != Options.Modes.mission
+						&& ((!Options.groundAttackRules
 						&& z > minAltitude
 						&& weapon.isValidLock()
 						&& weapon.getLockedTarget().z > minAltitude)
 						||
-						(Options.mode == Options.Modes.mission
+						(Options.groundAttackRules
 						&& weapon.isValidLock())
 						))
 						actionsArray.Add(Action.fireWeapon);
@@ -1085,7 +1087,7 @@ namespace TDV
 				//IE: no fighting below the hard deck.
 				//In mission mode, this restriction is lifted,
 				//mainly to prevent the player from flying low and avoiding fighters.
-				if (Options.mode != Options.Modes.mission) {
+				if (!Options.groundAttackRules) {
 					if (z <= minAltitude + 2000.0
 						|| z > minAltitude && weapon.isValidLock()
 						&& weapon.getLockedTarget().z > minAltitude
@@ -1106,10 +1108,10 @@ namespace TDV
 				//In mission mode, this restriction is lifted,
 				//mainly to prevent the player from flying low and avoiding fighters.
 				if (weapon.isValidLock()
-					&& (Options.mode != Options.Modes.mission
+					&& (!Options.groundAttackRules
 					&& weapon.getLockedTarget().z > minAltitude
 					&& z > weapon.getLockedTarget().z
-					|| Options.mode == Options.Modes.mission
+					|| Options.groundAttackRules
 					&& z > weapon.getLockedTarget().z))
 					actionsArray.Add(facingState == FacingState.inverted ? Action.ascend : Action.descend);
 				if (z > minAltitude + 2000.0 && noseAngle > 0 && !isLeveling)
@@ -1636,7 +1638,7 @@ namespace TDV
 				if (z <= minAltitude || z > 50000.0) {
 					if (z <= minAltitude) {
 						if (!DSound.isPlaying(altitudeWarningAlarm)) {
-							if (Options.mode != Options.Modes.mission
+							if (!Options.groundAttackRules
 										&& !firstLaunch
 								&& !requestedLand && !landingOnCarrier && !isElevating) {
 								if (ATCMessage != null)
@@ -2208,6 +2210,10 @@ weapon.firingRange);
 			SapiSpeech.purge();
 			switch (s) {
 				case Status.missionObjective:
+					if (Options.isStrikeMission) {
+						SapiSpeech.speak(StrikeMission.statusText(this), flag);
+						return true;
+					}
 					if (Options.mode == Options.Modes.mission && (int)Mission.missionNumber > 0) {
 						Common.playUntilKeyPress(DSound.SoundPath + "/o" + ((int)Mission.missionNumber - 1) + ".ogg");
 						return true;
@@ -3749,7 +3755,7 @@ weapon.firingRange);
 		{
 			if (isInherited())
 				return false;
-			if (isAI && Options.mode == Options.Modes.mission)
+			if (isAI && Options.groundAttackRules)
 				return true;
 			return false;
 		}
@@ -5610,7 +5616,7 @@ weapon.firingRange);
 				} else
 					return false;
 			} //if racing mode
-			else if (Options.mode == Options.Modes.deathMatch) { //Death match land will not block kill on this craft.
+			else if (Options.mode == Options.Modes.deathMatch && !Options.isStrikeMission) { //Death match land will not block kill on this craft.
 				if (isAI && !Options.autoPlay && !Common.ACBMode && Interaction.length == 3 && Common.getRandom(1, 3) == 1) {
 					while (Interaction.isReadingDestroyed)
 						Thread.Sleep(5);

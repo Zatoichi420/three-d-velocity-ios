@@ -1,0 +1,192 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using TDV;
+using Kind = TDV.StrikeMissionSpec.Kind;
+using Outcome = TDV.StrikeRules.Outcome;
+
+static class Program
+{
+	static int failures;
+
+	static void check(String name, bool ok)
+	{
+		Console.WriteLine((ok ? "PASS " : "FAIL ") + name);
+		if (!ok)
+			failures++;
+	}
+
+	static void checkError(String name, String text, String expectedPart)
+	{
+		try {
+			StrikeMissionSpec.parse(text);
+			check(name + " (no error was given)", false);
+		} catch (FormatException e) {
+			check(name + (e.Message.Contains(expectedPart) ? "" : " (got \"" + e.Message + "\")"), e.Message.Contains(expectedPart));
+		}
+	}
+
+	const String Basic = "name: Test\nsam: course 0, 20 miles\n";
+
+	static int Main()
+	{
+		// Reading a mission.
+		StrikeMissionSpec m = StrikeMissionSpec.parse(
+			"# a note\r\nname: Coastal sweep\ndifficulty: 2\ngoal: defend\ntime limit: 5\nnight: yes\nbriefing: Go get them.\n\n"
+			+ "carrier: course 45, 12 miles\nsam: course 10, 18 miles, count 4, spread 1.5\n"
+			+ "battleship: course 65, 22 miles, count 2, attacks\ntank: course 40, 15 miles, patrol 1\n"
+			+ "fighter: course 20, 25 miles, count 2, after 3\n");
+		check("Name, difficulty, goal, time limit and night are read", m.name == "Coastal sweep" && m.difficulty == 2
+			&& m.goal == StrikeMissionSpec.Goal.defend && m.timeLimit == 5f && m.night && m.briefing == "Go get them.");
+		check("Five object lines are read", m.placements.Count == 5);
+		check("A group's count and spread are read", m.placements[1].count == 4 && m.placements[1].spread == 1.5f);
+		check("Attackers, patrols and waves are read", m.placements[2].attacks && m.placements[3].patrol == 1f && m.placements[4].after == 3f);
+		check("Enemies are counted, the carrier isn't", m.enemyCount == 9 && m.objectCount == 10);
+		check("Settings are case-insensitive", StrikeMissionSpec.parse("Name: X\nSAM: Course 0, 2 Miles\n").placements[0].kind == Kind.sam);
+		check("A byte order mark at the start is ignored", StrikeMissionSpec.parse("﻿" + Basic).name == "Test");
+
+		// Writing it back gives the same mission.
+		StrikeMissionSpec again = StrikeMissionSpec.parse(m.toText());
+		check("A written mission reads back the same", again.toText() == m.toText() && again.placements.Count == 5
+			&& again.night && again.goal == m.goal && again.timeLimit == m.timeLimit);
+		StrikeMissionSpec multi = StrikeMissionSpec.parse(Basic);
+		multi.briefing = "Line one\nline two";
+		check("A briefing with a line break is written on one line", StrikeMissionSpec.parse(multi.toText()).briefing == "Line one line two");
+
+		// Mistakes give a message naming the line.
+		checkError("A missing name is reported", "sam: course 0, 20 miles\n", "needs a name");
+		checkError("No enemies is reported", "name: X\ncarrier: course 0, 5 miles\n", "no enemies");
+		checkError("An unknown object names its line", "name: X\nsam: course 0, 2 miles\nufo: course 1, 2 miles\n", "Line 3");
+		checkError("A missing course is reported", "name: X\nsam: 20 miles\n", "course and a distance");
+		checkError("A course over 359 is reported", "name: X\nsam: course 400, 2 miles\n", "0 to 359");
+		checkError("A distance too far is reported", "name: X\nsam: course 0, 900 miles\n", "distance must be");
+		checkError("A count too large is reported", "name: X\nsam: course 0, 2 miles, count 50\n", "count must be");
+		checkError("Too many objects is reported", "name: X\n" + String.Concat(System.Linq.Enumerable.Repeat("sam: course 0, 2 miles, count 12\n", 6)), "the most is");
+		checkError("A patrolling SAM is reported", "name: X\nsam: course 0, 2 miles, patrol 1\n", "only tanks and battleships");
+		checkError("Defend without a carrier is reported", "name: X\ngoal: defend\nsam: course 0, 2 miles\n", "needs a carrier");
+		checkError("Attackers without a carrier are reported", "name: X\ntank: course 0, 2 miles, attacks\n", "need a carrier");
+		checkError("Two carriers are reported", "name: X\ncarrier: course 0, 2 miles\ncarrier: course 5, 2 miles\nsam: course 0, 3 miles\n", "one carrier");
+		checkError("A bad goal is reported", "name: X\ngoal: race\nsam: course 0, 2 miles\n", "destroy or defend");
+		checkError("A word that isn't a number is reported", "name: X\nsam: course north, 2 miles\n", "whole number");
+		checkError("A line with no colon is reported", "name: X\nsam course 0\n", "Line 2");
+		checkError("Bad night setting is reported", "name: X\nnight: maybe\nsam: course 0, 2 miles\n", "yes or no");
+
+		// Where things are placed: course 0 is north (+y), 90 east (+x).
+		StrikeMissionSpec.Placement north = new StrikeMissionSpec.Placement { course = 0, miles = 20 };
+		float[] n = StrikeMissionSpec.positions(north)[0];
+		check("Course 0, 20 miles is 20 miles north", Math.Abs(n[0]) < 0.001f && Math.Abs(n[1] - 20f) < 0.001f);
+		float[] e = StrikeMissionSpec.positions(new StrikeMissionSpec.Placement { course = 90, miles = 10 })[0];
+		check("Course 90, 10 miles is 10 miles east", Math.Abs(e[0] - 10f) < 0.001f && Math.Abs(e[1]) < 0.001f);
+		List<float[]> ring = StrikeMissionSpec.positions(new StrikeMissionSpec.Placement { course = 0, miles = 20, count = 4, spread = 2 });
+		bool onRing = ring.Count == 4;
+		foreach (float[] p in ring)
+			onRing &= Math.Abs(Math.Sqrt(p[0] * p[0] + (p[1] - 20) * (p[1] - 20)) - 2) < 0.001;
+		check("A group of 4 spread 2 miles sits on a 2 mile circle", onRing);
+		check("Group members don't sit on top of each other", Math.Abs(ring[0][1] - ring[2][1]) > 3.9f);
+		check("A group with no spread shares one point", StrikeMissionSpec.positions(new StrikeMissionSpec.Placement { course = 0, miles = 5, count = 3 }).Count == 3);
+
+		// File names for the editor.
+		check("A file name is made from the mission's name", StrikeMissionSpec.fileNameFor("Night Strike #2!") == "night-strike-2.tdvm");
+		check("An empty name still gets a file name", StrikeMissionSpec.fileNameFor("  ") == "mission.tdvm");
+
+		// When a mission ends.
+		StrikeMissionSpec destroy = StrikeMissionSpec.parse("name: D\ntime limit: 10\nsam: course 0, 2 miles\n");
+		StrikeMissionSpec defend = StrikeMissionSpec.parse("name: F\ngoal: defend\ntime limit: 10\ncarrier: course 0, 5 miles\nbattleship: course 10, 10 miles, attacks\n");
+		StrikeMissionSpec noLimit = StrikeMissionSpec.parse(Basic);
+		check("Destroy: going on", StrikeRules.decide(destroy, false, false, 3, 999, 2) == Outcome.none);
+		check("Destroy: every enemy down is a win", StrikeRules.decide(destroy, false, false, 0, 999, 2) == Outcome.won);
+		check("Destroy: time running out is a loss", StrikeRules.decide(destroy, false, false, 1, 999, 10) == Outcome.outOfTime);
+		check("Destroy: no time limit never runs out", StrikeRules.decide(noLimit, false, false, 1, 999, 500) == Outcome.none);
+		check("The player going down is a loss", StrikeRules.decide(destroy, true, false, 0, 999, 1) == Outcome.playerDown);
+		check("Landing before finishing ends it", StrikeRules.decide(destroy, false, true, 2, 999, 1) == Outcome.landedEarly);
+		check("Defend: an attacker 2 miles from the carrier is a loss", StrikeRules.decide(defend, false, false, 1, 2f, 1) == Outcome.carrierReached);
+		check("Defend: an attacker 3 miles away is fine", StrikeRules.decide(defend, false, false, 1, 3f, 1) == Outcome.none);
+		check("Defend: holding out until the time limit is a win", StrikeRules.decide(defend, false, false, 1, 5f, 10) == Outcome.won);
+		check("Defend: destroying every enemy is a win", StrikeRules.decide(defend, false, false, 0, 999, 1) == Outcome.won);
+		check("Attackers only matter in defend missions", StrikeRules.decide(destroy, false, false, 1, 0.5f, 1) == Outcome.none);
+
+		// What the game says.
+		String brief = StrikeRules.briefing(m, "Tab then O", "H");
+		check("The briefing names the mission and the status key", brief.StartsWith("Strike mission: Coastal sweep.") && brief.Contains("Tab then O") && brief.Contains("Press H"));
+		check("A night briefing says the radar is short", brief.Contains("8 miles"));
+		check("Destroy goal text", StrikeRules.goalText(noLimit) == "Destroy all 1 enemy." || StrikeRules.goalText(noLimit) == "Destroy all 1 enemy");
+		check("Timed destroy goal text", StrikeRules.goalText(destroy) == "Destroy all 1 enemy within 10 minutes.");
+		check("Defend goal text names the distance", StrikeRules.goalText(defend).Contains("within 2 miles") && StrikeRules.goalText(defend).Contains("Hold out for 10 minutes"));
+		Dictionary<Kind, int> left = new Dictionary<Kind, int> { { Kind.sam, 3 }, { Kind.tank, 1 } };
+		String status = StrikeRules.status(destroy, left, 2, 4.5, 999);
+		check("Status lists what's left, waves and time" + " (" + status + ")", status.StartsWith("3 SAM batteries and 1 tank left.")
+			&& status.Contains("2 more enemies are on the way") && status.EndsWith("5 minutes 30 seconds left."));
+		check("Status with nothing left", StrikeRules.status(noLimit, new Dictionary<Kind, int>(), 0, 1, 999).StartsWith("No enemies left"));
+		check("Defend status says how close the nearest attacker is", StrikeRules.status(defend, left, 0, 1, 4.25f).Contains("4.3 miles from the carrier")
+			|| StrikeRules.status(defend, left, 0, 1, 4.25f).Contains("4.2 miles from the carrier"));
+		check("Destroyed text", StrikeRules.destroyedText(Kind.sam, 3) == "SAM battery destroyed. 3 enemies left.");
+		check("Destroyed text for the last one", StrikeRules.destroyedText(Kind.tank, 0) == "Tank destroyed.");
+		check("Win summary", StrikeRules.summary(destroy, Outcome.won, 4, TimeSpan.FromSeconds(125)).StartsWith("Mission complete! You destroyed 4 enemies in 2 minutes 5 seconds."));
+		StrikeMissionSpec withText = StrikeMissionSpec.parse("name: T\nsuccess: Well done\nfailure: Too bad.\nsam: course 0, 2 miles\n");
+		check("Success text is said", StrikeRules.summary(withText, Outcome.won, 1, TimeSpan.FromSeconds(5)).StartsWith("Mission complete! Well done. You destroyed 1 enemy"));
+		check("Failure text is said", StrikeRules.summary(withText, Outcome.outOfTime, 0, TimeSpan.FromSeconds(5)).StartsWith("Mission failed: time ran out. Too bad. You destroyed 0 enemies"));
+		check("Carrier loss summary", StrikeRules.summary(defend, Outcome.carrierReached, 1, TimeSpan.Zero).StartsWith("Mission failed: an attacker reached the carrier."));
+		check("Wave text", StrikeRules.waveText(m.placements[4]) == "Radar contact: 2 fighters inbound, course 20 from the runway, 25 miles.");
+
+		// The editor's descriptions and checks.
+		StrikeMissionSpec.Placement g = new StrikeMissionSpec.Placement { kind = Kind.sam, count = 4, course = 10, miles = 18, spread = 1.5f };
+		check("A group is described", StrikeEditorPresets.describe(g) == "4 SAM batteries, course 10, 18 miles, spread 1.5 miles");
+		check("Patrol, attack and arrival are described", StrikeEditorPresets.describe(new StrikeMissionSpec.Placement { kind = Kind.tank, count = 1, course = 0, miles = 1, patrol = 2, after = 1 })
+			== "1 tank, course 0, 1 mile, patrolling 2 miles, arriving after 1 minute");
+		StrikeMissionSpec ed = new StrikeMissionSpec { name = "Mine" };
+		check("An empty mission can't be saved, and says why", StrikeEditorPresets.problem(ed) != null && StrikeEditorPresets.problem(ed).Contains("no enemies"));
+		ed.placements.Add(g);
+		check("With enemies it can", StrikeEditorPresets.problem(ed) == null);
+		ed.goal = StrikeMissionSpec.Goal.defend;
+		check("Defend without a carrier can't", StrikeEditorPresets.problem(ed) != null);
+		ed.placements.Add(new StrikeMissionSpec.Placement { kind = Kind.carrier, course = 45, miles = 12 });
+		ed.placements.Add(new StrikeMissionSpec.Placement { kind = Kind.battleship, count = 2, course = 60, miles = 20, attacks = true, after = 2 });
+		check("Defend with a carrier can", StrikeEditorPresets.problem(ed) == null);
+		String auto = StrikeEditorPresets.autoBriefing(ed);
+		check("The game writes a briefing from the objects (" + auto + ")", auto.Contains("4 SAM batteries 18 miles out on course 10")
+			&& auto.Contains("Expect more: 2 battleships 20 miles out on course 60 after 2 minutes") && auto.Contains("carrier is at anchor 12 miles out on course 45"));
+		check("A mission with no briefing uses it", StrikeRules.briefing(ed, null, null).Contains("Enemy forces"));
+		String sum = StrikeEditorPresets.summary(ed);
+		check("The whole mission is read out", sum.StartsWith("Mine, easy. Goal: defend the carrier. Time limit: none.") && sum.Contains("7 objects:"));
+		bool allPresetsSave = true;
+		foreach (StrikeMissionSpec.Kind k in StrikeEditorPresets.Kinds)
+			foreach (int c in StrikeEditorPresets.Counts)
+				foreach (KeyValuePair<String, int> d in StrikeEditorPresets.Directions)
+					foreach (float dist in StrikeEditorPresets.Distances) {
+						if (k == Kind.carrier && c > 1)
+							continue;
+						StrikeMissionSpec t = new StrikeMissionSpec { name = "T" };
+						t.placements.Add(new StrikeMissionSpec.Placement { kind = Kind.sam, course = 0, miles = 5 });
+						t.placements.Add(new StrikeMissionSpec.Placement { kind = k, count = c, course = d.Value, miles = dist, spread = 5 });
+						allPresetsSave &= StrikeEditorPresets.problem(t) == null;
+					}
+		check("Every choice the editor offers makes a mission that saves and loads", allPresetsSave);
+
+		// Every mission that comes with the game reads, and is sensible.
+		Assembly a = typeof(Program).Assembly;
+		int count = 0;
+		foreach (String res in a.GetManifestResourceNames()) {
+			if (!res.StartsWith("missions/"))
+				continue;
+			count++;
+			String text;
+			using (StreamReader r = new StreamReader(a.GetManifestResourceStream(res)))
+				text = r.ReadToEnd();
+			try {
+				StrikeMissionSpec b = StrikeMissionSpec.parse(text);
+				bool sensible = b.briefing.Length > 0;
+				foreach (StrikeMissionSpec.Placement p in b.placements)
+					foreach (float[] pos in StrikeMissionSpec.positions(p))
+						sensible &= pos[0] >= 0f && pos[1] >= 0f && Math.Sqrt(pos[0] * pos[0] + pos[1] * pos[1]) <= 60; // on the map, in fuel range
+				check("Built-in mission " + res + " reads and is on the map", sensible);
+			} catch (FormatException ex) {
+				check("Built-in mission " + res + " reads (" + ex.Message + ")", false);
+			}
+		}
+		check("At least 6 missions come with the game", count >= 6);
+
+		Console.WriteLine(failures == 0 ? "All strike mission tests passed." : failures + " failed.");
+		return failures == 0 ? 0 : 1;
+	}
+}

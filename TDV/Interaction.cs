@@ -409,6 +409,8 @@ namespace TDV
 				addToDeadArray(v);
 			removeFromObjectTable(v.id); //All objects will be removed from table if they call kill
 			addTerminated(v);
+			if (Options.isStrikeMission)
+				StrikeMission.onKilled(v); // counts the enemy and says what's left
 			advanceToNextMission(v);
 			switch (c)
 			{
@@ -430,7 +432,9 @@ namespace TDV
 							Options.entryMode = 0; //reset the possible spectator flag which will be set by this craft before it calls .kill()
 					}
 
-					if (Options.mode == Options.Modes.mission || v.cause != Cause.destroyedByWeapon)
+					// Strike missions say what was destroyed themselves (StrikeMission.onKilled); there are no recordings
+					// for ground targets.
+					if (Options.mode == Options.Modes.mission || Options.isStrikeMission || v.cause != Cause.destroyedByWeapon)
 						break;
 					dName = v.name;
 					Thread dThread = new Thread(readDestroyed);
@@ -443,6 +447,8 @@ namespace TDV
 				+ ". isRaceFinished is " + isRaceFinished(true));
 			if (!isGameFinished())
 				return;
+			if (Options.isStrikeMission && !StrikeMission.claimEnd())
+				return; // the mission's own clock already ended it
 			terminateAllProjectors(false);
 			System.Diagnostics.Trace.WriteLine("Length - nonlisted is " + (length - numberOfNonlisted));
 			System.Diagnostics.Trace.WriteLine(v.name + " called end game.");
@@ -477,7 +483,10 @@ namespace TDV
 				System.Diagnostics.Trace.WriteLine("Waited for all projectors.");
 				if (Options.isPracticeRange)
 					announcePracticeRangeEnd();
-				else if (!Options.abortGame)
+				else if (Options.isStrikeMission) {
+					if (!Options.abortGame)
+						StrikeMission.announceEnd();
+				} else if (!Options.abortGame)
 					announceMissionDMStatus();
 			}
 
@@ -506,6 +515,17 @@ namespace TDV
 				Common.playUntilKeyPress(DSound.SoundPath + "/c.ogg");
 			}
 			repop();
+		}
+
+		/// <summary>
+		/// Ends a strike mission that nothing was destroyed to end (time ran out, or an attacker reached the carrier),
+		/// the same way kill() ends a game. The caller must have won StrikeMission.claimEnd().
+		/// </summary>
+		public static void endStrikeMission()
+		{
+			System.Diagnostics.Trace.WriteLine("Strike mission ended by its own rules.");
+			terminateAllProjectors(false);
+			new Thread(endGame).Start();
 		}
 
 		public static bool isRaceFinished(bool checkPlayer)
@@ -567,6 +587,10 @@ namespace TDV
 				return false;
 			if (Mission.player.requestedLand)
 				return false;
+			if (Options.isStrikeMission) {
+				List<Projector> dead = getDeadObjects();
+				return StrikeMission.isOver(dead != null && dead.Contains(Mission.player), Mission.player.cause == Cause.successfulLanding);
+			}
 			List<Projector> obj = getDeadObjects();
 			if (obj == null)
 				return false;

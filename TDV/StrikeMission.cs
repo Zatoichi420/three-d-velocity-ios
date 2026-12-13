@@ -1,0 +1,412 @@
+/* This source is provided under the GNU AGPLv3  license. You are free to modify and distribute this source and any containing work (such as sound files) provided that:
+* - You make available complete source code of modifications, even if the modifications are part of a larger project, and make the modified work available under the same license (GNU AGPLv3).
+* - You include all copyright and license notices on the modified source.
+* - You state which parts of this source were changed in your work
+* Note that containing works (such as SharpDX) may be available under a different license.
+* Copyright (C) Munawar Bijani
+*/
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Threading;
+using BPCSharedComponent.VectorCalculation;
+
+namespace TDV
+{
+	/// <summary>
+	/// Runs a strike mission in the game. The mission is an offline death match (Options.mode is deathMatch, like the
+	/// practice range) whose objects come from a mission file instead of a set of computer jets. It ends when
+	/// StrikeRules says so. The story mission (Mission.cs) is a different mode and never comes here.
+	/// </summary>
+	public static class StrikeMission
+	{
+		/// <summary>The mission chosen under Mode selection, flown when a new game starts.</summary>
+		public static StrikeMissionSpec current;
+
+		private class Live
+		{
+			public Projector obj;
+			public StrikeMissionSpec.Kind kind;
+			public bool attacks;
+			public bool patrols;
+		}
+
+		private class Wave
+		{
+			public StrikeMissionSpec.Placement placement;
+			public bool arrived;
+		}
+
+		private static readonly object sync = new object();
+		private static Dictionary<String, Live> enemies = new Dictionary<String, Live>();
+		private static List<Wave> waves = new List<Wave>();
+		private static AircraftCarrier carrier;
+		private static long startedAtMs;
+		private static long lastCheckMs;
+		private static int destroyed;
+		private static StrikeRules.Outcome outcome;
+		private static int endClaimed;
+		private static bool warnedAttacker;
+		private static bool warnedMinute;
+		private static int nextFighter;
+
+		/// <summary>True if the running mission is at night (short radar).</summary>
+		public static bool isNight
+		{
+			get { return Options.isStrikeMission && current != null && current.night; }
+		}
+
+		/// <summary>The missions that come with the game, easiest first.</summary>
+		public static List<StrikeMissionSpec> builtIn()
+		{
+			List<StrikeMissionSpec> list = new List<StrikeMissionSpec>();
+			Assembly a = typeof(StrikeMission).Assembly;
+			foreach (String res in a.GetManifestResourceNames()) {
+				if (!res.StartsWith("missions/") || !res.EndsWith(StrikeMissionSpec.Extension))
+					continue;
+				try {
+					using (Stream s = a.GetManifestResourceStream(res))
+					using (StreamReader r = new StreamReader(s)) {
+						StrikeMissionSpec m = StrikeMissionSpec.parse(r.ReadToEnd());
+						m.source = res.Substring("missions/".Length);
+						list.Add(m);
+					}
+				} catch (Exception e) {
+					System.Diagnostics.Trace.WriteLine("Built-in mission " + res + " didn't load: " + e.Message);
+				}
+			}
+			list.Sort((x, y) => x.difficulty != y.difficulty ? x.difficulty.CompareTo(y.difficulty)
+				: String.Compare(x.source, y.source, StringComparison.Ordinal));
+			return list;
+		}
+
+		/// <summary>The folder where the player's own and shared missions are kept.</summary>
+		public static String userFolder
+		{
+			get { return Path.Combine(Addendums.File.appPath, "missions"); }
+		}
+
+		/// <summary>
+		/// The player's own missions (from the mission editor, or files someone shared) in <see cref="userFolder"/>.
+		/// A file that doesn't read is listed in <paramref name="problems"/> instead.
+		/// </summary>
+		public static List<StrikeMissionSpec> userMissions(List<String> problems)
+		{
+			List<StrikeMissionSpec> list = new List<StrikeMissionSpec>();
+			try {
+				if (!Directory.Exists(userFolder))
+					return list;
+				String[] files = Directory.GetFiles(userFolder, "*" + StrikeMissionSpec.Extension);
+				Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+				foreach (String f in files) {
+					try {
+						StrikeMissionSpec m = StrikeMissionSpec.parse(File.ReadAllText(f));
+						m.source = f;
+						list.Add(m);
+					} catch (Exception e) {
+						problems?.Add(Path.GetFileName(f) + ": " + e.Message);
+					}
+				}
+			} catch (Exception e) {
+				problems?.Add(e.Message);
+			}
+			return list;
+		}
+
+		/// <summary>Clears what is left of the last mission. Called as a new one is set up.</summary>
+		private static void reset()
+		{
+			lock (sync) {
+				enemies = new Dictionary<String, Live>();
+				waves = new List<Wave>();
+			}
+			carrier = null;
+			destroyed = 0;
+			outcome = StrikeRules.Outcome.none;
+			endClaimed = 0;
+			warnedAttacker = false;
+			warnedMinute = false;
+			nextFighter = 0;
+			lastCheckMs = 0;
+		}
+
+		/// <summary>
+		/// Puts the player's jet and the mission's objects into the game. Called by Common when a strike mission
+		/// game starts, in place of adding computer jets.
+		/// </summary>
+		public static void populate(Holder h, Track t)
+		{
+			reset();
+			Aircraft player = new Aircraft(0, 1500, "o", false, t);
+			h.add(player);
+			Mission.player = (MissionObjectBase)Interaction.objectAt(player.id);
+			// The carrier goes in first, so attackers know where to head.
+			List<StrikeMissionSpec.Placement> order = new List<StrikeMissionSpec.Placement>(current.placements);
+			order.Sort((a, b) => (b.kind == StrikeMissionSpec.Kind.carrier).CompareTo(a.kind == StrikeMissionSpec.Kind.carrier));
+			foreach (StrikeMissionSpec.Placement p in order) {
+				if (p.isWave) {
+					lock (sync)
+						waves.Add(new Wave { placement = p });
+					continue;
+				}
+				place(h, p);
+			}
+			startedAtMs = Environment.TickCount64;
+		}
+
+		private static void place(Holder h, StrikeMissionSpec.Placement p)
+		{
+			foreach (float[] pos in StrikeMissionSpec.positions(p)) {
+				Projector o = create(p, pos[0], pos[1]);
+				if (o == null)
+					continue;
+				h.add(o);
+				if (p.isFriendly)
+					continue;
+				lock (sync)
+					enemies[o.id] = new Live { obj = o, kind = p.kind, attacks = p.attacks, patrols = p.patrol > 0f };
+			}
+		}
+
+		private static Projector create(StrikeMissionSpec.Placement p, float x, float y)
+		{
+			switch (p.kind) {
+				case StrikeMissionSpec.Kind.sam:
+					return new SAM(x, y);
+				case StrikeMissionSpec.Kind.tower:
+					return new GuardTower(x, y);
+				case StrikeMissionSpec.Kind.radar:
+					return new RadarTower(x, y, false);
+				case StrikeMissionSpec.Kind.tank:
+					return new Tank(x, y, route(p, x, y));
+				case StrikeMissionSpec.Kind.battleship:
+					return new BattleShip(x, y, route(p, x, y));
+				case StrikeMissionSpec.Kind.chopper:
+					return new Chopper(x, y);
+				case StrikeMissionSpec.Kind.fighter: {
+						nextFighter = nextFighter % 6 + 1;
+						Aircraft f = new Aircraft(0, 1500, "f" + nextFighter, true, new Track(Options.currentTrack));
+						f.x = x;
+						f.y = y;
+						f.startAtHeight(15000f);
+						return f;
+					}
+				case StrikeMissionSpec.Kind.carrier: {
+						AircraftCarrier c = new AircraftCarrier(x, y);
+						c.neutralizeSpeed(0f); // at anchor, so there is a fixed point to defend
+						carrier = c;
+						return c;
+					}
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// The route a tank or battleship drives: to the carrier if it attacks, round a square if it patrols, or
+		/// round its own spot.
+		/// </summary>
+		private static Instructions route(StrikeMissionSpec.Placement p, float x, float y)
+		{
+			Instructions i = new Instructions();
+			if (p.attacks && carrier != null) {
+				i.addNode(true, carrier.x, carrier.y);
+			} else if (p.patrol > 0f) {
+				i.addNode(true, x + p.patrol, y);
+				i.addNode(true, x + p.patrol, y + p.patrol);
+				i.addNode(true, x, y + p.patrol);
+				i.addNode(true, x, y);
+			} else
+				i.addNode(true, x, y);
+			return i;
+		}
+
+		/// <summary>Starts the mission clock. Called once the briefing has been said.</summary>
+		public static void startClock()
+		{
+			startedAtMs = Environment.TickCount64;
+		}
+
+		private static double elapsedMinutes
+		{
+			get { return Math.Max(0, Environment.TickCount64 - startedAtMs) / 60000.0; }
+		}
+
+		private static int wavesToCome()
+		{
+			int n = 0;
+			lock (sync)
+				foreach (Wave w in waves)
+					if (!w.arrived)
+						n += w.placement.count;
+			return n;
+		}
+
+		private static int enemiesAlive()
+		{
+			lock (sync)
+				return enemies.Count;
+		}
+
+		private static float nearestAttackerMiles()
+		{
+			float best = Single.MaxValue;
+			if (carrier == null)
+				return best;
+			lock (sync) {
+				foreach (Live l in enemies.Values) {
+					if (!l.attacks)
+						continue;
+					float d = Degrees.getDistanceBetween(l.obj.x, l.obj.y, carrier.x, carrier.y);
+					if (d < best)
+						best = d;
+				}
+			}
+			return best;
+		}
+
+		/// <summary>
+		/// Called on every move of the player's jet: brings in waves, moves patrols along, warns about attackers
+		/// and the clock, and ends the mission when time runs out or an attacker reaches the carrier.
+		/// </summary>
+		public static void tick(Aircraft player = null)
+		{
+			if (current == null || outcome != StrikeRules.Outcome.none)
+				return;
+			List<Live> movers = new List<Live>();
+			lock (sync)
+				foreach (Live l in enemies.Values)
+					if (l.patrols)
+						movers.Add(l);
+			foreach (Live l in movers)
+				((MissionObjectBase)l.obj).moveNext();
+
+			long now = Environment.TickCount64;
+			if (now - lastCheckMs < 500)
+				return;
+			lastCheckMs = now;
+			double minutes = elapsedMinutes;
+
+			List<Wave> due = new List<Wave>();
+			lock (sync)
+				foreach (Wave w in waves)
+					if (!w.arrived && minutes >= w.placement.after) {
+						w.arrived = true;
+						due.Add(w);
+					}
+			foreach (Wave w in due) {
+				place(Interaction.holderAt(0), w.placement);
+				say(StrikeRules.waveText(w.placement));
+			}
+
+			float attacker = nearestAttackerMiles();
+			if (!warnedAttacker && current.goal == StrikeMissionSpec.Goal.defend && attacker <= StrikeRules.DefendWarningMiles) {
+				warnedAttacker = true;
+				say($"Warning: an attacker is {(int)Math.Ceiling(attacker)} miles from the carrier!");
+			}
+			if (!warnedMinute && current.timeLimit >= 2f && current.timeLimit - minutes <= 1.0) {
+				warnedMinute = true;
+				say("One minute left.");
+			}
+
+			StrikeRules.Outcome o = StrikeRules.decide(current, false, false, enemiesAlive() + wavesToCome(), attacker, minutes);
+			if (o == StrikeRules.Outcome.outOfTime || o == StrikeRules.Outcome.carrierReached
+				|| (o == StrikeRules.Outcome.won && current.goal == StrikeMissionSpec.Goal.defend)) {
+				outcome = o;
+				// Nothing was destroyed to end the game, so start the end here, as Interaction.kill does.
+				if (claimEnd())
+					Interaction.endStrikeMission();
+			}
+		}
+
+		/// <summary>Called by Interaction.kill for every object that leaves the game.</summary>
+		public static void onKilled(Projector v)
+		{
+			if (current == null)
+				return;
+			Live l;
+			int left;
+			lock (sync) {
+				if (!enemies.TryGetValue(v.id, out l))
+					return;
+				enemies.Remove(v.id);
+			}
+			if (v.damage > 0)
+				return; // removed without being destroyed, such as at the end of the game
+			destroyed++;
+			left = enemiesAlive() + wavesToCome();
+			if (left <= 0 && outcome == StrikeRules.Outcome.none)
+				outcome = StrikeRules.Outcome.won;
+			say(StrikeRules.destroyedText(l.kind, left));
+		}
+
+		/// <summary>
+		/// True once the mission is over, for Interaction.isDeathMatchFinished.
+		/// </summary>
+		public static bool isOver(bool playerDown, bool playerLanded)
+		{
+			if (outcome != StrikeRules.Outcome.none)
+				return true;
+			if (current == null)
+				return playerDown || playerLanded;
+			return StrikeRules.decide(current, playerDown, playerLanded, 1, Single.MaxValue, 0) != StrikeRules.Outcome.none;
+		}
+
+		/// <summary>
+		/// Only the first caller gets true, so the end of the game is started once whatever ends it.
+		/// </summary>
+		public static bool claimEnd()
+		{
+			return Interlocked.Exchange(ref endClaimed, 1) == 0;
+		}
+
+		/// <summary>What the status key says: enemies left, waves to come, the carrier and the clock.</summary>
+		public static String statusText(Aircraft player)
+		{
+			if (current == null)
+				return "";
+			SortedDictionary<StrikeMissionSpec.Kind, int> left = new SortedDictionary<StrikeMissionSpec.Kind, int>();
+			lock (sync)
+				foreach (Live l in enemies.Values)
+					left[l.kind] = (left.TryGetValue(l.kind, out int n) ? n : 0) + 1;
+			String s = StrikeRules.status(current, left, wavesToCome(), elapsedMinutes, nearestAttackerMiles());
+			if (carrier != null && player != null) {
+				int course = Degrees.GetDegreesBetween(player.x, player.y, carrier.x, carrier.y);
+				float miles = Degrees.getDistanceBetween(player.x, player.y, carrier.x, carrier.y);
+				s += $" The carrier is on course {course}, {Math.Round(miles, 1).ToString(System.Globalization.CultureInfo.InvariantCulture)} miles.";
+			}
+			return s;
+		}
+
+		/// <summary>Says how the mission went. Called by Interaction.endGame.</summary>
+		public static void announceEnd()
+		{
+			if (current == null)
+				return;
+			Projector p = Mission.player;
+			StrikeRules.Outcome o = outcome;
+			if (o == StrikeRules.Outcome.none) {
+				bool down = p == null || p.damage <= 0;
+				o = down ? StrikeRules.Outcome.playerDown : StrikeRules.Outcome.landedEarly;
+				if (p != null && p.cause == Interaction.Cause.quitGame)
+					return;
+			}
+			TimeSpan elapsed = TimeSpan.FromMilliseconds(Math.Max(0, Environment.TickCount64 - startedAtMs));
+			SapiSpeech.speak(StrikeRules.summary(current, o, destroyed, elapsed), SapiSpeech.SpeakFlag.interruptable);
+		}
+
+		/// <summary>The opening briefing, with the player's own keys.</summary>
+		public static String briefingText()
+		{
+			long[] helpKey = KeyMap.getKey(Aircraft.Action.keyHelp);
+			return StrikeRules.briefing(current, "Tab then O",
+				helpKey == null ? null : KeyHelp.assignmentName(helpKey[0], helpKey[1]));
+		}
+
+		private static void say(String text)
+		{
+			// Off the game thread, so the jets keep flying while it's said.
+			ThreadPool.QueueUserWorkItem(_ => SapiSpeech.speak(text));
+		}
+	}
+}

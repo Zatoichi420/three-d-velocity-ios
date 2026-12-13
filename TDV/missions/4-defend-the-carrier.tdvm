@@ -1,0 +1,13 @@
+# Three-D Velocity strike mission. Lines starting with # are notes.
+name: Defend the carrier
+difficulty: 2
+goal: defend
+time limit: 0
+night: no
+briefing: Our aircraft carrier is at anchor 12 miles north-east of the runway. Two enemy battleships are steaming toward it from the east, and fighters will come to cover them. Sink both battleships before they get within 2 miles of the carrier, then clear the sky.
+success: The carrier is safe.
+failure: The carrier has been hit hard.
+
+carrier: course 45, 12 miles
+battleship: course 65, 22 miles, count 2, spread 1, attacks
+fighter: course 30, 25 miles, count 2, spread 1, after 1

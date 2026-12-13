@@ -1,0 +1,159 @@
+/* This source is provided under the GNU AGPLv3  license. You are free to modify and distribute this source and any containing work (such as sound files) provided that:
+* - You make available complete source code of modifications, even if the modifications are part of a larger project, and make the modified work available under the same license (GNU AGPLv3).
+* - You include all copyright and license notices on the modified source.
+* - You state which parts of this source were changed in your work
+* Note that containing works (such as SharpDX) may be available under a different license.
+* Copyright (C) Munawar Bijani
+*/
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace TDV
+{
+	/// <summary>
+	/// The choices the spoken mission editor offers, and how it describes a mission and its objects. Kept free of
+	/// game state so the tests can check them; StrikeMissionEditor puts them in menus.
+	/// </summary>
+	public static class StrikeEditorPresets
+	{
+		public static readonly int[] Counts = { 1, 2, 3, 4, 5, 6, 8, 10, 12 };
+
+		/// <summary>Directions from the runway, as spoken and as courses. The map covers north to east.</summary>
+		public static readonly KeyValuePair<String, int>[] Directions = {
+			new KeyValuePair<String, int>("North, course 0", 0),
+			new KeyValuePair<String, int>("North, a little east, course 15", 15),
+			new KeyValuePair<String, int>("North-north-east, course 30", 30),
+			new KeyValuePair<String, int>("North-east, course 45", 45),
+			new KeyValuePair<String, int>("East-north-east, course 60", 60),
+			new KeyValuePair<String, int>("East, a little north, course 75", 75),
+			new KeyValuePair<String, int>("East, course 90", 90)
+		};
+
+		public static readonly float[] Distances = { 5, 8, 10, 12, 15, 20, 25, 30, 35, 40, 50 };
+		public static readonly float[] Spreads = { 0.5f, 1, 2, 3, 5 };
+		public static readonly float[] Patrols = { 1, 2, 3 };
+		public static readonly float[] Arrivals = { 0, 1, 2, 3, 4, 5, 8, 10, 15 };
+		public static readonly float[] TimeLimits = { 0, 3, 5, 8, 10, 15, 20, 30 };
+
+		public static readonly StrikeMissionSpec.Kind[] Kinds = {
+			StrikeMissionSpec.Kind.sam, StrikeMissionSpec.Kind.tower, StrikeMissionSpec.Kind.radar, StrikeMissionSpec.Kind.tank,
+			StrikeMissionSpec.Kind.battleship, StrikeMissionSpec.Kind.chopper, StrikeMissionSpec.Kind.fighter, StrikeMissionSpec.Kind.carrier
+		};
+
+		/// <summary>What each kind of object does, for the editor's menu.</summary>
+		public static String kindDescription(StrikeMissionSpec.Kind k)
+		{
+			switch (k) {
+				case StrikeMissionSpec.Kind.sam: return "SAM battery: fires surface-to-air missiles";
+				case StrikeMissionSpec.Kind.tower: return "Guard tower: fires missiles";
+				case StrikeMissionSpec.Kind.radar: return "Radar station: fires missiles";
+				case StrikeMissionSpec.Kind.tank: return "Tank: drives about and fires missiles; can patrol or attack the carrier";
+				case StrikeMissionSpec.Kind.battleship: return "Battleship: big guns; can patrol or attack the carrier";
+				case StrikeMissionSpec.Kind.chopper: return "Chopper: slow, tough and chases you";
+				case StrikeMissionSpec.Kind.fighter: return "Fighter: an enemy jet";
+				case StrikeMissionSpec.Kind.carrier: return "Aircraft carrier: yours, to defend";
+			}
+			return k.ToString();
+		}
+
+		public static String difficultyName(int d)
+		{
+			switch (d) {
+				case 1: return "easy";
+				case 2: return "medium";
+				case 3: return "hard";
+				case 4: return "very hard";
+				default: return "expert";
+			}
+		}
+
+		public static String miles(float m)
+		{
+			String s = m.ToString("0.#", CultureInfo.InvariantCulture);
+			return s + (s == "1" ? " mile" : " miles");
+		}
+
+		public static String minutes(float m)
+		{
+			if (m <= 0f)
+				return "none";
+			String s = m.ToString("0.#", CultureInfo.InvariantCulture);
+			return s + (s == "1" ? " minute" : " minutes");
+		}
+
+		/// <summary>One line of objects as said aloud, such as "4 SAM batteries, course 10, 18 miles, spread 1.5 miles".</summary>
+		public static String describe(StrikeMissionSpec.Placement p)
+		{
+			String s = p.count + " " + StrikeMissionSpec.kindName(p.kind, p.count != 1) + ", course " + p.course + ", " + miles(p.miles);
+			if (p.count > 1 && p.spread > 0f)
+				s += ", spread " + miles(p.spread);
+			if (p.patrol > 0f)
+				s += ", patrolling " + miles(p.patrol);
+			if (p.attacks)
+				s += ", attacking the carrier";
+			if (p.after > 0f)
+				s += ", arriving after " + minutes(p.after);
+			return s;
+		}
+
+		/// <summary>The whole mission in a few sentences, for the editor's "Hear the mission" item.</summary>
+		public static String summary(StrikeMissionSpec m)
+		{
+			List<String> parts = new List<String>();
+			parts.Add($"{(m.name.Length > 0 ? m.name : "Unnamed mission")}, {difficultyName(m.difficulty)}.");
+			parts.Add(m.goal == StrikeMissionSpec.Goal.defend ? "Goal: defend the carrier." : "Goal: destroy every enemy.");
+			parts.Add("Time limit: " + minutes(m.timeLimit) + ".");
+			if (m.night)
+				parts.Add("At night.");
+			if (m.placements.Count == 0)
+				parts.Add("No objects yet.");
+			else {
+				parts.Add(m.objectCount + (m.objectCount == 1 ? " object:" : " objects:"));
+				foreach (StrikeMissionSpec.Placement p in m.placements)
+					parts.Add(describe(p) + ".");
+			}
+			if (m.briefing.Length > 0)
+				parts.Add("Briefing: " + m.briefing);
+			return String.Join(" ", parts);
+		}
+
+		/// <summary>
+		/// What stops the mission being saved, in a sentence, or null if it's fine. Uses the same checks as reading a
+		/// file, so a mission the editor saves always loads.
+		/// </summary>
+		public static String problem(StrikeMissionSpec m)
+		{
+			try {
+				StrikeMissionSpec.parse(m.toText());
+				return null;
+			} catch (FormatException e) {
+				return e.Message;
+			}
+		}
+
+		/// <summary>A briefing written from the mission's objects, for when the author doesn't write one.</summary>
+		public static String autoBriefing(StrikeMissionSpec m)
+		{
+			List<String> now = new List<String>(), later = new List<String>();
+			foreach (StrikeMissionSpec.Placement p in m.placements) {
+				if (p.isFriendly)
+					continue;
+				String what = p.count + " " + StrikeMissionSpec.kindName(p.kind, p.count != 1) + " " + miles(p.miles) + " out on course " + p.course;
+				if (p.isWave)
+					later.Add(what + " after " + minutes(p.after));
+				else
+					now.Add(what);
+			}
+			String s = "";
+			if (now.Count > 0)
+				s += "Enemy forces: " + String.Join("; ", now) + ".";
+			if (later.Count > 0)
+				s += (s.Length > 0 ? " " : "") + "Expect more: " + String.Join("; ", later) + ".";
+			foreach (StrikeMissionSpec.Placement p in m.placements)
+				if (p.kind == StrikeMissionSpec.Kind.carrier)
+					s += $" Our carrier is at anchor {miles(p.miles)} out on course {p.course}.";
+			return s.Trim();
+		}
+	}
+}

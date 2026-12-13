@@ -1,0 +1,11 @@
+# Three-D Velocity strike mission. Lines starting with # are notes.
+name: Tank column
+difficulty: 1
+goal: destroy
+time limit: 0
+night: no
+briefing: An armoured column is on the move 15 miles north-east of the runway, with a guard tower watching over it. The tanks drive in small squares, so listen for their engines and take out all four, then the tower.
+success: The column is stopped.
+
+tank: course 40, 15 miles, count 4, spread 1, patrol 1
+tower: course 40, 15 miles

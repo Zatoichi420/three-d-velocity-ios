@@ -1,0 +1,13 @@
+# Three-D Velocity strike mission. Lines starting with # are notes.
+name: Night strike
+difficulty: 3
+goal: destroy
+time limit: 0
+night: yes
+briefing: A radar site 30 miles north, a little east, is guiding enemy missiles. It's three radar stations ringed by SAM batteries, with guard towers on the way in. It's night, so you'll only find them on radar when you're close. Fighters will scramble a few minutes after you take off.
+success: The radar site is dark.
+
+radar: course 20, 30 miles, count 3, spread 1
+sam: course 20, 30 miles, count 4, spread 3
+tower: course 15, 25 miles, count 2, spread 1
+fighter: course 0, 35 miles, count 2, spread 1, after 3

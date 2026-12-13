@@ -1,0 +1,10 @@
+# Three-D Velocity strike mission. Lines starting with # are notes.
+name: Coastal SAM sweep
+difficulty: 1
+goal: destroy
+time limit: 0
+night: no
+briefing: Four SAM batteries guard the coast about 18 miles north of the runway, a little east. They'll fire missiles at you once you're close, so keep moving. Lock on to each one and bring it down.
+success: The coast is clear for our transports.
+
+sam: course 10, 18 miles, count 4, spread 1.5

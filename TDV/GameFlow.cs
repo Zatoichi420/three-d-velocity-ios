@@ -935,6 +935,7 @@ namespace TDV
 				Options.isPlayingOnline = false;
 			}
 			Options.practiceRange = false;
+			Options.strikeMission = false;
 			// "@" items have no recording, so self-voiced menus read them with speech.
 			string[] modeOptions = Common.returnSvOrSr(() => new string[]{ "mainmenu_2_1.wav",
 				"mainmenu_2_2.wav",
@@ -942,13 +943,15 @@ namespace TDV
 				(Options.mode != Options.Modes.autoPlay) ? "mainmenu_2_4.wav" : "",
 				(Options.mode != Options.Modes.autoPlay) ? "mainmenu_2_5.wav" : "",
 				"mainmenu_2_6.wav",
-				(Options.mode != Options.Modes.autoPlay) ? "@Practice range: slow targets that don't fire back" : ""
+				(Options.mode != Options.Modes.autoPlay) ? "@Practice range: slow targets that don't fire back" : "",
+				(Options.mode != Options.Modes.autoPlay) ? "@Strike missions: short missions against ground targets" : ""
 			}, () => new string[] {"Racing mode", "Death match mode",
 				(Options.mode != Options.Modes.autoPlay) ? "Training mode" : "",
 				(Options.mode != Options.Modes.autoPlay) ? "Mission mode" : "",
 				(Options.mode != Options.Modes.autoPlay) ? "Autoplay mode" : "",
 				"Multiplayer mode",
-				(Options.mode != Options.Modes.autoPlay) ? "Practice range: slow targets that don't fire back" : ""
+				(Options.mode != Options.Modes.autoPlay) ? "Practice range: slow targets that don't fire back" : "",
+				(Options.mode != Options.Modes.autoPlay) ? "Strike missions: short missions against ground targets" : ""
 			}, Options.menuVoiceMode);
 			int modeIndex = Common.returnSvOrSr(() => Common.sVGenerateMenu("", modeOptions, Common.getIncDecVol()), () => Common.GenerateMenu("", modeOptions, Common.getIncDecVol()), Options.menuVoiceMode);
 			if (modeIndex == -1)
@@ -957,6 +960,19 @@ namespace TDV
 				// An offline death match against slow targets; see PracticeRange.
 				Options.mode = Options.Modes.deathMatch;
 				Options.practiceRange = true;
+				Options.autoPlay = false;
+				Options.isPlayingOnline = false;
+				Mission.isMission = false;
+				return true;
+			}
+			if (modeIndex == StrikeMissionMenuIndex) {
+				// An offline death match against a mission file's objects; see StrikeMission.
+				StrikeMissionSpec m = chooseStrikeMission();
+				if (m == null)
+					return selectMode(resetMode);
+				StrikeMission.current = m;
+				Options.mode = Options.Modes.deathMatch;
+				Options.strikeMission = true;
 				Options.autoPlay = false;
 				Options.isPlayingOnline = false;
 				Mission.isMission = false;
@@ -986,6 +1002,54 @@ namespace TDV
 
 		/// <summary>Where "Practice range" is in the Mode selection menu.</summary>
 		private const int PracticeRangeMenuIndex = 6;
+
+		/// <summary>Where "Strike missions" is in the Mode selection menu.</summary>
+		private const int StrikeMissionMenuIndex = 7;
+
+		/// <summary>
+		/// Lists the strike missions, the game's own first (easiest first), then the player's own and shared ones.
+		/// Returns the one picked, or null if the player backed out.
+		/// </summary>
+		private static StrikeMissionSpec chooseStrikeMission()
+		{
+			while (true) {
+				List<StrikeMissionSpec> missions = StrikeMission.builtIn();
+				int ownStart = missions.Count;
+				List<String> problems = new List<String>();
+				missions.AddRange(StrikeMission.userMissions(problems));
+				List<String> items = new List<String>();
+				for (int i = 0; i < missions.Count; i++) {
+					StrikeMissionSpec m = missions[i];
+					items.Add(m.name + ", " + StrikeEditorPresets.difficultyName(m.difficulty) + (i >= ownStart ? ", your mission" : "")
+						+ ". " + StrikeRules.goalText(m));
+				}
+				int editorItem = items.Count;
+				items.Add("Mission editor: make, change or delete missions");
+				int folderItem = items.Count;
+				items.Add("Where to put mission files");
+				String intro = "Strike missions. Choose a mission, or press Escape to go back.";
+				if (problems.Count > 0)
+					intro += " " + problems.Count + (problems.Count == 1 ? " mission file couldn't be read: " : " mission files couldn't be read: ")
+						+ String.Join(" ", problems);
+				int choice = Common.GenerateMenu(intro, items.ToArray());
+				if (choice < 0)
+					return null;
+				if (choice < editorItem)
+					return missions[choice];
+				if (choice == editorItem) {
+					StrikeMissionSpec made = StrikeMissionEditor.run();
+					if (made != null)
+						return made;
+					continue;
+				}
+				try {
+					System.IO.Directory.CreateDirectory(StrikeMission.userFolder);
+				} catch (Exception) {
+				}
+				SapiSpeech.speak("Mission files end in " + StrikeMissionSpec.Extension + ". Put them in " + StrikeMission.userFolder
+					+ ", and they'll be listed here. To share one, send someone the file.", SapiSpeech.SpeakFlag.interruptable);
+			}
+		}
 
 		private static bool selectMode()
 		{
