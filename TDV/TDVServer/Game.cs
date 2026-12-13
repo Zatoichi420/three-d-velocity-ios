@@ -523,7 +523,7 @@ namespace TDVServer
 					continue;
 				if (type == GameType.teamDeath && p.team != from.team)
 					continue;
-				VoiceRelay.SendTo(p, sender, voice);
+				VoiceRelay.SendTo(p, from.name, voice); // The call sign, so listeners can say who is talking.
 			}
 		}
 

@@ -106,7 +106,7 @@ The first release of this version is v1.1.0. Each release's notes are on the [Re
 
 **Online**
 
-* Voice chat: hold backslash (\\) to talk to the other players. It uses UDP, and falls back to the game connection if UDP is blocked. Alt+F6 and Alt+F7 change how loud other players are. If your microphone sends only silence (usually because the system hasn't given the game permission to use it), the game tells you.
+* Voice chat: hold backslash (\\) to talk to the other players. It uses UDP, and falls back to the game connection if UDP is blocked. Alt+F6 and Alt+F7 change how loud other players are. The game says each player's call sign when they start talking (turn this off under Audio devices in Options). Several people talking at once are all heard together. If your microphone sends only silence (usually because the system hasn't given the game permission to use it), the game tells you.
 * Accounts: register your call sign on a server with a password, so nobody else can use it.
 * Stats and leaderboards for kills, deaths, matches won, valor points and time played.
 * Admin tools for server owners: kick, ban, announcements, message of the day, restart, and password resets.

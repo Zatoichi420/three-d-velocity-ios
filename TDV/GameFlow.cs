@@ -391,7 +391,8 @@ namespace TDV
 				string[] items = {
 					"Speakers or headphones: " + (settings.OutputDevice ?? "System default"),
 					"Microphone: " + (settings.InputDevice ?? "System default"),
-					"Voice chat: " + (settings.VoiceChat ? "on. Hold backslash to talk in multiplayer." : "off")
+					"Voice chat: " + (settings.VoiceChat ? "on. Hold backslash to talk in multiplayer." : "off"),
+					"Say who is talking in voice chat: " + (settings.AnnounceTalker ? "on" : "off")
 				};
 				string[] svItems = Array.ConvertAll(items, i => "@" + i);
 				index = Common.returnSvOrSr(() => Common.sVGenerateMenu(null, svItems, index, Common.getIncDecVol()), () => Common.GenerateMenu("Audio devices", items, index, Common.getIncDecVol()), Options.menuVoiceMode);
@@ -404,6 +405,10 @@ namespace TDV
 					settings.OutputDevice = chosen.Length == 0 ? null : chosen;
 					settings.Save();
 					SapiSpeech.speak((settings.OutputDevice ?? "System default") + ". This takes effect the next time you start the game.", SapiSpeech.SpeakFlag.interruptable);
+				} else if (index == 3) {
+					settings.AnnounceTalker = !settings.AnnounceTalker;
+					settings.Save();
+					SapiSpeech.speak(settings.AnnounceTalker ? "The game will say each player's call sign when they start talking." : "The game won't say who is talking.", SapiSpeech.SpeakFlag.interruptable);
 				} else if (index == 2) {
 					settings.VoiceChat = !settings.VoiceChat;
 					settings.Save();

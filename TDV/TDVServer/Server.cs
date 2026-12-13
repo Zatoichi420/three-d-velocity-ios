@@ -1607,7 +1607,7 @@ namespace TDVServer
 			if (p.chatID == null || !chatRooms.TryGetValue(p.chatID, out ChatRoom room)) {
 				foreach (Player listener in clientList.Values)
 					if (listener != p && listener.chatID == null)
-						VoiceRelay.SendTo(listener, sender, voice);
+						VoiceRelay.SendTo(listener, p.name, voice); // The call sign, so listeners can say who is talking.
 				return;
 			}
 			foreach (String id in room.getIds()) {
@@ -1615,7 +1615,7 @@ namespace TDVServer
 					continue;
 				Player member = getPlayerByID(id);
 				if (member != null)
-					VoiceRelay.SendTo(member, sender, voice);
+					VoiceRelay.SendTo(member, p.name, voice);
 			}
 		}
 

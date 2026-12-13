@@ -64,6 +64,15 @@ namespace BPCSharedComponent.Platform
 			set { values["voicechat"] = value ? "1" : "0"; }
 		}
 
+		/// <summary>
+		/// Whether to say the call sign of each player who starts talking in voice chat. On by default.
+		/// </summary>
+		public bool AnnounceTalker
+		{
+			get { return !values.TryGetValue("announcetalker", out string v) || v != "0"; }
+			set { values["announcetalker"] = value ? "1" : "0"; }
+		}
+
 		/// <summary>The highest voice chat volume, in percent.</summary>
 		public const int MaxVoiceVolume = 200;
 

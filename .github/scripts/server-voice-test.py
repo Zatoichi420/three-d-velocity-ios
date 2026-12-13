@@ -216,9 +216,9 @@ def main():
         frames = [b"\x01\x02\x03", b"\x04" * 40, b"\x05" * 60]
         alice.send_udp_voice(7, frames)
         tag, seq, payload = expect(bob.udp_voice, "Alice's voice at Bob over UDP")
-        assert (tag, seq, payload) == (alice.tag, 7, voice_frames(frames)), (tag, seq, payload)
+        assert (tag, seq, payload) == (alice.name, 7, voice_frames(frames)), (tag, seq, payload)
         tag, seq, payload = expect(carol.tcp_voice, "Alice's voice at Carol over TCP")
-        assert (tag, seq, payload) == (alice.tag, 7, voice_frames(frames)), (tag, seq, payload)
+        assert (tag, seq, payload) == (alice.name, 7, voice_frames(frames)), (tag, seq, payload)
         expect_nothing(alice.udp_voice, "Alice to hear herself")
         expect_nothing(bob.tcp_voice, "Bob to get voice over TCP when his UDP works", 0.5)
         print("Lobby: UDP voice reached Bob over UDP and Carol over TCP")
@@ -226,7 +226,7 @@ def main():
         carol.send_tcp_voice(300, [b"\x09" * 20])
         for p in (alice, bob):
             tag, seq, payload = expect(p.udp_voice, "Carol's TCP voice at " + p.name)
-            assert (tag, seq, payload) == (carol.tag, 300, voice_frames([b"\x09" * 20])), (tag, seq, payload)
+            assert (tag, seq, payload) == (carol.name, 300, voice_frames([b"\x09" * 20])), (tag, seq, payload)
         print("Lobby: TCP voice reached the UDP players")
 
         # Alice and Bob go flying in the free-for-all; Carol stays in the lobby.
@@ -235,11 +235,11 @@ def main():
         time.sleep(1.5)
         alice.send_udp_voice(8, frames)
         tag, seq, _ = expect(bob.udp_voice, "Alice's voice at Bob in the game")
-        assert (tag, seq) == (alice.tag, 8), (tag, seq)
+        assert (tag, seq) == (alice.name, 8), (tag, seq)
         expect_nothing(carol.tcp_voice, "Carol in the lobby to hear a pilot")
         bob.send_tcp_voice(9, frames)
         tag, seq, _ = expect(alice.udp_voice, "Bob's TCP voice at Alice in the game")
-        assert (tag, seq) == (bob.tag, 9), (tag, seq)
+        assert (tag, seq) == (bob.name, 9), (tag, seq)
         print("Game: voice reached the other pilot and not the lobby")
 
         stop_server(proc)
