@@ -32,6 +32,61 @@ static class Program
 		return mph;
 	}
 
+	// Level flight at full power for a jet type, capped at its top speed like the game does.
+	static float JetTopSpeed(Jet jet, float altitude, float gameLoad)
+	{
+		float mph = 300f, ab = 0f, weight = jet.Airframe.weight(gameLoad);
+		for (int i = 0; i < 20000; i++) {
+			ab += Dt;
+			float t = FlightModel.thrust(FlightModel.MilitaryEngineSpeed, ab, false, mph, altitude, jet.Airframe);
+			mph = Math.Min(jet.TopSpeed, FlightModel.step(mph, altitude, 0f, weight, 1f, t, false, false, Dt, jet.Airframe));
+		}
+		return mph;
+	}
+
+	static void JetChecks()
+	{
+		Console.WriteLine("Jet types");
+		Check("The original jet's airframe is FlightModel's own numbers", Jets.Original.Airframe == Airframe.Standard ? 1 : 0, 1, 1);
+		Check("Leaving out the airframe gives the same thrust as the original jet's",
+			FlightModel.thrust(500f, 1f, false, 600f, 10000f) - FlightModel.thrust(500f, 1f, false, 600f, 10000f, Jets.Original.Airframe), 0f, 0f);
+		var ids = new System.Collections.Generic.HashSet<byte>();
+		foreach (Jet jet in Jets.All) {
+			Check(jet.Name + ": id is unique", ids.Add(jet.Id) ? 1 : 0, 1, 1);
+			Check(jet.Name + ": found by its id", Jets.byId(jet.Id) == jet ? 1 : 0, 1, 1);
+			// Full game fuel (27,000) plus a typical weapon load (about 3,000): it must still lift off at the game's speeds.
+			float full = 30000f;
+			Check(jet.Name + ": gear-down stall speed with full fuel, mph (takeoff is at about 150-200)",
+				FlightModel.stallSpeed(0f, jet.Airframe.weight(full), true, jet.Airframe), 90f, 175f);
+			Check(jet.Name + ": clean stall speed at 30,000 ft, mph", FlightModel.stallSpeed(30000f, jet.Airframe.weight(20000f), false, jet.Airframe), 150f, 330f);
+			float high = JetTopSpeed(jet, 36000f, 20000f);
+			Check(jet.Name + ": reaches near its top speed at 36,000 ft, mph", high, Math.Min(jet.TopSpeed, 1150f) * 0.8f, jet.TopSpeed);
+			Check(jet.Name + ": wing can pull its g limit at 500 mph, sea level", FlightModel.availableG(500f, 0f, jet.Airframe.weight(20000f), false, jet.Airframe), jet.Airframe.MaxG - 0.01f, jet.Airframe.MaxG);
+			Check(jet.Name + ": toughness", jet.Toughness, 0.5f, 2.5f);
+			Check(jet.Name + ": engine pitch within the sound system's range, semitones", jet.EngineSemitones, -4f, 4f);
+			Check(jet.Name + ": spoken description present", string.IsNullOrWhiteSpace(jet.Description) || string.IsNullOrWhiteSpace(jet.Summary) ? 0 : 1, 1, 1);
+		}
+		Check("Unknown id falls back to the original jet", Jets.byId(250) == Jets.Original ? 1 : 0, 1, 1);
+		Check("A-10 has no afterburner", Jets.A10.HasAfterburner ? 0 : 1, 1, 1);
+		Check("A-10 top speed, mph", JetTopSpeed(Jets.A10, 0f, 20000f), 400f, 450f);
+		// The F-22's engines carry it well past the speed of sound without afterburner, faster than the original jet.
+		{
+			float f22 = 600f, orig = 600f;
+			for (int i = 0; i < 20000; i++) {
+				f22 = FlightModel.step(f22, 36000f, 0f, Jets.F22.Airframe.weight(15000f), 1f,
+					FlightModel.thrust(800f, 0f, false, f22, 36000f, Jets.F22.Airframe), false, false, Dt, Jets.F22.Airframe);
+				orig = FlightModel.step(orig, 36000f, 0f, FlightModel.EmptyWeight + 15000f, 1f,
+					FlightModel.thrust(800f, 0f, false, orig, 36000f), false, false, Dt);
+			}
+			Check("F-22 Mach number without afterburner at 36,000 ft", FlightModel.mach(f22, 36000f), 1.3f, 2.2f);
+			Check("F-22 is faster than the original jet without afterburner, Mach", FlightModel.mach(f22, 36000f) - FlightModel.mach(orig, 36000f), 0.1f, 1f);
+		}
+		// Small jets turn tighter at low speed than the heavy original jet.
+		Check("Gripen turns faster than the original jet at 300 mph, 15,000 ft, degrees per second",
+			FlightModel.maxTurnRate(300f, FlightModel.availableG(300f, 15000f, Jets.Gripen.Airframe.weight(20000f), false, Jets.Gripen.Airframe))
+			- FlightModel.maxTurnRate(300f, FlightModel.availableG(300f, 15000f, FlightModel.EmptyWeight + 20000f, false)), 0.5f, 20f);
+	}
+
 	static int Main()
 	{
 		Console.WriteLine("Air");
@@ -103,6 +158,8 @@ static class Program
 		Console.WriteLine("Loops");
 		Check("Pull out of a vertical dive at 450 mph pulling 8 g over gravity, seconds",
 			FlightModel.quarterLoopSeconds(450f, 8f), 2f, 5f);
+
+		JetChecks();
 
 		Console.WriteLine(failures == 0 ? "All flight model checks passed." : $"{failures} flight model check(s) failed.");
 		return failures == 0 ? 0 : 1;

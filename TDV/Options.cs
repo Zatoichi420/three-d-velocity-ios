@@ -5,7 +5,7 @@
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
 *
-* Changes (2026): the online password is saved with the settings (onlinePassword).
+* Changes (2026): the online password is saved with the settings (onlinePassword), and the chosen jet type (jetType).
 * Changes (2026, race tracks): currentTrack holds a TrackLibrary reference; Modes.onlineRace and isRacing for online races.
 */
 using System;
@@ -95,6 +95,9 @@ namespace TDV
 		/// instead of the classic arcade handling. On by default. Online, the game's host decides instead.
 		/// </summary>
 		public static bool realisticFlight = true;
+
+		/// <summary>The jet type picked under "Choose your jet" (a Jet.Id). Saved last in settings.tdv.</summary>
+		public static byte jetType = Jets.OriginalId;
 
 		/// <summary>
 		/// The realistic flight setting of the online game being played, chosen by its host (or by the server for
@@ -402,6 +405,7 @@ namespace TDV
 			s.Write(SapiSpeech.screenReaderRate);
 			s.Write(realisticFlight);
 			s.Write(onlinePassword ?? "");
+			s.Write(jetType);
 			s.Flush();
 			s.Close();
 		}
@@ -458,6 +462,8 @@ namespace TDV
 				// Added after the other settings, so settings files from older versions just leave it off.
 				realisticFlight = s.ReadBoolean();
 				onlinePassword = s.ReadString();
+				byte jt = s.ReadByte();
+				jetType = Jets.find(jt) != null ? jt : Jets.OriginalId;
 			}
 			catch (Exception e)
 			{

@@ -265,8 +265,8 @@ namespace TDV
 					Options.mode = Options.Modes.deathMatch;
 				} //if we didn't get a specific action to perform
 			} else { //if not ACB
-				string[] m1 = Common.returnSvOrSr(() => new string[] { "mainmenu_1.wav", "mainmenu_7.wav", "mainmenu_2.wav", "mainmenu_3.wav", "mainmenu_5.wav", "@Tutorial and controls", "@Race track editor", "mainmenu_6.wav", "mainmenu_4.wav" },
-				() => new string[] { "Start a new game", "Load a saved game", "Mode selection", "Test speakers", "Settings", "Tutorial and controls", "Race track editor", "Sound description", "Exit" }, Options.menuVoiceMode);
+				string[] m1 = Common.returnSvOrSr(() => new string[] { "mainmenu_1.wav", "mainmenu_7.wav", "mainmenu_2.wav", "mainmenu_3.wav", "mainmenu_5.wav", "@Tutorial and controls", "@Race track editor", "mainmenu_6.wav", "@Choose your jet", "mainmenu_4.wav" },
+				() => new string[] { "Start a new game", "Load a saved game", "Mode selection", "Test speakers", "Settings", "Tutorial and controls", "Race track editor", "Sound description", "Choose your jet", "Exit" }, Options.menuVoiceMode);
 				bool exitMenu = false;
 				int index = 0;
 				// Yes to the tutorial at first start goes straight into it.
@@ -358,6 +358,9 @@ namespace TDV
 							break;
 						case 7: //sound desc
 							soundDescriptionMenu();
+							break;
+						case 8:
+							JetMenu.choose();
 							break;
 						case -1: //Exit
 						default: //exit

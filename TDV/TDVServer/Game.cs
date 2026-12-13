@@ -194,6 +194,11 @@ namespace TDVServer
 							propogate(CSCommon.buildCMDString(CSCommon.cmd_distributeServerTag, tag, p.name, (byte)ObjectType.aircraft, (int)p.team, (short)0),
 					  p.client);
 						}
+						// Then which jet they fly, to the games that understand it.
+						foreach (Player other in clientList.Values) {
+							if (other != p && other.knowsJets)
+								CSCommon.sendData(other.client, CSCommon.buildCMDString(CSCommon.cmd_jetType, tag, p.jetType));
+						}
 					} //if entryMode != 1
 
 					//Give this player info about all other players.
@@ -207,6 +212,8 @@ namespace TDVServer
 							CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_distributeServerTag, player.tag, player.name, (byte)ObjectType.aircraft,
 								(int)player.team, (short)0));
 						}
+						if (p.knowsJets)
+							CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_jetType, player.tag, player.jetType));
 					} //foreach connected player
 
 					foreach (BotInfo info in bots) {

@@ -96,6 +96,7 @@ The first release of this version is v1.1.0. Each release's notes are on the [Re
 **Flying and fighting**
 
 * Realistic flight, on by default: thrust, drag, gravity, g limits, stalls, a pitch rate that depends on speed, and landing gear that must be up above about 345 mph. Computer-flown jets use the same physics. You can turn it off in the in-flight options menu (press O). Online, the player who creates a game chooses it for that game.
+* Choose your jet (main menu, or the hangar online): the original F-16, F-15 Eagle, Su-27 Flanker, A-10 Thunderbolt 2, F-22 Raptor or Gripen. Each has its own top speed, acceleration, armor, weapons, realistic-flight handling and engine pitch, and a spoken description. Online, other players hear your jet and its armor counts. Training and the tutorial always use the original jet. "About the jets" in Tutorial and controls reads them all.
 * Missiles steer toward their target, and missiles and bullets now add the launching jet's own speed.
 * Weapons need a closer aim: the hit zone around jets is 0.4 miles instead of 0.6.
 * Flight physics bugs fixed, including stalls falling at three times real gravity and afterburners using four times too much fuel.
@@ -425,6 +426,8 @@ Settings, in the main menu, has:
 * **Audio devices**: choose your speakers or headphones (takes effect when you restart the game), your microphone, and turn voice chat on or off.
 * **Settings profiles**: save your controls under a name and switch between setups, such as keyboard and gamepad (see [Settings profiles](#settings-profiles)).
 
+**Choose your jet**, also in the main menu, picks the jet you fly in every mode except training and the tutorial. The choice is saved, and saved games remember the jet they were played with.
+
 In flight, the options menu (O) has the announcement settings, Realistic flight on or off, and in Mission mode, Save game and Load game.
 
 ## Strike mission files
@@ -477,7 +480,7 @@ A mission can hold up to 60 objects. If a file has a mistake, the list says whic
 2. Pick a server from your saved servers (the last one you used is at the top), or choose "Connect to a new server" and type its address.
 3. Type your call sign, and a password. The first time you use a password on a server, it registers your call sign there, and from then on nobody else can use it without your password. Leave the password blank to play as a guest; guests can fly, but their stats aren't saved. The connection isn't encrypted, so don't reuse a password you use anywhere else.
 
-You arrive in the hangar. From there you can connect to the free-for-all game, join an existing game, start a new game (death match or team death match; you choose whether it uses realistic flight), hear stats and leaderboards, or join or create a chat room. Admins also get "Server admin".
+You arrive in the hangar. From there you can connect to the free-for-all game, join an existing game, start a new game (death match or team death match; you choose whether it uses realistic flight), hear stats and leaderboards, join or create a chat room, or choose your jet for the next game. Admins also get "Server admin".
 
 **Text boxes and chat rooms with a screen reader.** In any text box (call sign, password, addresses), F2 has the game read what you've typed, in case your screen reader can't; on Mac and Linux the up and down arrows do too. In a chat room, Tab and Shift+Tab move between the message box, the chat history and the list of who's in the room. On Windows these are normal controls for your screen reader. On Mac and Linux the game speaks them: in the history and the list, the up and down arrows move one line, Home and End go to the first and last, and in the list a letter jumps to the next name starting with it. Enter sends your message and Escape leaves the room, wherever you are.
 

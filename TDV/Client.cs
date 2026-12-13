@@ -139,8 +139,23 @@ namespace TDV
 			changePassword = 16384,
 			/// <summary>Private messages reach anyone on the server (cmd_listPlayers, cmd_privateMessage).</summary>
 			messaging = 32768,
+			/// <summary>The server passes on each player's jet type (cmd_jetType).</summary>
+			jetTypes = 65536,
 			/// <summary>The server runs online races (cmd_raceTracks and friends).</summary>
 			racing = 131072
+		}
+
+		/// <summary>True if the server passes on which jet each player flies.</summary>
+		public static bool serverKnowsJets
+		{
+			get { return (m_messages & LoginMessages.jetTypes) == LoginMessages.jetTypes; }
+		}
+
+		/// <summary>Tells the server which jet this player has picked, for the next game they join.</summary>
+		public static void sendJetType()
+		{
+			if (serverKnowsJets)
+				sendCommand(CSCommon.cmd_jetType, Options.jetType);
 		}
 
 		/// <summary>Says who finished a race, and where; for our own jet, it also stops waiting for the result.</summary>
@@ -430,6 +445,7 @@ namespace TDV
 			live = true;
 			processThread = new Thread(processRCV);
 			processThread.Start();
+			sendJetType(); // so the server can tell the other players which jet we fly
 			if (voiceToken != 0) {
 				try {
 					VoiceChat.start(voiceToken, (IPEndPoint)client.Client.RemoteEndPoint);
@@ -708,6 +724,15 @@ namespace TDV
 									case CSCommon.cmd_gameEnded:
 										Options.serverEndedGame = true;
 										break;
+
+									case CSCommon.cmd_jetType: { // What another player flies, so their engine sounds right and their toughness is known.
+											String jetTag = cmds.ReadString();
+											Jet jetOf = Jets.byId(cmds.ReadByte());
+											Aircraft jetCraft = Interaction.objectAt(jetTag) as Aircraft;
+											if (jetCraft != null && jetCraft != Mission.player)
+												jetCraft.applyJet(jetOf);
+											break;
+										}
 
 									case CSCommon.cmd_raceTrack: // The track for the race we're joining, before our jet is made.
 										String raceText = cmds.ReadString();

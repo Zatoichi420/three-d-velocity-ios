@@ -905,9 +905,9 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 			String[] topLevelMenu = Common.returnSvOrSr(() => new string[] { "menuc_1.wav", "menuc_2.wav", "menuc_3.wav",
 				(Options.preorder) ? "menuc_4.wav":"",
 				statsItem.Length > 0 ? "@" + statsItem : "", "menuc_6.wav", "menuc_7.wav",
-				adminItem.Length > 0 ? "@" + adminItem : ""
+				adminItem.Length > 0 ? "@" + adminItem : "", "@Choose your jet"
 			}, () => new string[] { "Connect to the free-for-all game", "Connect to an existing game", "Start a new game",
-				"", statsItem, "Join chat room", "Create chat room", adminItem
+				"", statsItem, "Join chat room", "Create chat room", adminItem, "Choose your jet"
 			}, Options.menuVoiceMode);
 			bool exitOnline = false;
 			bool startedMusic = false;
@@ -1121,6 +1121,10 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 							ServerMenus.adminMenu();
 							break;
 
+						case 8: // choose your jet (sent to the server for the next game)
+							JetMenu.choose();
+							break;
+
 						default:
 							exitOnline = true;
 							break;
@@ -1315,6 +1319,18 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 				Interaction.objectAt(s).save(w);
 			w.Flush();
 			w.Close();
+			// The jet type goes in a file of its own, so the save format (and older saves) stay as they were.
+			try {
+				File.WriteAllBytes(jetSaveFile(slot), new byte[] { ((Mission.player as Aircraft)?.jet ?? Jets.byId(Options.jetType)).Id });
+			} catch (Exception e) {
+				logError(e, "Couldn't save the jet type with the game; it will load as the original jet.");
+			}
+		}
+
+		/// <summary>Where the jet type of a saved game is kept, next to mission_save{slot}.tdv.</summary>
+		private static String jetSaveFile(int slot)
+		{
+			return Addendums.File.appPath + String.Format("/mission_save{0}.jet", slot);
 		}
 
 		public static bool loadGame(int slot)
@@ -1358,6 +1374,17 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 			System.Diagnostics.Trace.WriteLine("Loaded version " + version);
 			if (version < 2.4) // Breaking changes ,don't load.
 				return false;
+			// Games saved before jet types have no jet file and were flown in the original jet.
+			Jets.loadedGameJet = Jets.Original;
+			try {
+				if (File.Exists(jetSaveFile(slot))) {
+					byte[] jetBytes = File.ReadAllBytes(jetSaveFile(slot));
+					if (jetBytes.Length > 0)
+						Jets.loadedGameJet = Jets.byId(jetBytes[0]);
+				}
+			} catch (Exception e) {
+				logError(e, "Couldn't read the saved jet type; loading the original jet.");
+			}
 			Mission.load();
 			System.Diagnostics.Trace.WriteLine("During load, missionNumber is " + Mission.missionNumber);
 
@@ -1374,6 +1401,7 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 					 * a ghost object.
 					 * */
 					if (name.Equals("o")) {
+						(Mission.player as Aircraft)?.applyJet(Jets.loadedGameJet);
 						Mission.player.load();
 						p = Mission.player;
 					} else //Not player
@@ -1387,6 +1415,7 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 				Interaction.holderAt(0).add(p);
 			} //for number objects
 			inFile.Close();
+			Jets.loadedGameJet = null;
 
 			if (Mission.isJuliusFight)
 				Mission.refueler.setJuliusHoverPosition();
