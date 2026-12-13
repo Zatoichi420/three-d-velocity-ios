@@ -104,6 +104,8 @@ namespace TDVServer
 		/// uses the server's realistic-flight option. Sent to each player as they join.
 		/// </summary>
 		public bool realisticFlight = true;
+		/// <summary>Set when the host chose "same jet for everyone": the jet everyone in this game flies. Null means any jet.</summary>
+		public byte? forcedJet;
 
 		// Online racing (GameType race). The referee is used on this game's thread only.
 		private TDV.TrackFile raceTrack;
@@ -184,6 +186,12 @@ namespace TDVServer
 						CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_position, next++, (short)0));
 						CSCommon.sendData(p.client,
 						CSCommon.buildCMDString(CSCommon.cmd_requestCreate, p.name, maxWeight, realisticFlight));
+						// The jet they fly here: the host's if the host chose "same jet for everyone", else their own
+						// (checked against their unlocks again, since stats can change). Their game is told first.
+						TDV.Jet own = TDV.Jets.byId(p.jetType);
+						p.flyingJet = forcedJet ?? (p.mayFly(own) ? own.Id : TDV.Jets.OriginalId);
+						if (p.knowsJets)
+							CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_jetType, tag, p.flyingJet));
 
 						//Give this player's info to all players.
 						output(LoggingLevels.debug, "Propogating connection...");
@@ -197,7 +205,7 @@ namespace TDVServer
 						// Then which jet they fly, to the games that understand it.
 						foreach (Player other in clientList.Values) {
 							if (other != p && other.knowsJets)
-								CSCommon.sendData(other.client, CSCommon.buildCMDString(CSCommon.cmd_jetType, tag, p.jetType));
+								CSCommon.sendData(other.client, CSCommon.buildCMDString(CSCommon.cmd_jetType, tag, p.flyingJet));
 						}
 					} //if entryMode != 1
 
@@ -213,7 +221,7 @@ namespace TDVServer
 								(int)player.team, (short)0));
 						}
 						if (p.knowsJets)
-							CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_jetType, player.tag, player.jetType));
+							CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_jetType, player.tag, player.flyingJet));
 					} //foreach connected player
 
 					foreach (BotInfo info in bots) {

@@ -142,7 +142,30 @@ namespace TDV
 			/// <summary>The server passes on each player's jet type (cmd_jetType).</summary>
 			jetTypes = 65536,
 			/// <summary>The server runs online races (cmd_raceTracks and friends).</summary>
-			racing = 131072
+			racing = 131072,
+			/// <summary>The server checks jet unlocks against its stats and lets hosts set a jet rule (cmd_jets).</summary>
+			jetUnlocks = 4194304
+		}
+
+		/// <summary>True if the server decides which jets each player may fly, and hosts can choose "same jet for everyone".</summary>
+		public static bool serverChecksJetUnlocks
+		{
+			get { return (m_messages & LoginMessages.jetUnlocks) == LoginMessages.jetUnlocks; }
+		}
+
+		/// <summary>The ids of the jets the server lets this player fly; empty if it didn't answer.</summary>
+		public static List<byte> getUnlockedJets()
+		{
+			List<byte> ids = new List<byte>();
+			BinaryReader r;
+			if (!tryGetResponse(CSCommon.buildCMDString(CSCommon.cmd_jets, CSCommon.jets_unlocked), out r))
+				return ids;
+			using (r) {
+				int count = r.ReadByte();
+				for (int i = 0; i < count; i++)
+					ids.Add(r.ReadByte());
+			}
+			return ids;
 		}
 
 		/// <summary>True if the server passes on which jet each player flies.</summary>
@@ -729,7 +752,18 @@ namespace TDV
 											String jetTag = cmds.ReadString();
 											Jet jetOf = Jets.byId(cmds.ReadByte());
 											Aircraft jetCraft = Interaction.objectAt(jetTag) as Aircraft;
-											if (jetCraft != null && jetCraft != Mission.player)
+											if (jetCraft != null && jetCraft == Mission.player) {
+												// Our own tag: the jet the server says we fly in this game (the host's rule,
+												// or the original jet if ours isn't unlocked on this server).
+												if (jetCraft.jet != jetOf) {
+													jetCraft.applyJet(jetOf);
+													jetCraft.rearm();
+												}
+												if (jetOf.Id != Options.jetType)
+													SapiSpeech.speak("In this game you fly the " + jetOf.Name
+														+ (jetOf.isOriginal && Jets.byId(Options.jetType).NeedsUnlock ? ", because the " + Jets.byId(Options.jetType).Name + " isn't unlocked on this server yet." : "."),
+														SapiSpeech.SpeakFlag.noInterrupt);
+											} else if (jetCraft != null)
 												jetCraft.applyJet(jetOf);
 											break;
 										}

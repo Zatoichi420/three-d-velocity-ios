@@ -511,6 +511,7 @@ namespace TDV
 					Common.playUntilKeyPress(DSound.SoundPath + "/v4.ogg");
 					Common.playUntilKeyPress(DSound.SoundPath + "/v5.ogg");
 					Common.playUntilKeyPress(DSound.SoundPath + "/v6.ogg");
+					Jets.storyMissionFinished(); // the story is won: unlock the X-29
 				}
 				Common.playUntilKeyPress(DSound.SoundPath + "/c.ogg");
 			}

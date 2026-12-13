@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Jet types test for the TDV server binary.
+"""Jet types, unlocks and host jet rule test for the TDV server binary.
 
 Games that know jet types send cmd_jetType (49) with the jet they'll fly. When players meet in a game, the server
 tells each game that knows jet types which jet the others fly; games that never sent cmd_jetType (older games)
 get nothing new. Unknown jet ids count as the original jet. The anti-cheat allows each jet's own missile load.
+The X-29 needs 25 kills in the server's own stats (guests never get it); a locked pick flies the original jet.
+A host can choose "same jet for everyone" (cmd_jets), which puts every player in the host's jet.
 
 Usage: server-jets-test.py <path-to-TDVServer>
 """
@@ -28,8 +30,13 @@ spec.loader.exec_module(ac)
 
 CMD_JOIN_FFA = 9
 CMD_JET_TYPE = 49
+CMD_JETS = 50
+CMD_CREATE_GAME, CMD_JOIN_GAME, CMD_GAME_LIST = 5, 6, 12
+JETS_SET_RULE, JETS_UNLOCKED = 0, 1
+ONE_ON_ONE = 9
 JET_TYPES_FLAG = 65536
-ORIGINAL, F15, A10 = 0, 1, 3
+JET_UNLOCKS_FLAG = 4194304
+ORIGINAL, F15, A10, GRIPEN, X29 = 0, 1, 3, 5, 6
 s = mp.dotnet_string
 
 
@@ -54,6 +61,23 @@ def pick(player, jet):
 
 def join(player):
     player.send(mp.command(CMD_JOIN_FFA, struct.pack("<i", 0)))
+
+
+def unlocked(player):
+    player.drain()
+    player.send(mp.command(CMD_JETS, bytes([JETS_UNLOCKED])))
+    body = acc.response_body(player)
+    return list(body[1:1 + body[0]])
+
+
+def set_kills(data_dir, name, kills):
+    import json
+    path = os.path.join(data_dir, "players.json")
+    players = json.load(open(path, encoding="utf-8"))
+    for p in players:
+        if p["Name"] == name:
+            p["Kills"] = kills
+    json.dump(players, open(path, "w", encoding="utf-8"))
 
 
 def main():
@@ -96,7 +120,66 @@ def main():
         alice.send(ac.update(alice.tag, x=12, y=12, z=9000, speed=400, lock=carol.tag, fire=[ac.MISSILE] * 9))
         assert ac.logged(output, "Alice fired weapon 1 9 times"), "9 missiles from an A-10 (it carries 4, limit 8) weren't reported"
 
-        for p in (alice, bob, carol, dave):
+        print("The X-29 is locked for a new account and a guest, and picking it anyway flies the original jet")
+        assert alice.flags & JET_UNLOCKS_FLAG, "the server doesn't say it checks jet unlocks"
+        erin = mp.Player(port, "Erin", "erinpw12")
+        assert unlocked(erin) == [0, 1, 2, 3, 4, 5], unlocked(erin)
+        guest = mp.Player(port, "Guesty", "")
+        assert X29 not in unlocked(guest), "a guest has the X-29"
+        pick(erin, X29)
+        join(erin)
+        assert jets_heard(erin).get(erin.tag) == ORIGINAL, "Erin's game wasn't told she flies the original jet"
+        assert jets_heard(alice, 1).get(erin.tag) == ORIGINAL, "a locked X-29 was passed on"
+
+        for p in (alice, bob, carol, dave, erin, guest):
+            p.sock.close()
+        time.sleep(0.5)
+        acc.stop(proc, output)
+
+        print("25 kills in the server's stats unlock the X-29 there")
+        set_kills(data_dir, "Erin", 25)
+        proc, output = acc.start_server(binary, port, data_dir)
+        erin = mp.Player(port, "Erin", "erinpw12")
+        assert X29 in unlocked(erin), "25 kills didn't unlock the X-29"
+        alice = mp.Player(port, "Alice", "alicepw1")
+        pick(alice, A10)
+        join(alice)
+        time.sleep(1)
+        alice.drain()
+        pick(erin, X29)
+        join(erin)
+        assert jets_heard(erin).get(erin.tag) == X29, "Erin's game wasn't told she flies the X-29"
+        assert jets_heard(alice, 1).get(erin.tag) == X29, "Alice wasn't told Erin flies the X-29"
+
+        print("Same jet for everyone: a host's rule puts every player in the host's jet")
+        frank = mp.Player(port, "Frank", "frankpw1")
+        pick(frank, F15)
+        frank.send(mp.command(CMD_JETS, bytes([JETS_SET_RULE, 1])))
+        frank.send(mp.command(CMD_CREATE_GAME, bytes([1]) + struct.pack("<i", ONE_ON_ONE) + bytes([1])))
+        assert jets_heard(frank).get(frank.tag) == F15, "the host wasn't told he flies his own jet"
+        gina = mp.Player(port, "Gina", "ginapw12")
+        pick(gina, GRIPEN)
+        gina.drain()
+        gina.send(mp.command(CMD_GAME_LIST))
+        body = acc.response_body(gina)
+        count = struct.unpack("<h", body[:2])[0]
+        assert count == 1, "game list: %r" % body
+        game_id, pos = mp.read_dotnet_string(body, 2)
+        desc, pos = mp.read_dotnet_string(body, pos)
+        assert "Everyone flies the F-15 Eagle" in desc, desc
+        gina.send(mp.command(CMD_JOIN_GAME, bytes([2]) + s(game_id) + struct.pack("<i", 0)))
+        heard = jets_heard(gina, 2)
+        assert heard.get(gina.tag) == F15, "Gina wasn't put in the host's F-15: %r" % heard
+        assert heard.get(frank.tag) == F15, "Gina wasn't told the host flies the F-15: %r" % heard
+
+        print("Any jet (the rule is used once): the next game lets players fly their own")
+        frank2 = mp.Player(port, "Hank", "hankpw12")
+        pick(frank2, A10)
+        frank2.send(mp.command(CMD_JETS, bytes([JETS_SET_RULE, 0])))
+        frank2.send(mp.command(CMD_CREATE_GAME, bytes([1]) + struct.pack("<i", ONE_ON_ONE) + bytes([1])))
+        assert jets_heard(frank2).get(frank2.tag) == A10, "with any jet, the host didn't fly his own"
+
+        for p in (alice, erin, frank, gina, frank2):
             p.sock.close()
         time.sleep(0.5)
         acc.stop(proc, output)
