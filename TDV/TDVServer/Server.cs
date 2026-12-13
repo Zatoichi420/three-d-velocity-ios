@@ -16,6 +16,8 @@
 * (see Accounts.cs) and shown as leaderboards, and admins can kick, ban, announce, set the message of the day,
 * restart the server and reset passwords (see ServerCommands.cs).
 * Changes (2026, server window): admin commands can be typed into the server window (see ConsoleCommands.cs).
+* Changes (2026, chat rooms): the permanent rooms come from rooms.json (SavedRooms.cs) instead of being built in; admins
+* can add permanent rooms and remove any room, which sends anyone in it back to the lobby.
 */
 #define DEBUG
 using System;
@@ -149,6 +151,13 @@ namespace TDVServer
 			set;
 		}
 		private bool alwaysOpen = true;
+
+		/// <summary>True for a room saved in rooms.json, which stays after restarts.</summary>
+		public bool permanent
+		{
+			get;
+			set;
+		}
 
 
 		/// <summary>
@@ -613,9 +622,11 @@ namespace TDVServer
 				gameList = new Dictionary<String, Game>();
 				chatRooms = new Dictionary<String, ChatRoom>();
 				createFFA();
-				createChatRoom("Foo Bar");
-				createChatRoom("For Your Kids");
-				createChatRoom("Admins", null, "adminsrule");
+				String roomWarning = SavedRooms.Load();
+				if (roomWarning != null)
+					output(LoggingLevels.error, roomWarning);
+				foreach (RoomRecord saved in SavedRooms.Rooms)
+					createPermanentRoom(saved.Name, saved.Password);
 				checkThread = new Thread(startMonitoringForData);
 				checkThread.Name = "TDVServer main loop";
 				for (int i = 0; i < ports.Length; i++) {
@@ -1795,12 +1806,107 @@ namespace TDVServer
 		}
 
 		/// <summary>
-		/// Creates a new chat room with no participants. This room will always be open.
+		/// Creates a room with nobody in it that stays when everyone leaves.
 		/// </summary>
-		/// <param name="friendlyName">The display name</param>
-		private static void createChatRoom(String friendlyName)
+		private static ChatRoom createPermanentRoom(String friendlyName, String password)
 		{
-			createChatRoom(friendlyName, null, null, null);
+			String id = getID(chatRooms);
+			ChatRoom room = new ChatRoom(id, friendlyName, null, null, password) { permanent = true };
+			chatRooms.Add(id, room);
+			return room;
+		}
+
+		/// <summary>
+		/// Runs work that touches the lobby (such as the chat rooms) from another thread, such as the server window
+		/// or a game, by taking the lobby's lock. Gives up after a few seconds rather than risk waiting forever.
+		/// </summary>
+		/// <returns>The work's answer, or a "busy" message if the lobby couldn't be reached.</returns>
+		public static T withLobby<T>(Func<T> work, T busy)
+		{
+			if (!Monitor.TryEnter(lockObject, 5000))
+				return busy;
+			try {
+				return work();
+			}
+			finally {
+				Monitor.Exit(lockObject);
+			}
+		}
+
+		private static String describeRoom(ChatRoom room)
+		{
+			int people = room.getIds().Count;
+			return room.friendlyName
+				+ (room.permanent ? ", permanent" : ", made by a player")
+				+ (room.type == RoomTypes.password ? ", password protected" : "")
+				+ ", " + (people == 0 ? "empty" : people == 1 ? "1 person" : people + " people");
+		}
+
+		/// <summary>The chat rooms people can see, as (id, description) by name. Hold the lobby lock (see withLobby).</summary>
+		public static List<KeyValuePair<String, String>> listRooms()
+		{
+			return chatRooms.Values.Where(r => r.type != RoomTypes.closed && !String.IsNullOrEmpty(r.friendlyName))
+				.OrderBy(r => r.friendlyName, StringComparer.OrdinalIgnoreCase)
+				.ThenBy(r => r.id, StringComparer.Ordinal)
+				.Select(r => new KeyValuePair<String, String>(r.id, describeRoom(r)))
+				.ToList();
+		}
+
+		/// <summary>
+		/// Adds a permanent room and saves it. Hold the lobby lock (see withLobby).
+		/// </summary>
+		/// <returns>What to tell the admin.</returns>
+		public static String addPermanentRoom(String name, String password, String by, out bool added)
+		{
+			added = false;
+			name = Limits.Clean(name ?? "").Trim();
+			if (name.Length == 0)
+				return "Type a name for the room.";
+			if (name.Length > 60)
+				return "That name is too long. Use 60 letters or fewer.";
+			if (password != null && password.Length == 0)
+				password = null;
+			String refusal = SavedRooms.Add(name, password);
+			if (refusal != null)
+				return refusal;
+			createPermanentRoom(name, password);
+			added = true;
+			output(LoggingLevels.info, by + " added the permanent chat room " + name + (password != null ? " (password protected)." : "."));
+			return "The room " + name + " is added" + (password != null ? " with a password" : "") + ". It stays after restarts.";
+		}
+
+		/// <summary>
+		/// Removes a chat room (permanent or made by a player). Anyone in it goes back to the lobby and is told why.
+		/// Hold the lobby lock (see withLobby).
+		/// </summary>
+		/// <returns>What to tell the admin.</returns>
+		public static String removeRoom(String id, String by, out bool removed)
+		{
+			removed = false;
+			ChatRoom room;
+			if (id == null || !chatRooms.TryGetValue(id, out room) || room.type == RoomTypes.closed)
+				return "That room has already gone.";
+			chatRooms.Remove(id);
+			if (room.permanent)
+				SavedRooms.Remove(room.friendlyName);
+			String note = "The chat room " + room.friendlyName + " was closed by " + by + ". You're back in the lobby.";
+			int moved = 0;
+			foreach (Player p in onlinePlayers()) {
+				if (p.chatID != id)
+					continue;
+				p.chatID = null;
+				p.roomName = null;
+				moved++;
+				if (clientList.ContainsKey(p.tag)) {
+					// In the lobby: say why, then close the chat room on their screen.
+					CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_serverMessage, note));
+					CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_leaveChatRoom));
+				}
+			}
+			removed = true;
+			output(LoggingLevels.info, by + " removed the chat room " + room.friendlyName + (moved > 0 ? " and sent " + moved + " back to the lobby." : "."));
+			return "The room " + room.friendlyName + " is removed" + (moved == 1 ? ", and the person in it is back in the lobby."
+				: moved > 1 ? ", and the " + moved + " people in it are back in the lobby." : ".");
 		}
 
 		/// <summary>

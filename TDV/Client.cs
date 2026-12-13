@@ -15,6 +15,7 @@
 * returns to the main menu instead of waiting forever.
 * Changes (2026, accounts and admin tools): the login sends the protocol version and a password, and the game
 * says why the server turned a login down (wrong password, banned...). The admin menu moved to ServerMenus.cs.
+* Changes (2026, chat rooms): when an admin removes the room we are in, the server says so and the chat room closes.
 */
 using System;
 using BPCSharedComponent.Platform;
@@ -609,6 +610,12 @@ namespace TDV
 										SapiSpeech.speak(incomingChatMessage, SapiSpeech.SpeakFlag.interruptable);
 										addChatMessage(incomingChatMessage);
 										Common.mainGUI.addToHistory(incomingChatMessage);
+										break;
+
+									case CSCommon.cmd_leaveChatRoom:
+										// The server closed the room we're in (an admin removed it). It sends the reason first.
+										if (Interaction.inChat)
+											Common.mainGUI.leaveChat();
 										break;
 
 									case CSCommon.cmd_serverMessage:

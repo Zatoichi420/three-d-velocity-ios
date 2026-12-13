@@ -109,6 +109,8 @@ namespace TDVServer
 
 		public static string PlayersPath { get { return Path.Combine(dataDir, "players.json"); } }
 		public static string BansPath { get { return Path.Combine(dataDir, "bans.json"); } }
+		/// <summary>The folder players.json and the other saved files are in.</summary>
+		public static string DataDir { get { return dataDir; } }
 
 		/// <summary>Set by Load() when a damaged file was replaced by its backup; the server logs it.</summary>
 		public static string LoadWarning { get; private set; }
@@ -225,7 +227,7 @@ namespace TDVServer
 			return list;
 		}
 
-		private static List<T> parseList<T>(string path)
+		internal static List<T> parseList<T>(string path)
 		{
 			string text = File.ReadAllText(path);
 			if (text.Trim('\0', ' ', '\t', '\r', '\n', '\uFEFF').Length == 0)
@@ -240,7 +242,7 @@ namespace TDVServer
 		/// Replaces a file so that a crash at any moment leaves either the old or the new contents, both forced onto
 		/// the disk, and the old contents are kept as a .bak file.
 		/// </summary>
-		private static void writeAtomically(string path, string text)
+		internal static void writeAtomically(string path, string text)
 		{
 			string temp = path + ".tmp";
 			byte[] bytes = new UTF8Encoding(false).GetBytes(text);
