@@ -35,6 +35,8 @@ namespace TDV
 	internal static class VoiceChat
 	{
 		public const Key pushToTalkKey = Key.Backslash;
+		/// <summary>The character the push-to-talk key types, kept out of chat messages.</summary>
+		public const char pushToTalkCharacter = '\\';
 		private const byte udpHello = 1, udpVoice = 2;
 		private static readonly TimeSpan helloInterval = TimeSpan.FromSeconds(5);
 		private static readonly TimeSpan keepAliveInterval = TimeSpan.FromSeconds(15);
@@ -201,6 +203,10 @@ namespace TDV
 			while (running) {
 				try {
 					sendHelloIfDue();
+					// In a chat room nothing else reads the keyboard (the menus and the plane do everywhere else),
+					// so read it here, or push-to-talk would never see the key go down.
+					if (Interaction.inChat)
+						DXInput.updateKeyboardState();
 					bool held = DXInput.isKeyHeldDown(pushToTalkKey, false);
 					if (held && !talking) {
 						if (mic == null) {
