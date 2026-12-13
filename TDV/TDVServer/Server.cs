@@ -1578,11 +1578,15 @@ namespace TDVServer
 
 		public static void setMessageOfTheDayFromAdmin(String message, String admin)
 		{
-			queueAction(() => {
+			Action change = () => {
 				setMessage(message);
 				saveSettings();
 				output(LoggingLevels.info, admin + (message.Length == 0 ? " removed the message of the day." : " set the message of the day."));
-			});
+			};
+			// Done straight away under the lobby lock, so asking for it right after shows the new message.
+			// If the lobby is busy for a long time, leave it for the lobby thread instead.
+			if (!withLobby(() => { change(); return true; }, false))
+				queueAction(change);
 		}
 
 		/// <summary>
