@@ -1,0 +1,21 @@
+name Hairpin Alley
+laps 3
+difficulty hard
+about Four hairpins: two quick turns the same way with half a mile between, so you double back.
+straight 3
+right 90
+straight 0.5
+right 90
+straight 2
+left 90
+straight 0.5
+left 90
+straight 2
+right 90
+straight 0.5
+right 90
+straight 2
+left 90
+straight 0.5
+left 90
+straight 2

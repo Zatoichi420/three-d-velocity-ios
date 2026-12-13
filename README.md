@@ -25,6 +25,7 @@ Website: https://dark-inversion.github.io/Three-D-Velocity-Updated/
   * [Game and sound](#game-and-sound)
   * [Online play](#online-play)
   * [Hand-to-hand fights](#hand-to-hand-fights)
+* [Race tracks and the track editor](#race-tracks-and-the-track-editor)
 * [Gamepads and flight sticks](#gamepads-and-flight-sticks)
 * [Settings](#settings)
 * [Playing online](#playing-online)
@@ -204,7 +205,7 @@ When the game first starts, it asks whether menus and status messages should use
 
 Menus use the arrow keys, Enter to choose, and Escape to back out. Home and End jump to the top and bottom. Menus wrap around. F6 and F7 lower and raise the music, Shift+F6 and Shift+F7 the game sounds, and Alt+F6 and Alt+F7 voice chat.
 
-The main menu has Start a new game, Load a saved game, Mode selection, Test speakers, Settings, Tutorial and controls, Sound description, and Exit. Under Mode selection you'll find Racing mode, Death match mode, Training mode, Mission mode (the story), Autoplay mode, Multiplayer mode, and the Practice range.
+The main menu has Start a new game, Load a saved game, Mode selection, Test speakers, Settings, Tutorial and controls, Race track editor, Sound description, and Exit. Under Mode selection you'll find Racing mode, Death match mode, Training mode, Mission mode (the story), Autoplay mode, Multiplayer mode, and the Practice range.
 
 **Tutorial and controls** is the best place to start. The game offers it once when it first starts. It has:
 
@@ -327,6 +328,39 @@ Pressing Tab twice announces your locked target's name; then H reads its integri
 ### Hand-to-hand fights
 
 In the story's close-quarters fights, the arrow keys move you, Space punches, holding Left Control grabs your opponent, and letting go of Left Alt throws them. H reads your health and T your opponent's.
+
+## Race tracks and the track editor
+
+In Racing mode you choose the track before the race, or pick Random track. The game has eleven built-in tracks from easy to expert (Training Circuit, Lakeside Oval, Coastal Run, Harbor Figure Eight, River Bends, Mountain Pass, Canyon Run, Hairpin Alley, Island Hopper, Needle Run and Grand Tour), plus the original game's tracks and any you make. The story campaign still races only on the original tracks.
+
+A track is a list of straights and turns. You fly each straight's distance, then the turn signal tells you which way to turn; once you face the new heading, the next piece starts. Turning the wrong way slows you down.
+
+**Race track editor**, on the main menu, makes your own tracks with speech:
+
+* Add a straight (in miles), a left turn or a right turn (in degrees). After each turn you hear which way the track now faces.
+* Type several pieces at once, such as `straight 2, left 45, straight 3`.
+* Read the whole track back, or pick a piece to change, delete, move, or insert another before it.
+* Set the name, the number of laps, the difficulty and a short description.
+* Test fly it alone, or race it against computer jets. Press Escape in flight to come back to the editor.
+* Copy any track, built-in or classic, to make your own version of it.
+
+Your tracks are saved as plain text files in the `tracks` folder inside the game's data folder, so you can also write them by hand or share them. One line per piece:
+
+```
+# Lines starting with # are notes.
+name My Track
+laps 3
+difficulty medium
+about A short loop with one hairpin.
+straight 3
+right 90
+straight 0.5
+right 90
+straight 3
+left 45
+```
+
+Only the name line is required. A track starts with a straight of at least 1 mile (for the take off). Straights are 0.5 to 50 miles, turns are whole degrees from 10 to 170 (for a hairpin, use two turns in a row), and laps are 1 to 10. A file with a mistake is left out of the track list, and the editor and track menu say which line is wrong.
 
 ## Gamepads and flight sticks
 

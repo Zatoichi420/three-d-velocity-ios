@@ -322,9 +322,13 @@ namespace TDV
 			set { m_mode = value; }
 		}
 
+		/// <summary>
+		/// The track to race, as a TrackLibrary reference. A bare file name (as the story campaign sets) means a
+		/// classic track in the tracks folder.
+		/// </summary>
 		public static string currentTrack
 		{
-			get { return (Common.trackDirectory + "/" + m_track); }
+			get { return (m_track != null && (m_track.Contains(":") || m_track.Contains("/"))) ? m_track : (Common.trackDirectory + "/" + m_track); }
 			set { m_track = value; }
 		}
 		public static void setDifficulty(difficulties o)

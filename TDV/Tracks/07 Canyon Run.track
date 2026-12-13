@@ -1,0 +1,28 @@
+name Canyon Run
+laps 3
+difficulty hard
+about A tight canyon: short straights and sharp turns, one after another. Brake into the turns.
+straight 2
+left 90
+straight 1
+right 135
+straight 0.5
+left 90
+straight 1
+right 90
+straight 0.5
+left 135
+straight 1
+right 90
+straight 1.5
+right 90
+straight 1
+left 45
+straight 1
+right 135
+straight 1
+left 45
+straight 2
+right 135
+straight 1
+right 90

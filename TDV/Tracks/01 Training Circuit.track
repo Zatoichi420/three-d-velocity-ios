@@ -1,0 +1,13 @@
+# A square: four right turns with long straights between. Start here.
+name Training Circuit
+laps 3
+difficulty easy
+about A square with four right turns and long straights. The place to learn how the turns feel.
+straight 3
+right 90
+straight 3
+right 90
+straight 3
+right 90
+straight 3
+right 90
