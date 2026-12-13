@@ -482,6 +482,14 @@ A mission can hold up to 60 objects. If a file has a mistake, the list says whic
 
 You arrive in the hangar. From there you can connect to the free-for-all game, join an existing game, start a new game (death match or team death match; you choose whether it uses realistic flight), hear stats and leaderboards, join or create a chat room, or choose your jet for the next game. Admins also get "Server admin".
 
+**How a death match is won.** When you start a death match, you choose how it's scored (the menu starts on the server's suggestion):
+
+* **Last jet standing**: the original game. Shot-down pilots are out, and the last one flying wins. The server now says who it is.
+* **Timed**: 3 to 30 minutes. Shot-down pilots come back into the fight 3 seconds later (press Escape during the countdown to stay in the hangar). Whoever has the most kills when the time is up wins.
+* **Kill target**: first to 3, 5, 10, 15 or 20 kills wins. Shot-down pilots come back the same way.
+
+The server announces each kill with the running total, and the winner at the end; the win goes on your stats. In flight, Tab then O says the rule and, in a timed game, the time left. Bot kills don't count. A timed or kill target game ends early if only one pilot is left for 30 seconds. The game list shows each game's rule.
+
 **Text boxes and chat rooms with a screen reader.** In any text box (call sign, password, addresses), F2 has the game read what you've typed, in case your screen reader can't; on Mac and Linux the up and down arrows do too. In a chat room, Tab and Shift+Tab move between the message box, the chat history and the list of who's in the room. On Windows these are normal controls for your screen reader. On Mac and Linux the game speaks them: in the history and the list, the up and down arrows move one line, Home and End go to the first and last, and in the list a letter jumps to the next name starting with it. Enter sends your message and Escape leaves the room, wherever you are.
 
 **Private messages, stats and muting.** W (in the hangar or a game) lists everyone on the server and where they are; Enter on a name offers a private message, their stats, and Mute. Shift+W replies to whoever last messaged you. In a chat room, Enter (or the Applications key on Windows) on a name in the list offers the same, Ctrl+W lists everyone on the server, and Ctrl+R replies; Escape while writing a private message goes back to the room's message instead of leaving. Messages you send are kept in your F8 and F9 history, and the server tells you if the player has left. Muting is kept on your computer by call sign and silences that player's chat, private messages and voice until you unmute them. "Look up a player's stats" in Stats and leaderboards also lists who's on the server.
@@ -542,6 +550,9 @@ Every option can be given on the command line, as a `TDV_` environment variable,
 | `--new-accounts-per-hour <n>` | `TDV_NEW_ACCOUNTS_PER_HOUR` | New call signs one address may register per hour (0 = no limit). | 5 |
 | `--allow-unencrypted <true/false>` | `TDV_ALLOW_UNENCRYPTED` | Let older games that don't encrypt log on. Set it to false once your players have updated. | true |
 | `--anti-cheat <watch/enforce/off>` | `TDV_ANTI_CHEAT` | `watch` logs flight data that looks like cheating; `enforce` also drops it, refuses false kill credit and kicks players who keep it up. | watch |
+| `--scoring <last-standing/timed/kill-target>` | `TDV_SCORING` | The rule the host's menu starts on when they create a death match. Hosts can still pick any. | last-standing |
+| `--time-limit <minutes>` | `TDV_TIME_LIMIT` | Suggested length of a timed death match, 1 to 60. | 10 |
+| `--kill-target <kills>` | `TDV_KILL_TARGET` | Suggested kill target, 1 to 50. | 5 |
 | `--reset-password <call sign>` | | Give a player a one-time code (printed) to log on with, then exit. Stop the server first. | |
 | `--version` | | Print the server version and exit. | |
 | `--help` | | List the options and exit. | |

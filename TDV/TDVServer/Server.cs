@@ -84,7 +84,13 @@ namespace TDVServer
 		/// <summary>This server passes on each player's jet type (cmd_jetType).</summary>
 		jetTypes = 65536,
 		/// <summary>The server runs online races (GameType race, cmd_raceTracks..cmd_removeRaceTrack).</summary>
-		racing = 131072
+		racing = 131072,
+		/// <summary>
+		/// Hosts can pick how a death match is scored (cmd_setGameRules): last jet standing, timed or a kill target,
+		/// and shot-down pilots come back in the last two (cmd_gameRules, cmd_respawn). 65536 to 524288 and 1 &lt;&lt; 22
+		/// are taken by the jets and racing work.
+		/// </summary>
+		scoringModes = 1 << 20
 	}
 
 	[Flags]
@@ -320,6 +326,12 @@ namespace TDVServer
 		/// Call from the thread that owns this player. Returns true once the player has been told they're kicked
 		/// and has had a moment to hear it, so the caller should disconnect them now.
 		/// </summary>
+		/// <summary>
+		/// The death match this player was just shot down in, if it brings pilots back (see MatchScoring). Set by the
+		/// game as they leave it; cmd_respawn uses it once.
+		/// </summary>
+		public volatile Game respawnGame;
+
 		public bool processKick()
 		{
 			String message = m_kickMessage;
@@ -423,6 +435,11 @@ namespace TDVServer
 		{
 			get { return config == null || config.VoiceChat; }
 		}
+
+		/// <summary>The scoring the host's menu starts on, from the server's config.</summary>
+		public static ScoringRule defaultScoring { get { return config == null ? ScoringRule.lastStanding : config.Scoring; } }
+		public static int defaultTimeLimit { get { return config == null ? 10 : config.TimeLimit; } }
+		public static int defaultKillTarget { get { return config == null ? 5 : config.KillTarget; } }
 
 		/// <summary>
 		/// The most Opus frames one voice packet may carry, and the largest frame Opus can produce.
@@ -837,7 +854,7 @@ namespace TDVServer
 				String loggedOnMessage = callSign + " has logged on.";
 				queueAction(() => sendChatMessage(null, loggedOnMessage, MessageType.enterRoom, true));
 				String serverTag = Guid.NewGuid().ToString();
-				LoginMessages responses = LoginMessages.serverAssignedTag | LoginMessages.realisticFlight | LoginMessages.statsAndAdmin | LoginMessages.changePassword | LoginMessages.messaging | LoginMessages.jetTypes | LoginMessages.racing;
+				LoginMessages responses = LoginMessages.serverAssignedTag | LoginMessages.realisticFlight | LoginMessages.statsAndAdmin | LoginMessages.changePassword | LoginMessages.messaging | LoginMessages.jetTypes | LoginMessages.racing | LoginMessages.scoringModes;
 				if (admin)
 					responses |= LoginMessages.admin;
 				if (outcome == LoginOutcome.guest)
@@ -1198,6 +1215,31 @@ namespace TDVServer
 								CSCommon.sendResponse(client, gLWriter);
 							} //using
 							break;
+
+						case CSCommon.cmd_ruleDefaults:
+							using (BinaryWriter rw = new BinaryWriter(new MemoryStream())) {
+								rw.Write((byte)defaultScoring);
+								rw.Write(defaultTimeLimit);
+								rw.Write(defaultKillTarget);
+								CSCommon.sendResponse(client, rw);
+							}
+							break;
+
+						case CSCommon.cmd_respawn: {
+								// Back into the death match this player was just shot down in, if it's still going.
+								Player rp = clientList[tag];
+								Game back = rp.respawnGame;
+								rp.respawnGame = null;
+								if (back == null || !gameList.ContainsKey(back.id) || !back.canRespawn(tag)) {
+									CSCommon.sendResponse(client, false);
+									break;
+								}
+								rp.entryMode = 0;
+								CSCommon.sendResponse(client, true);
+								back.add(rp);
+								clientList.Remove(tag);
+								break;
+							}
 
 						case CSCommon.cmd_joinFreeForAll:
 							clientList[tag].entryMode = rcvData.ReadInt32();

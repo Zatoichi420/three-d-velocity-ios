@@ -54,3 +54,10 @@ interactive = auto
 # false kill credit) and blocks nothing; enforce also drops it and kicks repeat offenders; off.
 # Type suspects in the server window to see what it noticed. Switch to enforce once it has proven itself.
 # anti-cheat = watch
+
+# How a new death match is scored, as the host's menu suggests it (hosts can still pick any):
+# last-standing (shot-down pilots are out), timed (pilots come back; most kills when time is up wins)
+# or kill-target (pilots come back; first to the target wins).
+# scoring = last-standing
+# time-limit = 10
+# kill-target = 5

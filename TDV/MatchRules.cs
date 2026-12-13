@@ -31,10 +31,15 @@ namespace TDV
 		/// <param name="deadIDs">The ids of the objects destroyed so far this match.</param>
 		/// <param name="objectsLeft">How many listed objects are still in the game, the player's included.</param>
 		/// <param name="playerLanded">True if the player landed to end the match.</param>
-		public static bool deathMatchOver(bool online, bool playerDead, IEnumerable<String> deadIDs, int objectsLeft, bool playerLanded)
+		/// <param name="respawns">True in an online game where shot-down pilots come back (timed or kill target scoring):
+		/// then only the player's own jet going down or landing ends it here, and the server ends the game for everyone.</param>
+		public static bool deathMatchOver(bool online, bool playerDead, IEnumerable<String> deadIDs, int objectsLeft, bool playerLanded,
+			bool respawns = false)
 		{
 			if (playerDead || playerLanded)
 				return true;
+			if (respawns)
+				return false;
 			bool anyoneDied = false;
 			foreach (String id in deadIDs) {
 				// Online, players add and drop bots whenever they like (M and comma), so shooting a bot down

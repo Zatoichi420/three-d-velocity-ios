@@ -142,7 +142,9 @@ namespace TDV
 			/// <summary>The server passes on each player's jet type (cmd_jetType).</summary>
 			jetTypes = 65536,
 			/// <summary>The server runs online races (cmd_raceTracks and friends).</summary>
-			racing = 131072
+			racing = 131072,
+			/// <summary>Hosts pick how a death match is scored, and shot-down pilots can come back (see OnlineRules).</summary>
+			scoringModes = 1 << 20
 		}
 
 		/// <summary>True if the server passes on which jet each player flies.</summary>
@@ -185,6 +187,11 @@ namespace TDV
 		}
 
 		/// <summary>True if the server can pass private messages to anyone on it, wherever they are.</summary>
+		public static bool serverHasScoring
+		{
+			get { return (m_messages & LoginMessages.scoringModes) == LoginMessages.scoringModes; }
+		}
+
 		public static bool serverHasMessaging
 		{
 			get { return (m_messages & LoginMessages.messaging) == LoginMessages.messaging; }
@@ -723,6 +730,11 @@ namespace TDV
 
 									case CSCommon.cmd_gameEnded:
 										Options.serverEndedGame = true;
+										OnlineRules.gameEnded();
+										break;
+
+									case CSCommon.cmd_gameRules:
+										OnlineRules.received(cmds.ReadByte(), cmds.ReadInt32(), cmds.ReadInt32(), cmds.ReadInt32());
 										break;
 
 									case CSCommon.cmd_jetType: { // What another player flies, so their engine sounds right and their toughness is known.
