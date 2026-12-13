@@ -3,7 +3,8 @@
   <!--
     Checks when a death match or one-on-one match ends (TDV/MatchRules.cs), including the online bot cases
     that used to freeze the game, the sector grid used by Shift+F1 and N (TDV/SectorMath.cs),
-    and how numbers in spoken text are written out (TDV/SpokenNumbers.cs).
+    how numbers in spoken text are written out (TDV/SpokenNumbers.cs), and the practice range, key help,
+    repeat-announcements and settings profiles helpers (HelperFeatureTests.cs).
     Run: dotnet run -c Release      Exits with 1 if anything fails.
   -->
   <PropertyGroup>
@@ -18,6 +19,11 @@
     <Compile Include="..\..\TDV\MatchRules.cs" Link="MatchRules.cs" />
     <Compile Include="..\..\TDV\SectorMath.cs" Link="SectorMath.cs" />
     <Compile Include="..\..\TDV\SpokenNumbers.cs" Link="SpokenNumbers.cs" />
+    <Compile Include="..\..\TDV\AnnouncementLog.cs" Link="AnnouncementLog.cs" />
+    <Compile Include="..\..\TDV\KeyHelp.cs" Link="KeyHelp.cs" />
+    <Compile Include="..\..\TDV\PracticeRange.cs" Link="PracticeRange.cs" />
+    <Compile Include="..\..\TDV\SettingsProfiles.cs" Link="SettingsProfiles.cs" />
+    <Compile Include="..\..\shared\BPCSharedComponent\Key.cs" Link="Key.cs" />
   </ItemGroup>
 
 </Project>

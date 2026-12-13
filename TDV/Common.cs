@@ -342,6 +342,13 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 		/// <returns>The menu index on which ENTER was pressed.</returns>
 		public static int sVGenerateMenu(string intro, string[] menu, int menuPos, String nPath, ExtraItem[] keys, bool sapi)
 		{
+			// What a menu says isn't an announcement, so the "what just happened" key leaves it out.
+			using (AnnouncementLog.quiet())
+				return runMenu(intro, menu, menuPos, nPath, keys, sapi);
+		}
+
+		private static int runMenu(string intro, string[] menu, int menuPos, String nPath, ExtraItem[] keys, bool sapi)
+		{
 			bool justEntered = true; // Used for screen reader menus so the prompt isn't cut off
 			if (menuWrapSound == null) {
 				menuWrapSound = DSound.LoadSoundAlwaysLoud(DSound.SoundPath + "/menumove.wav");
@@ -753,7 +760,10 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 			if (!Mission.isMission) {
 				t = new Track(Options.currentTrack);
 				Holder h = Interaction.holderAt(0);
-				for (i = 1; i <= ((Options.mode == Options.Modes.testing || Options.mode == Options.Modes.training) ? 1 : getRandom(5, (Options.autoPlay) ? 7 : 5)); i++) {
+				int jets = (Options.mode == Options.Modes.testing || Options.mode == Options.Modes.training) ? 1
+					: Options.isPracticeRange ? PracticeRange.TargetCount + 1
+					: getRandom(5, (Options.autoPlay) ? 7 : 5);
+				for (i = 1; i <= jets; i++) {
 					string name = null;
 					if (i == 1)
 						name = "o";
@@ -817,6 +827,13 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 			if (!Options.loadedFromMainMenu)
 				Interaction.holderAt(0).add(Mission.landingBeacon = new LandingBeacon());
 			Options.loadedFromMainMenu = false;
+			if (Options.isPracticeRange) {
+				long[] lockKey = KeyMap.getKey(Aircraft.Action.registerLock), fireKey = KeyMap.getKey(Aircraft.Action.fireWeapon), helpKey = KeyMap.getKey(Aircraft.Action.keyHelp);
+				SapiSpeech.speak(PracticeRange.introduction(lockKey == null ? null : KeyHelp.assignmentName(lockKey[0], lockKey[1]),
+					fireKey == null ? null : KeyHelp.assignmentName(fireKey[0], fireKey[1]),
+					helpKey == null ? null : KeyHelp.assignmentName(helpKey[0], helpKey[1])), SapiSpeech.SpeakFlag.interruptable);
+				PracticeRange.startedAtMs = Environment.TickCount64;
+			}
 			//all projectors are registered and ready to go, so start them.
 			Interaction.startAllThreads();
 		}

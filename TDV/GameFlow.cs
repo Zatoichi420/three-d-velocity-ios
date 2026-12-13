@@ -297,7 +297,7 @@ namespace TDV
 							Common.playUntilKeyPress(DSound.SoundPath + "/speakertest.ogg");
 							break;
 						case 4: //options
-							string[] oArray = Common.returnSvOrSr(() => new string[] { "mainmenu_5_1.wav", "mainmenu_5_2.wav", "mainmenu_5_3.wav", "mainmenu_5_4.wav", "@Headphone 3D audio", "@Audio devices" }, () => new string[] { "Map keys", "Change input device", "Change performance options", "Select screen reader", "Headphone 3D audio", "Audio devices" }, Options.menuVoiceMode);
+							string[] oArray = Common.returnSvOrSr(() => new string[] { "mainmenu_5_1.wav", "mainmenu_5_2.wav", "mainmenu_5_3.wav", "mainmenu_5_4.wav", "@Headphone 3D audio", "@Audio devices", "@Settings profiles" }, () => new string[] { "Map keys", "Change input device", "Change performance options", "Select screen reader", "Headphone 3D audio", "Audio devices", "Settings profiles" }, Options.menuVoiceMode);
 
 							int oIndex = 0;
 							while (oIndex != -1) {
@@ -325,6 +325,10 @@ namespace TDV
 
 									case 5:
 										audioDevicesMenu();
+										break;
+
+									case 6:
+										settingsProfilesMenu();
 										break;
 								}
 							}
@@ -422,6 +426,123 @@ namespace TDV
 					SapiSpeech.speak((settings.InputDevice ?? "System default") + ".", SapiSpeech.SpeakFlag.interruptable);
 				}
 			}
+		}
+
+		/// <summary>Shows a menu read by speech in either voice mode ("@" items are spoken in self-voiced menus).</summary>
+		private static int spokenMenu(String intro, String[] items, int start)
+		{
+			String[] svItems = Array.ConvertAll(items, i => i.Length == 0 ? "" : "@" + i);
+			if (Options.menuVoiceMode != Options.VoiceModes.screenReader && intro != null)
+				SapiSpeech.speak(intro, SapiSpeech.SpeakFlag.interruptable);
+			return Common.returnSvOrSr(() => Common.sVGenerateMenu(null, svItems, start, Common.getIncDecVol()), () => Common.GenerateMenu(intro, items, start, Common.getIncDecVol()), Options.menuVoiceMode);
+		}
+
+		/// <summary>
+		/// Settings profiles: save the current controls (key and button maps, keyboard or game controller) under a
+		/// name, and switch to a saved set in one step. See SettingsProfiles.
+		/// </summary>
+		private static void settingsProfilesMenu()
+		{
+			String data = Addendums.File.appPath;
+			String intro = "Settings profiles keep your key map, your gamepad or joystick buttons, and whether you play with the keyboard or a game controller, so you can switch setups in one step.";
+			int index = 0;
+			while (true) {
+				List<String> names = SettingsProfiles.list(data);
+				List<String> items = new List<String> { "Save your current controls as a new profile" };
+				foreach (String n in names)
+					items.Add(n + (SettingsProfiles.usesGameController(data, n) ? ", game controller" : ", keyboard"));
+				if (names.Count == 0 && intro != null)
+					intro += " You have no profiles yet.";
+				index = spokenMenu(intro, items.ToArray(), Math.Min(index, items.Count - 1));
+				intro = null;
+				if (index == -1)
+					return;
+				if (index == 0)
+					saveNewProfile(data);
+				else
+					profileMenu(data, names[index - 1]);
+			}
+		}
+
+		private static void saveNewProfile(String data)
+		{
+			bool controller = DXInput.isJSEnabled();
+			String suggested = controller ? (DXInput.isGamepad() ? "Gamepad" : "Joystick") : "Keyboard";
+			String typed = Common.mainGUI.receiveInput(suggested, false, "Profile name");
+			if (String.IsNullOrWhiteSpace(typed)) {
+				SapiSpeech.speak("Canceled.", SapiSpeech.SpeakFlag.interruptable);
+				return;
+			}
+			String name = SettingsProfiles.cleanName(typed);
+			if (name == null) {
+				SapiSpeech.speak("That name can't be used. Use letters, numbers and spaces.", SapiSpeech.SpeakFlag.interruptable);
+				return;
+			}
+			if (SettingsProfiles.exists(data, name)) {
+				int replace = spokenMenu($"There is already a profile called {name}. Replace it with your current controls?", new String[] { "No", "Yes" }, 0);
+				if (replace != 1)
+					return;
+			}
+			try {
+				SettingsProfiles.save(data, name, controller);
+				SapiSpeech.speak($"Saved {name}, with your current {(controller ? "game controller" : "keyboard")} setup.", SapiSpeech.SpeakFlag.interruptable);
+			} catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) {
+				SapiSpeech.speak("The profile couldn't be saved: " + e.Message, SapiSpeech.SpeakFlag.interruptable);
+			}
+		}
+
+		private static void profileMenu(String data, String name)
+		{
+			int choice = spokenMenu(name, new String[] { "Use this profile", "Replace it with your current controls", "Delete it" }, 0);
+			try {
+				switch (choice) {
+					case 0:
+						useProfile(data, name);
+						break;
+					case 1:
+						bool controller = DXInput.isJSEnabled();
+						SettingsProfiles.save(data, name, controller);
+						SapiSpeech.speak($"{name} now has your current {(controller ? "game controller" : "keyboard")} setup.", SapiSpeech.SpeakFlag.interruptable);
+						break;
+					case 2:
+						if (spokenMenu($"Delete {name}? Your current controls stay as they are.", new String[] { "No", "Yes" }, 0) == 1) {
+							SettingsProfiles.delete(data, name);
+							SapiSpeech.speak($"Deleted {name}.", SapiSpeech.SpeakFlag.interruptable);
+						}
+						break;
+				}
+			} catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) {
+				SapiSpeech.speak("That didn't work: " + e.Message, SapiSpeech.SpeakFlag.interruptable);
+			}
+		}
+
+		/// <summary>Puts a profile's key maps in place and switches to its keyboard or game controller.</summary>
+		private static void useProfile(String data, String name)
+		{
+			bool controller;
+			if (!SettingsProfiles.load(data, name, out controller)) {
+				SapiSpeech.speak($"{name} couldn't be found.", SapiSpeech.SpeakFlag.interruptable);
+				return;
+			}
+			String said;
+			if (controller) {
+				if (!DXInput.isJSEnabled())
+					showDevices(true); // takes a connected controller that was set up before
+				// Keep the choice even if no controller is connected now, so it is picked up the next time the game starts.
+				Options.enabled = Options.Device.gameController;
+				if (DXInput.isJSEnabled())
+					said = $"Using {name}, with your {(DXInput.isGamepad() ? "gamepad" : "joystick")}.";
+				else
+					said = $"Using {name}. It is set up for a game controller, but none that was set up before is connected, so the keyboard works for now. Connect it, or choose it under Change input device.";
+			} else {
+				if (DXInput.isJSEnabled())
+					DXInput.unacquireJoystick(true);
+				Options.enabled = Options.Device.keyboard;
+				said = $"Using {name}, with the keyboard.";
+			}
+			KeyMap.readFromFile();
+			Options.writeToFile();
+			SapiSpeech.speak(said, SapiSpeech.SpeakFlag.interruptable);
 		}
 
 		/// <summary>
@@ -789,21 +910,34 @@ namespace TDV
 				Options.autoPlay = false;
 				Options.isPlayingOnline = false;
 			}
+			Options.practiceRange = false;
+			// "@" items have no recording, so self-voiced menus read them with speech.
 			string[] modeOptions = Common.returnSvOrSr(() => new string[]{ "mainmenu_2_1.wav",
 				"mainmenu_2_2.wav",
 				(Options.mode != Options.Modes.autoPlay) ? "mainmenu_2_3.wav" : "",
 				(Options.mode != Options.Modes.autoPlay) ? "mainmenu_2_4.wav" : "",
 				(Options.mode != Options.Modes.autoPlay) ? "mainmenu_2_5.wav" : "",
-				"mainmenu_2_6.wav"
+				"mainmenu_2_6.wav",
+				(Options.mode != Options.Modes.autoPlay) ? "@Practice range: slow targets that don't fire back" : ""
 			}, () => new string[] {"Racing mode", "Death match mode",
 				(Options.mode != Options.Modes.autoPlay) ? "Training mode" : "",
 				(Options.mode != Options.Modes.autoPlay) ? "Mission mode" : "",
 				(Options.mode != Options.Modes.autoPlay) ? "Autoplay mode" : "",
-				"Multiplayer mode"
+				"Multiplayer mode",
+				(Options.mode != Options.Modes.autoPlay) ? "Practice range: slow targets that don't fire back" : ""
 			}, Options.menuVoiceMode);
 			int modeIndex = Common.returnSvOrSr(() => Common.sVGenerateMenu("", modeOptions, Common.getIncDecVol()), () => Common.GenerateMenu("", modeOptions, Common.getIncDecVol()), Options.menuVoiceMode);
 			if (modeIndex == -1)
 				return false;
+			if (modeIndex == PracticeRangeMenuIndex) {
+				// An offline death match against slow targets; see PracticeRange.
+				Options.mode = Options.Modes.deathMatch;
+				Options.practiceRange = true;
+				Options.autoPlay = false;
+				Options.isPlayingOnline = false;
+				Mission.isMission = false;
+				return true;
+			}
 			Options.mode = (Options.Modes)(modeIndex + 1);
 			if (Options.mode == Options.Modes.mission)
 				Mission.isMission = true;
@@ -825,6 +959,9 @@ namespace TDV
 			} //if selected Modes.autoplay
 			return true;
 		}
+
+		/// <summary>Where "Practice range" is in the Mode selection menu.</summary>
+		private const int PracticeRangeMenuIndex = 6;
 
 		private static bool selectMode()
 		{

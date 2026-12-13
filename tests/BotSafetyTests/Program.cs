@@ -164,6 +164,8 @@ static class Program
 			ComputerJetCrashSound();
 			SpectatorSwitchingPlanes();
 			ComputerJetStallAndRecovery();
+			PracticeRangeTargets(false);
+			PracticeRangeTargets(true);
 		} finally {
 			Directory.SetCurrentDirectory(Path.GetTempPath());
 			try { Directory.Delete(soundRoot, true); } catch (IOException) { }
@@ -252,6 +254,57 @@ static class Program
 		Check("Its cockpit alarms were let go", GetField(watched, "fallAlarm") == null);
 		Check("Stopping alarms on it afterwards is safe", Finishes(() => Call(watched, "muteAlarms", true), 1000, out error), error);
 		Check("A lock warning on it afterwards is safe", Finishes(() => { watched.lockAlert(); watched.stopLockAlert(); }, 1000, out error), error);
+	}
+
+	/// <summary>
+	/// A practice range target takes off from the runway by itself, climbs to just above the hard deck, cruises
+	/// slowly, and never locks on or fires, with classic and with realistic flight.
+	/// </summary>
+	static void PracticeRangeTargets(bool realisticFlight)
+	{
+		Console.WriteLine("Practice range targets (" + (realisticFlight ? "realistic" : "classic") + " flight)");
+		NewGame();
+		AddPlayer();
+		bool realistic = Options.realisticFlight;
+		Options.realisticFlight = realisticFlight;
+		Options.practiceRange = true;
+		try {
+			Aircraft target = NewComputerJet("f1");
+			Check("The game counts this as the practice range", Options.isPracticeRange);
+			float lowest = float.MaxValue, highest = 0f, fastest = 0f, slowest = float.MaxValue;
+			bool lockedOn = false, everAirborne = false;
+			int ticks = 0;
+			string error;
+			// About ten minutes of flight at the game's tick rate.
+			int totalTicks = (int)(600000 / Common.intervalMS);
+			bool ok = Finishes(() => {
+				for (ticks = 0; ticks < totalTicks; ticks++) {
+					WithSounds(target.move);
+					if (!target.isOnRunway)
+						everAirborne = true;
+					if (target.weapon.isValidLock())
+						lockedOn = true;
+					// Once it has had two minutes to get up there, it should stay up and slow.
+					if (ticks * Common.intervalMS > 120000) {
+						lowest = Math.Min(lowest, target.z);
+						highest = Math.Max(highest, target.z);
+						fastest = Math.Max(fastest, target.speed);
+						slowest = Math.Min(slowest, target.speed);
+					}
+				}
+			}, 120000, out error);
+			Check("Ten minutes of flight run", ok, error + " after " + ticks + " ticks");
+			Check("It takes off by itself", everAirborne);
+			Check("It stays above the hard deck", lowest > 10000f, "lowest " + lowest);
+			Check("It doesn't climb far above it", highest < 10000f + PracticeRange.HeightAboveDeck + 3000f, "highest " + highest);
+			Check("It stays slow", fastest < PracticeRange.CruiseSpeed + 150f, "fastest " + fastest);
+			Check("But never close to stalling", slowest > 250f, "slowest " + slowest);
+			Check("It never locks on to anything", !lockedOn);
+			Check("Its jet is still whole", target.damage > 0);
+		} finally {
+			Options.realisticFlight = realistic;
+			Options.practiceRange = false;
+		}
 	}
 
 	static void ComputerJetStallAndRecovery()

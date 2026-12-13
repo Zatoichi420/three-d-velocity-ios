@@ -94,6 +94,18 @@ namespace TDV
 		public static bool onlineRealisticFlight;
 
 		/// <summary>
+		/// True if "Practice range" was chosen under Mode selection: an offline death match against slow target jets
+		/// that never fire (see PracticeRange). Not saved; choosing any other mode turns it off.
+		/// </summary>
+		public static bool practiceRange;
+
+		/// <summary>True while the game being played is the practice range.</summary>
+		public static bool isPracticeRange
+		{
+			get { return practiceRange && !isPlayingOnline && mode == Modes.deathMatch; }
+		}
+
+		/// <summary>
 		/// True if jets should use the realistic flight model right now. Online it follows the game's setting, so every
 		/// player flies by the same rules. Training always uses classic handling so the lessons work as recorded.
 		/// </summary>

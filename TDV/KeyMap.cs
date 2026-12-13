@@ -136,6 +136,8 @@ namespace TDV
 				addKey(Aircraft.Action.increaseSoundVolume, Key.LeftShift, Key.F7);
 				addKey(Aircraft.Action.decreaseVoiceVolume, Key.LeftAlt, Key.F6);
 				addKey(Aircraft.Action.increaseVoiceVolume, Key.LeftAlt, Key.F7);
+				addKey(Aircraft.Action.keyHelp, Key.H);
+				addKey(Aircraft.Action.repeatAnnouncement, Key.Back);
 			}
 
 			if (device == Device.both
@@ -172,6 +174,7 @@ namespace TDV
 			addKey(Aircraft.Action.brake, 9); // left bumper / L1
 			addKey(Aircraft.Action.activateAfterburners, 10); // right bumper / R1
 			addKey(Aircraft.Action.sectorNav, 20); // PlayStation touchpad
+			addKey(Aircraft.Action.repeatAnnouncement, 15); // Xbox Share / PS5 mute button, where the pad has one
 			addAxisActions();
 			addKey(Aircraft.Action.togglePointOfView, -1); // D-pad left or right
 		}
@@ -345,6 +348,7 @@ namespace TDV
 			initialize(Device.keyboard);
 			if (File.Exists(keyMapFile)) {
 				try {
+					bool[] fromFile = new bool[keysData.Length];
 					using (BinaryReader s = new BinaryReader(new FileStream(keyMapFile, FileMode.Open, FileAccess.Read))) {
 						while (s.BaseStream.Length - s.BaseStream.Position >= 20) {
 							int i = s.ReadInt32();
@@ -352,6 +356,20 @@ namespace TDV
 							if (i >= 0 && i < keysData.Length) {
 								keysData[i].modifier = m;
 								keysData[i].real = r;
+								fromFile[i] = true;
+							}
+						}
+					}
+					// A new action's default key may be one the player already gave to something else
+					// (for example H); the player's choice wins and the new action starts with no key.
+					for (int i = 0; i < keysData.Length; i++) {
+						if (fromFile[i] || keysData[i].real == 0)
+							continue;
+						for (int j = 0; j < keysData.Length; j++) {
+							if (fromFile[j] && keysData[j].real == keysData[i].real && keysData[j].modifier == keysData[i].modifier) {
+								keysData[i].real = 0;
+								keysData[i].modifier = 0;
+								break;
 							}
 						}
 					}
