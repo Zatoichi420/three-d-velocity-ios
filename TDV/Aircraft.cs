@@ -166,7 +166,8 @@ namespace TDV
 			increaseVoiceVolume,
 			decreaseVoiceVolume,
 			keyHelp,
-			repeatAnnouncement
+			repeatAnnouncement,
+			replyPrivateMessage
 		}
 
 
@@ -3802,6 +3803,7 @@ weapon.firingRange);
 					if (Options.isPlayingOnline) {
 						check(Action.chat, true);
 						check(Action.whoIs, true);
+						check(Action.replyPrivateMessage, true);
 						check(Action.addBot, true);
 						check(Action.removeBot, true);
 						check(Action.prevMessage, true);
@@ -3918,6 +3920,10 @@ weapon.firingRange);
 
 					case Action.whoIs:
 						Client.whoIs();
+						break;
+
+					case Action.replyPrivateMessage:
+						Client.replyPrivateMessage();
 						break;
 
 					case Action.requestRefuel:

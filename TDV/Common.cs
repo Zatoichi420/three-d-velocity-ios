@@ -239,6 +239,7 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 		  new ExtraItem(Aircraft.Action.decreaseMusicVolume, new ExtraItemFunction(decreaseMusicVolume)),
 					new ExtraItem(Aircraft.Action.chat, new ExtraItemFunction(serverChat)),
 					new ExtraItem(Aircraft.Action.whoIs, new ExtraItemFunction(Client.whoIs)),
+					new ExtraItem(Aircraft.Action.replyPrivateMessage, new ExtraItemFunction(Client.replyPrivateMessage)),
 					new ExtraItem(Aircraft.Action.admin, new ExtraItemFunction(Client.adminMenu)),
 					new ExtraItem(Aircraft.Action.prevMessage, new ExtraItemFunction(Client.prevMessage)),
 					new ExtraItem(Aircraft.Action.nextMessage, new ExtraItemFunction(Client.nextMessage)),

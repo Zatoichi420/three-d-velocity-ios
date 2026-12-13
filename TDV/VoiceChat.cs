@@ -150,6 +150,8 @@ namespace TDV
 		{
 			if (!running)
 				return;
+			if (Messaging.isMuted(senderTag))
+				return; // Servers from v1.1.10 send the talker's call sign; the player muted them.
 			try {
 				VoicePlayer p = talkers.GetOrAdd(senderTag, _ => new VoicePlayer(PlatformServices.Audio, AudioChannel.alwaysLoud));
 				if (!p.Talking)

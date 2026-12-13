@@ -54,5 +54,34 @@ internal static partial class Program
 
 		p.Reset();
 		check("chat: leaving empties the list", p.MembersSummary() == "Nobody else is here.");
+
+		// ENTER on a name, and the menu the game opens over the room (private messages, stats, mute).
+		p.SetMembers(new[] { new KeyValuePair<string, string>("t1", "Bob"), new KeyValuePair<string, string>("t2", "Ann") });
+		p.Start();
+		string activated = null;
+		int chosen = -1;
+		p.MemberActivated = (id, name) => {
+			activated = id;
+			return p.OpenMenu(name, new[] { "Send a private message", "View stats", "Mute" }, i => { chosen = i; return "chose " + i; });
+		};
+		check("menu: ENTER in the message box is left to the window", p.Key(ChatPanel.KeyEnter, false, "hi") == null);
+		p.Key(ChatPanel.KeyTab, false, "");
+		p.Key(ChatPanel.KeyTab, false, "");
+		p.Key(ChatPanel.KeyDown, false, "");
+		string opened = p.Key(ChatPanel.KeyEnter, false, "");
+		check("menu: ENTER on a name tells the game which one", activated == "t1");
+		check("menu: opens with its title and first item", opened != null && opened.StartsWith("Bob, menu. Send a private message, 1 of 3"));
+		check("menu: is open", p.MenuOpen);
+		check("menu: down", p.Key(ChatPanel.KeyDown, false, "") == "View stats, 2 of 3");
+		check("menu: first letter", p.Typed("m") == "Mute, 3 of 3");
+		check("menu: other keys are swallowed", p.Key(ChatPanel.KeyBackspace, false, "") == "");
+		check("menu: ENTER chooses", p.Key(ChatPanel.KeyEnter, false, "") == "chose 2" && chosen == 2);
+		check("menu: closed after choosing", !p.MenuOpen);
+		p.OpenMenu("Ann", new[] { "a", "b" }, i => "x");
+		check("menu: ESCAPE closes it and says where you are", p.Key(ChatPanel.KeyEscape, false, "").StartsWith("Closed. Participants"));
+		check("menu: ESCAPE when no menu is open is left to the window", p.Key(ChatPanel.KeyEscape, false, "") == null);
+		p.OpenMenu("Ann", new[] { "a" }, i => "x");
+		p.GoToMessage();
+		check("menu: going to the message box closes it", !p.MenuOpen && p.Current == ChatPanel.Area.message);
 	}
 }

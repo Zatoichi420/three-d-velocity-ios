@@ -279,7 +279,7 @@ namespace TDV.Tutorial
 			{ "increaseMusicVolume", "music louder" },
 			{ "decreaseMusicVolume", "music quieter" },
 			{ "optionsMenu", "in-game options menu" },
-			{ "whoIs", "who is online (online games)" },
+			{ "whoIs", "players on the server, to message, see stats or mute (online games)" },
 			{ "chat", "chat (online games)" },
 			{ "prevMessage", "previous chat message (online games)" },
 			{ "nextMessage", "next chat message (online games)" },
@@ -298,7 +298,8 @@ namespace TDV.Tutorial
 			{ "increaseVoiceVolume", "voice chat louder" },
 			{ "decreaseVoiceVolume", "voice chat quieter" },
 			{ "keyHelp", "say what your last few key presses did" },
-			{ "repeatAnnouncement", "repeat recent announcements; in the tutorial, the last instruction first" }
+			{ "repeatAnnouncement", "repeat recent announcements; in the tutorial, the last instruction first" },
+			{ "replyPrivateMessage", "reply to the last private message (online games)" }
 		};
 
 		/// <summary>

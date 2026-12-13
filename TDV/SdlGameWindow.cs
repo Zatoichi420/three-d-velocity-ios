@@ -22,6 +22,8 @@ namespace TDV
 	/// backspace says what it removed, and the up or down arrow (or F2) reads the whole line.
 	/// In the chat room, TAB and SHIFT+TAB move between the message, the chat history and the list of who is
 	/// in the room, as on Windows, and the arrow keys read the history or the list (see ChatPanel).
+	/// ENTER on a name in the list offers a private message, their stats or muting them; CTRL+W lists everyone on
+	/// the server for the same, and CTRL+R replies to the last private message.
 	/// </summary>
 	public sealed class SdlGameWindow : IGameWindow
 	{
@@ -29,6 +31,9 @@ namespace TDV
 		private readonly string title;
 		private readonly ChatPanel chat = new ChatPanel();
 		private volatile bool inChat;
+		// Who the message box is sending a private message to, or null for the room.
+		private readonly object privateLock = new object();
+		private String privateTag, privateName;
 
 		/// <summary>
 		/// Opens the window and runs it until the game exits. Call on the main thread.
@@ -116,10 +121,24 @@ namespace TDV
 		public void startChat(String caption)
 		{
 			chat.Start();
+			chat.MemberActivated = (id, name) => playerMenu(id, name);
+			endPrivate();
 			inChat = true;
 			host.SetTitle(caption);
 			TextEntry entry = new TextEntry {
 				Enter = text => {
+					String tag, name;
+					lock (privateLock) {
+						tag = privateTag;
+						name = privateName;
+					}
+					if (name != null) {
+						if (text.Trim().Length > 0) {
+							Messaging.sendFromChat(tag, name, text);
+							endPrivate();
+						}
+						return true;
+					}
 					if (text.Length > 0) {
 						Client.sendPublicChatMessage(text);
 						addToHistory("You say " + text);
@@ -135,12 +154,85 @@ namespace TDV
 						Client.sendCommand(CSCommon.cmd_leaveChatRoom);
 					});
 				},
-				KeyPressed = chat.Key,
+				KeyPressed = (scancode, shift, line) => {
+					// ESCAPE while writing a private message goes back to the room's message instead of leaving.
+					if (scancode == ChatPanel.KeyEscape && !chat.MenuOpen && endPrivate())
+						return "Private message canceled. Chat message, " + (line.Length == 0 ? "blank" : line);
+					return chat.Key(scancode, shift, line);
+				},
+				ControlKeyPressed = controlKey,
 				// Backslash is push-to-talk, so holding it shouldn't also type backslashes ("" = handled, say nothing).
 				TextTyped = text => text.IndexOf(VoiceChat.pushToTalkCharacter) >= 0 ? "" : chat.Typed(text),
 				Label = "TAB moves between the message, the chat history and who is here. Chat message"
 			};
 			host.BeginTextEntry(entry, "");
+		}
+
+		private const int ScancodeR = 21, ScancodeW = 26;
+
+		private string controlKey(int scancode)
+		{
+			if (scancode == ScancodeW) {
+				Messaging.othersForChat(others => {
+					List<String> names = others.ConvertAll(Messaging.describe);
+					say(chat.OpenMenu("Players on the server", names, i => playerMenu(others[i].tag, others[i].name)));
+				});
+				return "";
+			}
+			if (scancode == ScancodeR) {
+				String name = Messaging.lastSender;
+				if (name == null)
+					return "Nobody has sent you a private message yet.";
+				return startPrivate(Messaging.lastSenderTag, name, "Reply to " + name);
+			}
+			return null;
+		}
+
+		private static void say(String text)
+		{
+			if (String.IsNullOrEmpty(text))
+				return;
+			SapiSpeech.purge();
+			SapiSpeech.speak(text);
+		}
+
+		/// <summary>The menu for one player: message, stats, mute. Returns what to say.</summary>
+		private string playerMenu(String tag, String name)
+		{
+			List<Messaging.PlayerAction> actions = Messaging.actions();
+			return chat.OpenMenu(name, Messaging.labels(actions, name), i => {
+				switch (actions[i]) {
+					case Messaging.PlayerAction.message:
+						return startPrivate(tag, name, "Private message to " + name);
+					case Messaging.PlayerAction.stats:
+						Messaging.sayStatsInChat(name);
+						return "Getting stats";
+					default:
+						Messaging.toggleMute(name);
+						return "";
+				}
+			});
+		}
+
+		private string startPrivate(String tag, String name, String label)
+		{
+			lock (privateLock) {
+				privateTag = tag;
+				privateName = name;
+			}
+			chat.GoToMessage();
+			return label + ". Type it and press ENTER. ESCAPE goes back to the room's message.";
+		}
+
+		/// <summary>Stops writing a private message. Returns true if one was being written.</summary>
+		private bool endPrivate()
+		{
+			lock (privateLock) {
+				bool was = privateName != null;
+				privateTag = null;
+				privateName = null;
+				return was;
+			}
 		}
 
 		public void leaveChat()
@@ -155,6 +247,7 @@ namespace TDV
 			inChat = false;
 			if (endEntry)
 				host.EndTextEntry();
+			endPrivate();
 			chat.Reset();
 			host.SetTitle(title);
 			Common.repop();

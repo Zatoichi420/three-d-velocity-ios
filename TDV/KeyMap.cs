@@ -98,6 +98,7 @@ namespace TDV
 				addKey(Aircraft.Action.switchToWeapon4, Key.D4);
 				addKey(Aircraft.Action.switchToWeapon5, Key.D5);
 				addKey(Aircraft.Action.whoIs, Key.W);
+				addKey(Aircraft.Action.replyPrivateMessage, Key.LeftShift, Key.W);
 				addKey(Aircraft.Action.chat, Key.Grave);
 				addKey(Aircraft.Action.prevMessage, Key.F8);
 				addKey(Aircraft.Action.nextMessage, Key.F9);
