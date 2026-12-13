@@ -7,6 +7,7 @@
 *
 * Changes (2026, multiplayer stability): lookups in the object table are locked, and code that loops over it from
 * the network or spectator thread works on a snapshot, so missiles being fired or destroyed can't crash it.
+* Changes (2026, co-op strike): the mission's targets come in when the host starts a co-op strike; its end is said by the server.
 */
 using BPCSharedComponent.ExtendedAudio;
 using BPCSharedComponent.Input;
@@ -491,6 +492,9 @@ namespace TDV
 				} else if (!Options.abortGame)
 					announceMissionDMStatus();
 			}
+
+			if (Options.mode == Options.Modes.onlineStrike && !Options.abortGame)
+				StrikeMission.announceEnd();
 
 			if (deadArray.ToArray().Length == length - numberOfNonlisted)
 			{
@@ -1534,6 +1538,9 @@ namespace TDV
 			} //while
 
 			giveSignal();
+			// A co-op strike: the mission's targets come in once the host starts it.
+			if (Options.mode == Options.Modes.onlineStrike && Options.entryMode != 1 && Client.hostStartedGame && !isGameFinished())
+				StrikeMission.startOnline(holderAt(0));
 			if (Options.entryMode == 1)
 			{
 				startMultiplayerGame(); //Since spectators never receive a requestCreate command, see Client class for case CSCommon.cmd_requestCreate

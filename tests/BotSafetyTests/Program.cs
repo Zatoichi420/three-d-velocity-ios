@@ -2,6 +2,8 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Net;
+using System.Net.Sockets;
 using System.Reflection;
 using System.Threading;
 using BPCSharedComponent.ExtendedAudio;
@@ -196,6 +198,7 @@ static class Program
 			PracticeRangeTargets(true);
 			PrivateMessagesAndMutes();
 			StrikeMissions();
+			CoopStrike();
 		} finally {
 			Directory.SetCurrentDirectory(Path.GetTempPath());
 			try { Directory.Delete(soundRoot, true); } catch (IOException) { }
@@ -462,6 +465,106 @@ static class Program
 			}
 		} finally {
 			Options.strikeMission = false;
+			StrikeMission.current = null;
+		}
+	}
+
+	/// <summary>
+	/// A co-op strike as one pilot's game sees it: the mission's targets go in when the host starts it, an enemy we
+	/// destroy is reported to the server by its number, one another pilot destroyed goes from our game too (even a
+	/// wave that hasn't arrived yet), the game never decides the end itself, an attacker at the carrier is reported,
+	/// and other players' jets don't get the mission-enemy rules.
+	/// </summary>
+	static void BeginOnline()
+	{
+		typeof(StrikeMission).GetMethod("beginOnline", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { Interaction.holderAt(0) });
+	}
+
+	static void CoopStrike()
+	{
+		Console.WriteLine("Co-op strike (online)");
+		TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
+		listener.Start();
+		TcpClient mine = new TcpClient();
+		mine.Connect(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port);
+		TcpClient server = listener.AcceptTcpClient();
+		server.ReceiveTimeout = 3000;
+		SetStatic(typeof(Client), "client", mine);
+		if (GetStatic(typeof(Client), "dataLocker") == null)
+			SetStatic(typeof(Client), "dataLocker", new object()); // made when the game connects
+		Options.mode = Options.Modes.onlineStrike;
+		Options.isPlayingOnline = true;
+		BinaryReader fromGame = new BinaryReader(server.GetStream());
+		Func<byte[]> nextCommand = () => {
+			try {
+				uint size = fromGame.ReadUInt32();
+				return fromGame.ReadBytes((int)size);
+			} catch (IOException) {
+				return null;
+			}
+		};
+		try {
+			const string text = "name: Test Strike\ngoal: destroy\nsam: course 0, 5 miles, count 2, spread 1\ntank: course 90, 6 miles, count 1, after 1\n";
+			Check("co-op: the server's mission is read", StrikeMission.setOnlineMission(text) && StrikeMission.current.name == "Test Strike");
+			Check("co-op: a game in a co-op strike counts as a strike mission", Options.isStrikeMission && Options.groundAttackRules);
+			NewGame();
+			AddPlayer();
+			WithSounds(() => { NewGame(); AddPlayer(); BeginOnline(); });
+			List<Projector> objs = HolderObjects();
+			Check("co-op: the targets go in when the host starts", objs.Count == 2, objs.Count + " objects");
+			Check("co-op: they are the mission's enemies", objs.TrueForAll(o => StrikeMission.isMissionEnemy(o)));
+			Aircraft otherPilot = NewComputerJet("Bob");
+			otherPilot.role = OnlineRole.receiver;
+			Check("co-op: another player's jet isn't a mission enemy", !StrikeMission.isMissionEnemy(otherPilot));
+			Check("co-op: another player's jet doesn't start in the air like an enemy fighter", otherPilot.z < 15000f, "altitude " + otherPilot.z);
+
+			// Bob's game destroyed enemy 0.
+			Projector first = null, second = null;
+			foreach (Projector o in objs) {
+				int index = (int)GetField(((IDictionary)GetStatic(typeof(StrikeMission), "enemies"))[o.id], "index");
+				if (index == 0) first = o; else second = o;
+			}
+			StrikeMission.remoteDestroyed(0, "Bob");
+			StrikeMission.tick();
+			Check("co-op: an enemy another pilot destroyed goes from our game", first != null && first.damage <= 0);
+			StrikeMission.onKilled(first); // as Interaction.kill does once it's gone
+			// We destroy enemy 1: the server hears its number, and nothing about Bob's.
+			second.damage = 0;
+			StrikeMission.onKilled(second);
+			byte[] sent = nextCommand();
+			Check("co-op: an enemy we destroy is reported by its number",
+				sent != null && sent.Length >= 4 && sent[0] == 1 && sent[1] == CSCommon.cmd_strikeDestroyed && BitConverter.ToInt16(sent, 2) == 1,
+				sent == null ? "nothing sent" : BitConverter.ToString(sent));
+			server.ReceiveTimeout = 300;
+			Check("co-op: one another pilot destroyed isn't reported again", nextCommand() == null);
+			server.ReceiveTimeout = 3000;
+
+			// Carol destroys the tank before its wave arrives here; when the wave is due, it doesn't come.
+			StrikeMission.remoteDestroyed(2, "Carol");
+			StrikeMission.tick();
+			SetStatic(typeof(StrikeMission), "startedAtMs", Environment.TickCount64 - 70000L);
+			SetStatic(typeof(StrikeMission), "lastCheckMs", 0L);
+			int before = HolderObjects().Count;
+			WithSounds(() => StrikeMission.tick());
+			Check("co-op: a wave another pilot already destroyed doesn't arrive", HolderObjects().Count == before, (HolderObjects().Count - before) + " arrived");
+			Check("co-op: the game leaves the end to the server", (StrikeRules.Outcome)GetStatic(typeof(StrikeMission), "outcome") == StrikeRules.Outcome.none);
+
+			// A defend mission: an attacker within two miles of the carrier is reported.
+			const string defend = "name: Hold\ngoal: defend\ncarrier: course 0, 3 miles\ntank: course 0, 4 miles, count 1, attacks\n";
+			StrikeMission.setOnlineMission(defend);
+			WithSounds(() => { NewGame(); AddPlayer(); BeginOnline(); });
+			SetStatic(typeof(StrikeMission), "lastCheckMs", 0L);
+			StrikeMission.tick();
+			sent = nextCommand();
+			Check("co-op: an attacker at the carrier is reported", sent != null && sent.Length >= 2 && sent[1] == CSCommon.cmd_strikeCarrierReached,
+				sent == null ? "nothing sent" : BitConverter.ToString(sent));
+		} finally {
+			SetStatic(typeof(Client), "client", null);
+			mine.Close();
+			server.Close();
+			listener.Stop();
+			Options.isPlayingOnline = false;
+			Options.mode = Options.Modes.deathMatch;
 			StrikeMission.current = null;
 		}
 	}

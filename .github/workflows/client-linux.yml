@@ -9,6 +9,7 @@ on:
     paths:
       - 'TDV/**'
       - '!TDV/TDVServer/**'
+      - 'TDV/TDVServer/StrikeReferee.cs'
       - 'shared/**'
       - 'linux/**'
       - 'tests/UpdaterTests/**'
@@ -22,6 +23,7 @@ on:
     paths:
       - 'TDV/**'
       - '!TDV/TDVServer/**'
+      - 'TDV/TDVServer/StrikeReferee.cs'
       - 'shared/**'
       - 'linux/**'
       - 'tests/UpdaterTests/**'

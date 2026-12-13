@@ -123,6 +123,7 @@ The first release of this version is v1.1.0. Each release's notes are on the [Re
 * Stats and leaderboards for kills, deaths, matches won, valor points and time played.
 * Admin tools for server owners: kick, ban, announcements, message of the day, restart, and password resets.
 * Saved servers: every server you join is remembered with your call sign, so you pick it from a list next time.
+* Co-op strike missions: fly a strike mission together with other pilots, with targets shared between you and the server deciding the result. Admins can add their own missions to the server.
 * Many multiplayer crashes and freezes fixed. A lost connection or a server that stops answering now returns you to the main menu instead of hanging the game.
 
 ## Download and install
@@ -490,6 +491,8 @@ You arrive in the hangar. From there you can connect to the free-for-all game, j
 
 The server announces each kill with the running total, and the winner at the end; the win goes on your stats. In flight, Tab then O says the rule and, in a timed game, the time left. Bot kills don't count. A timed or kill target game ends early if only one pilot is left for 30 seconds. The game list shows each game's rule.
 
+**Co-op strike missions.** On a server that runs them, Start a new game has "Co-op strike mission": pick one of the server's missions (the game's own, plus any an admin added), wait for your flight to join, then press Enter to start. You can also fly one alone. Everyone hears the briefing and flies the same mission. A target one of you destroys is gone for everyone, and the game says who got it. The server keeps the clock and ends the mission for everyone: every enemy destroyed (or, in a defend mission, holding out until the time is up) is a win. Time running out, an attacker reaching the carrier, or every pilot being shot down or leaving is a loss. Everyone who flew hears the result with who destroyed what, even if they were shot down. A win goes on your stats, with valor for each enemy you destroyed. Tab then O says what's left. If the host is shot down, the others fly on. Bots can't join a strike mission. Each pilot's game runs the enemies itself, so an enemy fighter may chase each of you separately until one of you shoots it down. Other pilots' missiles can still hit you, so watch your locks.
+
 **Text boxes and chat rooms with a screen reader.** In any text box (call sign, password, addresses), F2 has the game read what you've typed, in case your screen reader can't; on Mac and Linux the up and down arrows do too. In a chat room, Tab and Shift+Tab move between the message box, the chat history and the list of who's in the room. On Windows these are normal controls for your screen reader. On Mac and Linux the game speaks them: in the history and the list, the up and down arrows move one line, Home and End go to the first and last, and in the list a letter jumps to the next name starting with it. Enter sends your message and Escape leaves the room, wherever you are.
 
 **Private messages, stats and muting.** W (in the hangar or a game) lists everyone on the server and where they are; Enter on a name offers a private message, their stats, and Mute. Shift+W replies to whoever last messaged you. In a chat room, Enter (or the Applications key on Windows) on a name in the list offers the same, Ctrl+W lists everyone on the server, and Ctrl+R replies; Escape while writing a private message goes back to the room's message instead of leaving. Messages you send are kept in your F8 and F9 history, and the server tells you if the player has left. Muting is kept on your computer by call sign and silences that player's chat, private messages and voice until you unmute them. "Look up a player's stats" in Stats and leaderboards also lists who's on the server.
@@ -585,7 +588,7 @@ What it can't catch: a game that ignores the hits on its own plane. Stopping tha
 
 1. Log on to the server with your call sign and a password, which registers it.
 2. Add your call sign to the config file: `admins = YourCallSign` (several are separated by commas), and restart the server. (Or type `makeadmin YourCallSign` in the server window.) A name in `admins` only counts if it was registered when the server started, so nobody can become an admin by registering your call sign before you do. The server says so when it starts if a name in `admins` isn't registered yet.
-3. In the hangar, press F3 or choose "Server admin". You can kick or ban a player, lift a ban, send an announcement, set the message of the day, restart the server with a countdown, reset a player's password, manage chat rooms, or manage race tracks.
+3. In the hangar, press F3 or choose "Server admin". You can kick or ban a player, lift a ban, send an announcement, set the message of the day, restart the server with a countdown, reset a player's password, manage chat rooms, manage race tracks, or manage strike missions.
 
 Bans cover both the call sign and the IP address, and last an hour, a day, a week, 30 days or forever. Admins can't kick or ban each other. If you forget your own password, stop the server, run `TDVServer --config /etc/tdvserver/tdvserver.conf --reset-password YourCallSign`, and start it again. It prints a one-time code: log on with the code, then choose Stats and leaderboards, then Change my password. Resetting someone else's password from the admin menu works the same way: you hear the code to pass on to them privately.
 
@@ -596,6 +599,8 @@ When you run the server yourself in a terminal (or in `screen`), you can also ty
 **Race tracks.** Online races use the game's built-in tracks plus any an admin adds. In the F3 admin menu, Race tracks sends one of your own tracks (made with the track editor) to the server, or removes a track an admin added; a track with the same name is replaced. In the server window, `tracks` lists them, `addtrack <file>` adds a `.track` file, and `removetrack <name>` removes one. Added tracks are kept in the `tracks` folder of the data folder, and you can also copy `.track` files there yourself: they show up in the list at once. Built-in tracks can't be removed.
 
 **Chat rooms.** A room a player makes lasts until the last person leaves it. Permanent rooms are saved in `rooms.json` in the server's data folder and come back after restarts; a new server starts with "Foo Bar" and "For Your Kids". Admins add permanent rooms (open or with a password) and remove any room, permanent or made by a player, with "Chat rooms" in the F3 admin menu or `addroom` and `removeroom` in the server window. Anyone in a removed room is told who closed it and goes back to the lobby.
+
+**Strike missions.** Co-op strikes use the game's built-in missions plus any an admin adds. In the F3 admin menu, Strike missions sends one of your own missions (made with the mission editor, or a file someone shared) to the server, or removes a mission an admin added; a mission with the same name is replaced. In the server window, `missions` lists them, `addmission <file>` adds a `.tdvm` file, and `removemission <name>` removes one. Added missions are kept in the `missions` folder of the data folder, and you can also copy `.tdvm` files there yourself: they show up in the list at once. Built-in missions can't be removed.
 
 ### Running it as a service (systemd)
 
@@ -634,7 +639,7 @@ Add more `-p` options for the other ports, and pass options as environment varia
 
 ### Data files
 
-The data folder holds `players.json` (accounts and stats; passwords are stored only as salted hashes), `bans.json`, `rooms.json`, the `tracks` folder of added race tracks, the saved `settings`, and daily log files. Back up `players.json` and `bans.json` if you move the server.
+The data folder holds `players.json` (accounts and stats; passwords are stored only as salted hashes), `bans.json`, `rooms.json`, the `tracks` folder of added race tracks, the `missions` folder of added strike missions, the saved `settings`, and daily log files. Back up `players.json` and `bans.json` if you move the server.
 
 ## Troubleshooting
 

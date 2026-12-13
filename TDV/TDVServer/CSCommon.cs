@@ -109,7 +109,15 @@ namespace TDV
 		cmd_setGameRules = 60, // host to its game before it starts: byte rule, int minutes, int kill target
 		cmd_gameRules = 61, // server to a player in a game with respawns: byte rule, int minutes, int kill target, int seconds left (-1 before the start)
 		cmd_respawn = 62, // lobby: rejoin the game you were just shot down in -> bool
-		cmd_ruleDefaults = 63; // lobby -> byte rule, int minutes, int kill target: the server's defaults for the host's menu
+		cmd_ruleDefaults = 63, // lobby -> byte rule, int minutes, int kill target: the server's defaults for the host's menu
+		// Co-op strike missions (servers that set LoginMessages.coopStrike; no protocol change). Every pilot's game flies
+		// the same mission file; enemies are numbered in file order (StrikeMissionSpec.enemyCount), and the server decides the end.
+		cmd_strikeMissions = 64, // lobby -> short count, then each mission's name and spoken summary
+		cmd_strikeMission = 65, // server to player joining a co-op strike: string mission text (before their jet is made)
+		cmd_strikeDestroyed = 66, // game to server: short enemy number. Server to the others: short enemy number, string pilot name
+		cmd_strikeCarrierReached = 67, // game to server: an attacker reached the carrier in a defend mission
+		cmd_addStrikeMission = 68, // admin: string mission text -> bool added, string message
+		cmd_removeStrikeMission = 69; // admin: string mission name -> bool removed, string message
 		public const byte jets_setRule = 0, jets_unlocked = 1;
 		/// <summary>
 		/// Version of the messages between game and server. 2 added the "realistic flight" setting to games,

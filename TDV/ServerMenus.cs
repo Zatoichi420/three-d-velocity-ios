@@ -8,6 +8,7 @@
 * Changes (2026): New file. Online menus for stats, leaderboards and server admin tools. The server sends
 * ready-to-speak lines, so these menus read well with a screen reader or the built-in speech.
 * Changes (2026): "Chat rooms" in the admin menu lists, adds (permanent) and removes chat rooms.
+* Changes (2026, co-op strike): "Strike missions" in the admin menu adds the admin's own missions to the server and removes added ones.
 * Changes (2026, online racing): "Race tracks" in the admin menu adds the admin's own tracks to the server and removes added ones.
 */
 using System;
@@ -190,7 +191,7 @@ namespace TDV
 		{
 			if (!Client.isAdmin || !Client.serverHasStats)
 				return;
-			String[] items = {
+			List<String> items = new List<String> {
 				"Kick a player",
 				"Ban a player",
 				"Lift a ban",
@@ -199,17 +200,21 @@ namespace TDV
 				"Restart the server",
 				"Cancel a restart",
 				"Reset a player's password",
-				"Chat rooms",
-				Client.serverHasRacing ? "Race tracks" : ""
+				"Chat rooms"
 			};
-			if (!Client.serverHasRacing)
-				Array.Resize(ref items, items.Length - 1);
+			if (Client.serverHasRacing)
+				items.Add("Race tracks");
+			if (Client.serverHasCoopStrike)
+				items.Add("Strike missions");
 			int choice = 0;
 			while (true) {
-				choice = Common.GenerateMenu("Server admin", items, choice, Common.getIncDecVol());
+				choice = Common.GenerateMenu("Server admin", items.ToArray(), choice, Common.getIncDecVol());
 				if (choice == -1 || Client.closed)
 					return;
-				switch (choice) {
+				int action = choice;
+				if (items[choice] == "Strike missions")
+					action = 10; // Race tracks may be missing from the list
+				switch (action) {
 					case 0:
 						kickOrBan(false);
 						break;
@@ -253,6 +258,9 @@ namespace TDV
 						break;
 					case 9:
 						manageRaceTracks();
+						break;
+					case 10:
+						manageStrikeMissions();
 						break;
 				}
 			}
@@ -353,6 +361,56 @@ namespace TDV
 				if (Common.GenerateMenu("Remove " + names[which] + " from the server? Races already started on it carry on.", new String[] { "No", "Yes" }) == 1)
 					sendTrackCommand(CSCommon.cmd_removeRaceTrack, names[which]);
 			}
+		}
+
+		/// <summary>
+		/// Lists the server's strike missions for co-op strikes. Choosing one an admin added offers to remove it; the last
+		/// item sends one of your own missions (made with the mission editor, or shared with you) to the server.
+		/// </summary>
+		private static void manageStrikeMissions()
+		{
+			while (!Client.closed) {
+				BinaryReader r;
+				if (!Client.tryGetResponse(CSCommon.buildCMDString(CSCommon.cmd_strikeMissions), out r))
+					return;
+				List<String> names = new List<String>(), items = new List<String>();
+				using (r) {
+					int count = r.ReadInt16();
+					for (int i = 0; i < count; i++) {
+						names.Add(r.ReadString());
+						items.Add(r.ReadString());
+					}
+				}
+				items.Add("Add one of your own missions");
+				int which = Common.GenerateMenu("Strike missions on this server. Choose one an admin added to remove it, or add one of your own.", items.ToArray());
+				if (which == -1)
+					return;
+				if (which == names.Count) {
+					addStrikeMission();
+					continue;
+				}
+				if (!items[which].Contains("added by the server")) {
+					SapiSpeech.speak(names[which] + " is built in, so it can't be removed.", SapiSpeech.SpeakFlag.noInterrupt);
+					continue;
+				}
+				if (Common.GenerateMenu("Remove " + names[which] + " from the server? Co-op strikes already flying it carry on.", new String[] { "No", "Yes" }) == 1)
+					sendTrackCommand(CSCommon.cmd_removeStrikeMission, names[which]);
+			}
+		}
+
+		private static void addStrikeMission()
+		{
+			List<String> problems = new List<String>();
+			List<StrikeMissionSpec> mine = StrikeMission.userMissions(problems);
+			if (mine.Count == 0) {
+				SapiSpeech.speak("You have no missions of your own yet. Make one with the mission editor under Mode selection, Strike missions, or put mission files in "
+					+ StrikeMission.userFolder + ".", SapiSpeech.SpeakFlag.noInterrupt);
+				return;
+			}
+			int which = Common.GenerateMenu("Which of your missions should the server have? A mission with the same name is replaced.", mine.ConvertAll(m => StrikeEditorPresets.summary(m)).ToArray());
+			if (which == -1)
+				return;
+			sendTrackCommand(CSCommon.cmd_addStrikeMission, mine[which].toText());
 		}
 
 		private static void addRaceTrack()

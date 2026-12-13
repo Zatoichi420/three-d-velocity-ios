@@ -5,6 +5,7 @@
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
 * Changes (2026, race tracks): a track may set its laps; in an online race the jet flies on after the last lap and the server decides the finish.
+* Changes (2026, co-op strike): mission-fighter rules apply online only to the mission's own enemy jets, not other players' jets.
 */
 using BPCSharedComponent;
 using BPCSharedComponent.ExtendedAudio;
@@ -3771,7 +3772,8 @@ weapon.firingRange);
 		{
 			if (isInherited())
 				return false;
-			if (isAI && Options.groundAttackRules)
+			// Online, only the co-op strike's own enemy jets; other players' jets are computer-flown copies here too.
+			if (isAI && Options.groundAttackRules && StrikeMission.isMissionEnemy(this))
 				return true;
 			return false;
 		}

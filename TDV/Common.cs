@@ -12,6 +12,7 @@
 * "Stats and leaderboards" and, for admins, "Server admin" (see ServerMenus.cs).
 * Changes (2026, saved servers): multiplayer starts with a list of saved servers (SavedServers.cs).
 * Changes (2026): ESCAPE cancels creating or joining a chat room at every step, and cancels the online login password.
+* Changes (2026, co-op strike): hosts can create a co-op strike with a mission from the server's list.
 */
 using BPCSharedComponent.ExtendedAudio;
 using BPCSharedComponent.Input;
@@ -710,6 +711,33 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 		}
 
 		/// <summary>
+		/// Asks the host of a new co-op strike which of the server's missions to fly. Returns its name, or null if they
+		/// backed out.
+		/// </summary>
+		private static String chooseOnlineStrike()
+		{
+			BinaryReader r;
+			if (!Client.tryGetResponse(CSCommon.buildCMDString(CSCommon.cmd_strikeMissions), out r))
+				return null;
+			String[] names, summaries;
+			using (r) {
+				int count = r.ReadInt16();
+				names = new String[count];
+				summaries = new String[count];
+				for (int i = 0; i < count; i++) {
+					names[i] = r.ReadString();
+					summaries[i] = r.ReadString();
+				}
+			}
+			if (names.Length == 0) {
+				SapiSpeech.speak("This server has no strike missions.", SapiSpeech.SpeakFlag.interruptable);
+				return null;
+			}
+			int choice = GenerateMenu("Choose the mission. Everyone who joins flies it with you; a target one of you destroys is gone for all. Press Enter to start once your flight has joined.", summaries, getServerItems());
+			return choice == -1 ? null : names[choice];
+		}
+
+		/// <summary>
 		/// After a failed connection: if the server's key changed, or it stopped encrypting, explains the risk and asks
 		/// whether to go ahead. Returns true if the player chose to (the old key is then forgotten).
 		/// </summary>
@@ -994,10 +1022,22 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 						case 2: //create game
 							Client.gameHost = true;
 							// "@" items have no recording, so self-voiced menus read them with speech.
-							int t = Common.returnSvOrSr(() => sVGenerateMenu("", Client.serverHasRacing ? new String[] { "menuc_3_1.wav", "menuc_3_2.wav", "@Race" } : new String[] { "menuc_3_1.wav", "menuc_3_2.wav" }, getServerItems()),
-								() => GenerateMenu("", Client.serverHasRacing ? new string[] { "Death match", "Team death", "Race" } : new string[] { "Death match", "Team death" }, getServerItems()), Options.menuVoiceMode); ;
+							List<String> createSv = new List<String> { "menuc_3_1.wav", "menuc_3_2.wav" };
+							List<String> createNames = new List<String> { "Death match", "Team death" };
+							if (Client.serverHasRacing) {
+								createSv.Add("@Race");
+								createNames.Add("Race");
+							}
+							if (Client.serverHasCoopStrike) {
+								createSv.Add("@Co-op strike mission");
+								createNames.Add("Co-op strike mission");
+							}
+							int t = Common.returnSvOrSr(() => sVGenerateMenu("", createSv.ToArray(), getServerItems()),
+								() => GenerateMenu("", createNames.ToArray(), getServerItems()), Options.menuVoiceMode); ;
 							if (t == -1)
 								break;
+							if (createNames[t] == "Co-op strike mission")
+								t = 3; // the menu skips Race on servers without racing
 							if (!JetMenu.askJetRule()) // any jet, or everyone flies the host's
 								break;
 							bool inGame = true;
@@ -1039,6 +1079,16 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 									}
 									Options.mode = Options.Modes.onlineRace;
 									Client.sendData(CSCommon.buildCMDString(CSCommon.cmd_createGame, (byte)1, (int)Options.Modes.onlineRace, Options.realisticFlight, raceTrack, (byte)raceLaps));
+									break;
+
+								case 3: //create a co-op strike
+									String strikeName = chooseOnlineStrike();
+									if (strikeName == null) {
+										inGame = false;
+										break;
+									}
+									Options.mode = Options.Modes.onlineStrike;
+									Client.sendData(CSCommon.buildCMDString(CSCommon.cmd_createGame, (byte)1, (int)Options.Modes.onlineStrike, Options.realisticFlight, strikeName));
 									break;
 							} //switch
 							if (inGame)

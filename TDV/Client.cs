@@ -16,6 +16,7 @@
 * Changes (2026, accounts and admin tools): the login sends the protocol version and a password, and the game
 * says why the server turned a login down (wrong password, banned...). The admin menu moved to ServerMenus.cs.
 * Changes (2026, chat rooms): when an admin removes the room we are in, the server says so and the chat room closes.
+* Changes (2026, co-op strike): the mission from the server (cmd_strikeMission) and enemies other pilots destroyed (cmd_strikeDestroyed).
 * Changes (2026, online racing): the race track from the server (cmd_raceTrack) and server-decided finishes (cmd_raceFinished).
 */
 using System;
@@ -146,7 +147,9 @@ namespace TDV
 			/// <summary>The server checks jet unlocks against its stats and lets hosts set a jet rule (cmd_jets).</summary>
 			jetUnlocks = 4194304,
 			/// <summary>Hosts pick how a death match is scored, and shot-down pilots can come back (see OnlineRules).</summary>
-			scoringModes = 1 << 20
+			scoringModes = 1 << 20,
+			/// <summary>Pilots can fly strike missions together (see StrikeMission, Options.Modes.onlineStrike).</summary>
+			coopStrike = 1 << 21
 		}
 
 		/// <summary>True if the server decides which jets each player may fly, and hosts can choose "same jet for everyone".</summary>
@@ -210,6 +213,12 @@ namespace TDV
 		}
 
 		/// <summary>True if the server can pass private messages to anyone on it, wherever they are.</summary>
+		/// <summary>True if the server runs co-op strike missions.</summary>
+		public static bool serverHasCoopStrike
+		{
+			get { return (m_messages & LoginMessages.coopStrike) == LoginMessages.coopStrike; }
+		}
+
 		public static bool serverHasScoring
 		{
 			get { return (m_messages & LoginMessages.scoringModes) == LoginMessages.scoringModes; }
@@ -788,6 +797,15 @@ namespace TDV
 											System.Diagnostics.Trace.WriteLine("Couldn't use the server's race track: " + e.Message);
 											Options.currentTrack = "server:missing.track"; // Track falls back to a plain straight.
 										}
+										break;
+
+									case CSCommon.cmd_strikeMission: // The co-op strike we're joining, before our jet is made.
+										StrikeMission.setOnlineMission(cmds.ReadString());
+										break;
+
+									case CSCommon.cmd_strikeDestroyed: // Another pilot's game destroyed one of the mission's enemies.
+										short strikeEnemy = cmds.ReadInt16();
+										StrikeMission.remoteDestroyed(strikeEnemy, cmds.ReadString());
 										break;
 
 									case CSCommon.cmd_raceFinished: // The server decided a racer's place.

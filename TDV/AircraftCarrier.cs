@@ -4,6 +4,7 @@
 * - You state which parts of this source were changed in your work
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
+* Changes (2026, co-op strike): a co-op strike's own carrier sends nothing to the server.
 */
 using System;
 using System.IO;
@@ -156,7 +157,9 @@ namespace TDV
 		{
 			if (hit())
 			{
-				sendFinalObjectUpdate();
+				// A co-op strike's carrier exists only in this game, so the server isn't told about it.
+				if (!(Options.mode == Options.Modes.onlineStrike && role == OnlineRole.none))
+					sendFinalObjectUpdate();
 				moveSound.stop();
 				base.performDeaths();
 			}

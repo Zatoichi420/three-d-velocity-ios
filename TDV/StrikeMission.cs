@@ -4,8 +4,13 @@
 * - You state which parts of this source were changed in your work
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
+*
+* Changes (2026, co-op strike): online co-op strikes (Options.Modes.onlineStrike). Every pilot's game runs the same
+* mission; enemies are numbered in file order, a destroyed enemy is reported to the server and removed from everyone
+* else's game, and the server ends the mission.
 */
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
@@ -30,6 +35,10 @@ namespace TDV
 			public StrikeMissionSpec.Kind kind;
 			public bool attacks;
 			public bool patrols;
+			/// <summary>The enemy's number in the mission (file order), the same in every pilot's game.</summary>
+			public int index;
+			/// <summary>Online: the pilot whose game destroyed it, if it wasn't ours.</summary>
+			public String remoteBy;
 		}
 
 		private class Wave
@@ -50,6 +59,107 @@ namespace TDV
 		private static bool warnedAttacker;
 		private static bool warnedMinute;
 		private static int nextFighter;
+
+		// Co-op strike (online).
+		[ThreadStatic] private static bool creatingEnemy;
+		private static readonly HashSet<int> goneBeforeArrival = new HashSet<int>();
+		private static readonly HashSet<int> placedIndices = new HashSet<int>();
+		private static readonly ConcurrentQueue<KeyValuePair<int, String>> remoteKills = new ConcurrentQueue<KeyValuePair<int, String>>();
+		private static bool reportedCarrier;
+
+		/// <summary>True while flying an online co-op strike.</summary>
+		public static bool isOnline
+		{
+			get { return Options.mode == Options.Modes.onlineStrike; }
+		}
+
+		/// <summary>
+		/// True if the rules for computer enemies apply to this object. Offline that is every computer pilot; online
+		/// only the mission's own enemies, not the copies of other players' jets (which are computer-flown here too).
+		/// </summary>
+		public static bool isMissionEnemy(Projector p)
+		{
+			if (!Options.isPlayingOnline)
+				return true;
+			if (creatingEnemy)
+				return true; // being made right now, by place()
+			if (p == null || p.id == null)
+				return false;
+			lock (sync)
+				return enemies.ContainsKey(p.id);
+		}
+
+		/// <summary>
+		/// Online: the server sent the mission for the co-op strike we are joining. Returns false if it can't be read.
+		/// </summary>
+		public static bool setOnlineMission(String text)
+		{
+			try {
+				current = StrikeMissionSpec.parse(text);
+			} catch (FormatException e) {
+				System.Diagnostics.Trace.WriteLine("The server's strike mission can't be read: " + e.Message);
+				current = null;
+			}
+			reset();
+			lock (sync) {
+				goneBeforeArrival.Clear();
+				placedIndices.Clear();
+			}
+			while (remoteKills.TryDequeue(out _)) { }
+			return current != null;
+		}
+
+		/// <summary>
+		/// Online: the host started the co-op strike. Puts the mission's objects in (our jet is already there), says
+		/// the briefing and starts the clock.
+		/// </summary>
+		public static void startOnline(Holder h)
+		{
+			if (current == null) {
+				SapiSpeech.speak("The server's strike mission couldn't be read, so there is nothing to attack. Press Escape to leave.", SapiSpeech.SpeakFlag.interruptable);
+				return;
+			}
+			beginOnline(h);
+			SapiSpeech.speak(briefingText(), SapiSpeech.SpeakFlag.interruptable);
+			startClock();
+		}
+
+		/// <summary>Puts a co-op strike's objects in, without the briefing.</summary>
+		private static void beginOnline(Holder h)
+		{
+			reset();
+			placeAll(h);
+			startClock();
+		}
+
+		/// <summary>Online: another pilot's game destroyed enemy number <paramref name="index"/>. Called on the network thread.</summary>
+		public static void remoteDestroyed(int index, String pilot)
+		{
+			remoteKills.Enqueue(new KeyValuePair<int, String>(index, pilot));
+		}
+
+		/// <summary>Removes the enemies other pilots destroyed. On the game thread, from tick().</summary>
+		private static void applyRemoteKills()
+		{
+			while (remoteKills.TryDequeue(out KeyValuePair<int, String> k)) {
+				Live found = null;
+				lock (sync) {
+					foreach (Live l in enemies.Values)
+						if (l.index == k.Key) {
+							found = l;
+							break;
+						}
+					if (found == null) {
+						if (!placedIndices.Contains(k.Key))
+							goneBeforeArrival.Add(k.Key); // a wave that hasn't come in here yet
+						continue;
+					}
+					found.remoteBy = k.Value;
+				}
+				if (found.obj.damage > 0)
+					found.obj.hit(found.obj.damage + 1, Interaction.Cause.destroyedByWeapon);
+			}
+		}
 
 		/// <summary>True if the running mission is at night (short radar).</summary>
 		public static bool isNight
@@ -114,6 +224,19 @@ namespace TDV
 			return list;
 		}
 
+		/// <summary>The number of the first enemy in this placement (enemies are numbered in file order).</summary>
+		private static int firstIndexOf(StrikeMissionSpec.Placement p)
+		{
+			int n = 0;
+			foreach (StrikeMissionSpec.Placement q in current.placements) {
+				if (q == p)
+					return n;
+				if (!q.isFriendly)
+					n += q.count;
+			}
+			return n;
+		}
+
 		/// <summary>Clears what is left of the last mission. Called as a new one is set up.</summary>
 		private static void reset()
 		{
@@ -129,6 +252,7 @@ namespace TDV
 			warnedMinute = false;
 			nextFighter = 0;
 			lastCheckMs = 0;
+			reportedCarrier = false;
 		}
 
 		/// <summary>
@@ -141,6 +265,12 @@ namespace TDV
 			Aircraft player = new Aircraft(0, 1500, "o", false, t);
 			h.add(player);
 			Mission.player = (MissionObjectBase)Interaction.objectAt(player.id);
+			placeAll(h);
+		}
+
+		/// <summary>The mission's objects, carrier first; waves wait for their time.</summary>
+		private static void placeAll(Holder h)
+		{
 			// The carrier goes in first, so attackers know where to head.
 			List<StrikeMissionSpec.Placement> order = new List<StrikeMissionSpec.Placement>(current.placements);
 			order.Sort((a, b) => (b.kind == StrikeMissionSpec.Kind.carrier).CompareTo(a.kind == StrikeMissionSpec.Kind.carrier));
@@ -157,15 +287,30 @@ namespace TDV
 
 		private static void place(Holder h, StrikeMissionSpec.Placement p)
 		{
+			int index = firstIndexOf(p);
 			foreach (float[] pos in StrikeMissionSpec.positions(p)) {
-				Projector o = create(p, pos[0], pos[1]);
-				if (o == null)
-					continue;
-				h.add(o);
-				if (p.isFriendly)
-					continue;
-				lock (sync)
-					enemies[o.id] = new Live { obj = o, kind = p.kind, attacks = p.attacks, patrols = p.patrol > 0f };
+				int mine = p.isFriendly ? -1 : index++;
+				lock (sync) {
+					if (mine >= 0)
+						placedIndices.Add(mine);
+					if (mine >= 0 && goneBeforeArrival.Remove(mine))
+						continue; // another pilot already destroyed it
+				}
+				Projector o;
+				creatingEnemy = !p.isFriendly;
+				try {
+					o = create(p, pos[0], pos[1]);
+					if (o == null)
+						continue;
+					if (o.id == null)
+						o.setID(); // online, objects wait for an id from the server; the mission's own exist only here
+					h.add(o);
+				} finally {
+					creatingEnemy = false;
+				}
+				if (!p.isFriendly)
+					lock (sync)
+						enemies[o.id] = new Live { obj = o, kind = p.kind, attacks = p.attacks, patrols = p.patrol > 0f, index = mine };
 			}
 		}
 
@@ -273,6 +418,8 @@ namespace TDV
 		{
 			if (current == null || outcome != StrikeRules.Outcome.none)
 				return;
+			if (isOnline)
+				applyRemoteKills();
 			List<Live> movers = new List<Live>();
 			lock (sync)
 				foreach (Live l in enemies.Values)
@@ -309,6 +456,14 @@ namespace TDV
 				say("One minute left.");
 			}
 
+			if (isOnline) {
+				// The server keeps the clock and ends the mission for everyone; we only say when an attacker got through.
+				if (!reportedCarrier && current.goal == StrikeMissionSpec.Goal.defend && attacker <= StrikeRules.DefendRadiusMiles) {
+					reportedCarrier = true;
+					Client.sendData(CSCommon.buildCMDString(CSCommon.cmd_strikeCarrierReached));
+				}
+				return;
+			}
 			StrikeRules.Outcome o = StrikeRules.decide(current, false, false, enemiesAlive() + wavesToCome(), attacker, minutes);
 			if (o == StrikeRules.Outcome.outOfTime || o == StrikeRules.Outcome.carrierReached
 				|| (o == StrikeRules.Outcome.won && current.goal == StrikeMissionSpec.Goal.defend)) {
@@ -335,9 +490,22 @@ namespace TDV
 				return; // removed without being destroyed, such as at the end of the game
 			destroyed++;
 			left = enemiesAlive() + wavesToCome();
+			if (isOnline) {
+				left -= goneBeforeArrivalCount();
+				if (l.remoteBy == null)
+					Client.sendData(CSCommon.buildCMDString(CSCommon.cmd_strikeDestroyed, (short)l.index));
+				say((l.remoteBy == null ? "" : l.remoteBy + ": ") + StrikeRules.destroyedText(l.kind, Math.Max(0, left)));
+				return; // the server decides when the mission is won
+			}
 			if (left <= 0 && outcome == StrikeRules.Outcome.none)
 				outcome = StrikeRules.Outcome.won;
 			say(StrikeRules.destroyedText(l.kind, left));
+		}
+
+		private static int goneBeforeArrivalCount()
+		{
+			lock (sync)
+				return goneBeforeArrival.Count;
 		}
 
 		/// <summary>
@@ -384,6 +552,12 @@ namespace TDV
 			if (current == null)
 				return;
 			Projector p = Mission.player;
+			if (isOnline) {
+				// The server says how the mission went, to everyone at once.
+				if (!Options.serverEndedGame && p != null && p.damage <= 0 && p.cause != Interaction.Cause.quitGame)
+					SapiSpeech.speak("You were shot down. The rest of your flight fights on; you'll hear how the mission ends.", SapiSpeech.SpeakFlag.interruptable);
+				return;
+			}
 			StrikeRules.Outcome o = outcome;
 			if (o == StrikeRules.Outcome.none) {
 				bool down = p == null || p.damage <= 0;

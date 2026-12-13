@@ -26,6 +26,10 @@ on:
       - '.github/scripts/server-race-test.py'
       - 'TDV/TrackFile.cs'
       - 'TDV/Tracks/**'
+      - 'TDV/StrikeMissionFile.cs'
+      - 'TDV/StrikeEditorPresets.cs'
+      - 'TDV/missions/**'
+      - '.github/scripts/server-coop-strike-test.py'
   pull_request:
     paths:
       - 'TDV/TDVServer/**'
@@ -50,6 +54,10 @@ on:
       - '.github/scripts/server-race-test.py'
       - 'TDV/TrackFile.cs'
       - 'TDV/Tracks/**'
+      - 'TDV/StrikeMissionFile.cs'
+      - 'TDV/StrikeEditorPresets.cs'
+      - 'TDV/missions/**'
+      - '.github/scripts/server-coop-strike-test.py'
   workflow_dispatch:
   # Lets the Release workflow build and test the server as part of a release.
   workflow_call:
@@ -122,6 +130,8 @@ jobs:
         run: ${{ matrix.python }} .github/scripts/server-jets-test.py out/TDVServer-${{ matrix.rid }}/${{ matrix.exe }}
       - name: Online racing test (track list, admin tracks, server-decided finishing order, results)
         run: ${{ matrix.python }} .github/scripts/server-race-test.py out/TDVServer-${{ matrix.rid }}/${{ matrix.exe }}
+      - name: Co-op strike test (mission list, admin missions, shared targets, server-decided end)
+        run: ${{ matrix.python }} .github/scripts/server-coop-strike-test.py out/TDVServer-${{ matrix.rid }}/${{ matrix.exe }}
 
       - name: Package (tar.gz)
         if: runner.os == 'Linux'
