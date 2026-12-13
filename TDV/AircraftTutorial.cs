@@ -561,7 +561,7 @@ namespace TDV
 				case TrainingStages.lockOnFighter2:
 					return "Another jet is right behind you. Lock on to it with {registerLock}.";
 				case TrainingStages.distanceBetweenFighter2:
-					return "It's too close to turn and fight. Fly straight on until it's at least 6 miles behind you. {status:distance} says the distance.";
+					return "It's too close to turn and fight. Fly straight on until it's at least 6 miles behind you. {status:target} says where it is and how many miles away.";
 				case TrainingStages.splitS2:
 					return "Now turn around to face it with a split-S: {splitS}.";
 				case TrainingStages.killFighter2:
@@ -573,7 +573,7 @@ namespace TDV
 				case TrainingStages.levelOut3:
 					return "Level off with {level}.";
 				case TrainingStages.threeMilesAway:
-					return "Fly toward the runway until it's less than 5 miles away. {status:distance} says the distance.";
+					return "Fly toward the runway until it's less than 5 miles away. {status:target} says where it is and how many miles away.";
 				case TrainingStages.slowToStallWarning:
 					return "Slow down to 300 or less with {throttleDown}, and the speed brake, {brake}, if you need it.";
 				case TrainingStages.descendTo1000:

@@ -205,7 +205,7 @@ namespace TDV.Tutorial
 				switch (k) {
 					case Key.F1: return "say your sector";
 					case Key.F2: return "say your lap, in a race";
-					case Key.F3: return "say the distance to your target";
+					case Key.F3: return "say how many miles you've flown (in a race, along this part of the course). For the distance to your target, use F1";
 					case Key.F4: return "say your course";
 					case Key.F5: return "say your target's damage";
 				}

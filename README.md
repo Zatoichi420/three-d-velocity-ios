@@ -266,7 +266,7 @@ Press a function key, or press Tab and then a letter. After Tab the game says "S
 
 | Readout | Function key | Tab, then |
 | --- | --- | --- |
-| Position of your locked target | F1 | T |
+| Position of your locked target: clock direction, distance in miles, and height difference | F1 | T |
 | Speed | F2 | S |
 | Altitude | F3 | A |
 | Angle of attack | F4 | N |
@@ -277,7 +277,7 @@ Press a function key, or press Tab and then a letter. After Tab the game says "S
 | Engine integrity | Alt + F5 | I |
 | Current sector | Shift + F1 | X |
 | Lap number (racing) | Shift + F2 | L |
-| Distance traveled | Shift + F3 | D |
+| Distance flown in miles (in a race, along the current straight). Not the distance to your target; use F1 for that | Shift + F3 | D |
 | Course (heading in degrees) | Shift + F4 | C |
 | Locked target's integrity | Shift + F5 | Tab, then H |
 | Refuel calls left | | Shift + F |

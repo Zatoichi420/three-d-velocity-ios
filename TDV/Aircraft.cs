@@ -4754,7 +4754,7 @@ weapon.firingRange);
 				else if (DXInput.isFirstPress(Key.F2, false))
 					e = statusKey("Shift+F2", "race lap", Status.lap);
 				else if (DXInput.isFirstPress(Key.F3, false))
-					e = statusKey("Shift+F3", "distance", Status.distance);
+					e = statusKey("Shift+F3", "distance flown", Status.distance);
 				else if (DXInput.isFirstPress(Key.F4, false))
 					e = statusKey("Shift+F4", "heading", Status.course);
 				else if (DXInput.isFirstPress(Key.F5, false))
@@ -4770,7 +4770,7 @@ weapon.firingRange);
 					e = statusKey("Alt+F5", "engine health", Status.engineIntegrity);
 			} else {
 				if (DXInput.isFirstPress(Key.F1, false))
-					e = statusKey("F1", "locked target's position", Status.target);
+					e = statusKey("F1", "locked target's position and distance", Status.target);
 				else if (DXInput.isFirstPress(Key.F2, false))
 					e = statusKey("F2", "speed", Status.speedometer);
 				else if (DXInput.isFirstPress(Key.F3, false))
