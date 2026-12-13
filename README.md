@@ -100,6 +100,7 @@ The first release of this version is v1.1.0. Each release's notes are on the [Re
 
 **Sound and controls**
 
+* A spoken tutorial and a "try your controls" explorer, under Tutorial and controls in the main menu. Both name your own keys or buttons for the keyboard, gamepads and flight sticks.
 * Headphone 3D audio (HRTF): with headphones, sounds above, below and behind you are easier to place. Turn it on in Settings.
 * Pick which speakers or headphones and which microphone the game uses.
 * Xbox, PlayStation, Switch Pro and most other gamepads, with rumble, and the buttons spoken by name.
@@ -203,7 +204,17 @@ When the game first starts, it asks whether menus and status messages should use
 
 Menus use the arrow keys, Enter to choose, and Escape to back out. Home and End jump to the top and bottom. Menus wrap around. F6 and F7 lower and raise the music, Shift+F6 and Shift+F7 the game sounds, and Alt+F6 and Alt+F7 voice chat.
 
-The main menu has Start a new game, Load a saved game, Mode selection, Test speakers, Settings, Sound description, and Exit. Under Mode selection you'll find Racing mode, Death match mode, Training mode, Mission mode (the story), Autoplay mode, Multiplayer mode, and the Practice range. **Training mode** is the best place to start: it teaches the basics. Then try the **Practice range**, where three slow target jets fly the circuit without firing back, before a death match.
+The main menu has Start a new game, Load a saved game, Mode selection, Test speakers, Settings, Tutorial and controls, Sound description, and Exit. Under Mode selection you'll find Racing mode, Death match mode, Training mode, Mission mode (the story), Autoplay mode, Multiplayer mode, and the Practice range.
+
+**Tutorial and controls** is the best place to start. The game offers it once when it first starts. It has:
+
+* **The tutorial**: a practice flight that talks you through eight lessons (the basics, taking off, speed and throttle, turning and banking, finding your way, aerobatics, combat and landing), using your speech settings. It names your own keys or buttons from your key map, whether you play with the keyboard, a gamepad or a flight stick, and waits for you to do each step. If you seem stuck it gives you a hint. During the tutorial, the options menu key (O, or View on an Xbox pad) opens the tutorial menu to repeat an instruction or skip a step or lesson, and F12 repeats the last instruction. You can start at any lesson, and carry on later from where you got to.
+* **Try your controls**: press any key, button, stick, trigger or D-pad direction to hear what it does in a flight, without anything happening. Press Escape (or the back button) twice in a row to leave.
+* **List all controls**, and **Online play basics**.
+
+Training mode, under Mode selection, is the original game's recorded training, which names keyboard keys.
+
+After the tutorial, try the **Practice range** under Mode selection: three slow target jets fly the circuit without firing back, so you can practise locking on and shooting before a death match.
 
 To take off: throttle up with Up Arrow, and once you pass 150 mph (press F2 to hear your speed), hold Page Down to climb. Raise the landing gear with G once you are above 1,000 feet, and press Home to level off.
 

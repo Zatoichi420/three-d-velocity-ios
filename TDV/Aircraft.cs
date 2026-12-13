@@ -42,7 +42,7 @@ namespace TDV
 	/// Represents a generic Aircraft implementation. The IComparable interface is used to rank the aircraft in a race,
 	/// and MissionObjectBase inherits projector so this class has movement capabilities.
 	/// </summary>
-	public class Aircraft : MissionObjectBase, IComparable
+	public partial class Aircraft : MissionObjectBase, IComparable
 	{
 		private enum TrainingStages : byte
 		{
@@ -4083,7 +4083,10 @@ weapon.firingRange);
 						Common.decreaseVoiceVolume();
 						break;
 					case Action.optionsMenu:
-						optionsMenu();
+						if (TDV.Tutorial.TutorialSession.active && Options.mode == Options.Modes.training)
+							tutorialMenu();
+						else
+							optionsMenu();
 						while (DXInput.isKeyHeldDown(Key.Escape) || DXInput.isJSButtonHeldDown())
 							Thread.Sleep(10);
 						break;
@@ -5218,6 +5221,9 @@ weapon.firingRange);
 
 		private void doTraining()
 		{
+			// The spoken tutorial runs these same stages, with its own steps and hints (AircraftTutorial.cs).
+			if (TDV.Tutorial.TutorialSession.active && !isAI && tutorialTick())
+				return;
 			if (currentStage == TrainingStages.turnedOnAfterburners) {
 				completedTrainingStage = DSound.isPlaying(afFlame);
 			}
@@ -5526,6 +5532,10 @@ weapon.firingRange);
 		{
 			if (saidInstructions)
 				return;
+			if (TDV.Tutorial.TutorialSession.active) {
+				speakStage();
+				return;
+			}
 			if (String.IsNullOrEmpty(trainingNames[(int)currentStage]))
 				return;
 			String mask = trainingNames[(int)currentStage] + "*.ogg";
@@ -5547,6 +5557,11 @@ weapon.firingRange);
 		{
 			if (incorrectCommand)
 				return;
+			if (TDV.Tutorial.TutorialSession.active) {
+				speakIncorrect();
+				incorrectCommand = true;
+				return;
+			}
 			Common.playUntilKeyPress(DSound.SoundPath + "/tir.ogg");
 			playTrainingMessage(DSound.SoundPath + String.Format("/i_{0}_{1}.ogg", trainingNames[(int)currentStage], (DXInput.isJSEnabled()) ? "j" : "k"));
 			incorrectCommand = true;

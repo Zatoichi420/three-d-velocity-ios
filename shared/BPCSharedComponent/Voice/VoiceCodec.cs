@@ -22,7 +22,7 @@ namespace BPCSharedComponent.Voice
 	{
 		public const int SampleRate = 16000;
 		public const int FrameSamples = SampleRate / 50; // 20 ms
-		public const int FramesPerPacket = 3;
+		public const int FramesPerPacket = 2; // 40 ms a packet: less waiting before the first one goes out
 		public const int Bitrate = 20000;
 		public const int MaxFrameBytes = 1275;
 	}
@@ -97,18 +97,30 @@ namespace BPCSharedComponent.Voice
 
 	/// <summary>
 	/// Plays one person's voice: decodes their frames and feeds them to a sound stream, keeping a little
-	/// in hand (100 ms at first, more if the network turns out to be uneven, up to 300 ms) so that uneven
-	/// arrival over the network doesn't cut the sound up.
+	/// in hand so that uneven arrival over the network doesn't cut the sound up.
+	///
+	/// How much it keeps in hand adapts to the connection: it measures how unevenly packets arrive and keeps
+	/// a bit more than that (60 to 300 ms), more again whenever the voice runs dry, and slowly less while the
+	/// connection is steady. If too much piles up (a burst after the network stalled), it skips ahead so the
+	/// voice doesn't stay behind for the rest of the sentence.
 	/// </summary>
 	public sealed class VoicePlayer : IDisposable
 	{
-		/// <summary>How long to collect before starting to play, at first.</summary>
+		/// <summary>How much to keep in hand at first.</summary>
 		public const int StartDelayMs = 100;
-		/// <summary>How much longer to collect each time the voice runs dry while someone is talking.</summary>
+		/// <summary>The least it keeps in hand.</summary>
+		public const int MinDelayMs = 60;
+		/// <summary>How much more to keep in hand each time the voice runs dry while someone is talking.</summary>
 		public const int DelayStepMs = 40;
-		/// <summary>The longest it will collect before playing.</summary>
+		/// <summary>The most it keeps in hand.</summary>
 		public const int MaxDelayMs = 300;
-		/// <summary>If more than this much is waiting (the network caught up in a burst), the oldest is dropped.</summary>
+		/// <summary>When more than this much beyond the cushion is waiting, it skips ahead.</summary>
+		public const int CatchUpMs = 120;
+		/// <summary>Plays what it has, even short of the cushion, once nothing more has come for this long.</summary>
+		public const int FlushAfterMs = 100;
+		/// <summary>The length of one decoded piece.</summary>
+		public const int FrameMs = 20;
+		/// <summary>If more than this much is waiting, everything is dropped (a safety net).</summary>
 		public const int MaxQueuedFrames = 25; // 500 ms
 		/// <summary>A gap this long ends a stretch of talking, so the next one starts fresh.</summary>
 		public const int SilenceMs = 400;
@@ -144,6 +156,9 @@ namespace BPCSharedComponent.Voice
 		private readonly object sync = new object();
 		private bool playing;
 		private int delayMs = StartDelayMs; // Grows when the network is uneven, shrinks again when it settles.
+		private double jitterMs; // A running estimate of how unevenly packets arrive.
+		private DateTime previousArrival;
+		private ushort previousSequence;
 		private ushort expected; // The sequence number of the next packet.
 		private DateTime firstArrival, lastArrival;
 		private bool disposed;
@@ -180,14 +195,14 @@ namespace BPCSharedComponent.Voice
 			lock (sync) {
 				if (disposed)
 					return;
-				if ((now - lastArrival).TotalMilliseconds > SilenceMs) {
-					// A new stretch of talking. Ease the cushion back down a little, in case the network has settled.
+				bool newStretch = (now - lastArrival).TotalMilliseconds > SilenceMs;
+				if (newStretch) {
+					// A new stretch of talking.
 					stream.StopAndFlush();
 					playing = false;
 					decoder.ResetState();
 					firstArrival = now;
 					expected = sequence;
-					delayMs = Math.Max(StartDelayMs, delayMs - DelayStepMs / 2);
 				} else if (playing && stream.BuffersQueued == 0) {
 					// Ran dry in the middle of someone talking: the network was late. Playing each packet the moment it
 					// arrives would chop the voice into bits, so collect a bigger cushion first, as at the start.
@@ -200,9 +215,23 @@ namespace BPCSharedComponent.Voice
 				if (missing < 0)
 					return; // Arrived late, after the packets that followed it, or twice.
 				expected = (ushort)(sequence + 1);
+				int packetMs = Math.Max(1, frames.Count) * FrameMs;
+				if (!newStretch) {
+					// How far this packet's arrival is from when it should have come, judging by the one before.
+					double gap = (now - previousArrival).TotalMilliseconds;
+					double should = (ushort)(sequence - previousSequence) * packetMs;
+					jitterMs += (Math.Abs(gap - should) - jitterMs) / 8;
+				}
+				previousArrival = now;
+				previousSequence = sequence;
 				lastArrival = now;
+				int target = Math.Clamp(packetMs + (int)(3 * jitterMs), MinDelayMs, MaxDelayMs);
+				if (target > delayMs)
+					delayMs = target;
+				else if (delayMs > target)
+					delayMs--; // About 25 ms less a second while the connection is steady.
 				if (stream.BuffersQueued + frames.Count > MaxQueuedFrames) {
-					// Too far behind: skip ahead rather than lag further.
+					// Far too far behind: start again from here.
 					stream.StopAndFlush();
 					playing = false;
 					firstArrival = now;
@@ -210,7 +239,7 @@ namespace BPCSharedComponent.Voice
 				List<byte[]> pieces = new List<byte[]>(frames.Count);
 				if (missing > 0 && missing <= 3) {
 					// Lost on the way: let Opus fill the gap with a smooth guess instead of a click.
-					for (int i = 0; i < missing * VoiceFormat.FramesPerPacket; i++) {
+					for (int i = 0; i < missing * frames.Count; i++) {
 						int concealed = decoder.Decode(ReadOnlySpan<byte>.Empty, pcm, VoiceFormat.FrameSamples, false);
 						if (concealed > 0) {
 							ApplyGain(pcm, concealed, gain);
@@ -234,6 +263,15 @@ namespace BPCSharedComponent.Voice
 					Buffer.BlockCopy(pcm, 0, piece, 0, piece.Length);
 					pieces.Add(piece);
 				}
+				if (playing) {
+					// A burst after the network stalled leaves the voice behind for the rest of the sentence,
+					// since it only ever plays at normal speed. Skip ahead to a normal cushion instead.
+					int queuedMs = (stream.BuffersQueued + pieces.Count) * FrameMs;
+					if (queuedMs > delayMs + CatchUpMs) {
+						int skip = Math.Min(pieces.Count, (queuedMs - delayMs) / FrameMs);
+						pieces.RemoveRange(0, skip);
+					}
+				}
 				if (pieces.Count > 0)
 					stream.Submit(pieces);
 				Tick(now);
@@ -253,7 +291,9 @@ namespace BPCSharedComponent.Voice
 			lock (sync) {
 				if (disposed || playing)
 					return;
-				if (stream.BuffersQueued > 0 && (now - firstArrival).TotalMilliseconds >= delayMs) {
+				int queued = stream.BuffersQueued;
+				// Start once there's a full cushion, or once nothing more is coming (a short word).
+				if (queued > 0 && (queued * FrameMs >= delayMs || (now - lastArrival).TotalMilliseconds >= FlushAfterMs)) {
 					stream.Start();
 					playing = true;
 				}

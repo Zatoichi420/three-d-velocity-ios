@@ -47,7 +47,8 @@ namespace TDV
 		private static volatile bool running;
 		private static ulong token;
 		private static UdpClient udp;
-		private static DateTime lastUdpReply = DateTime.MinValue, lastHello = DateTime.MinValue;
+		private static DateTime lastUdpReply = DateTime.MinValue, lastHello = DateTime.MinValue, startedAt;
+		private static bool warnedNoUdp;
 		private static ushort sequence;
 		private static readonly ConcurrentDictionary<String, VoicePlayer> talkers = new ConcurrentDictionary<String, VoicePlayer>();
 		private static IStreamVoice cues;
@@ -83,6 +84,7 @@ namespace TDV
 				sequence = 0;
 				lastUdpReply = DateTime.MinValue;
 				lastHello = DateTime.MinValue;
+				startedAt = DateTime.UtcNow;
 				try {
 					udp = new UdpClient(server.AddressFamily);
 					udp.Connect(server);
@@ -203,6 +205,7 @@ namespace TDV
 			while (running) {
 				try {
 					sendHelloIfDue();
+					warnIfNoUdp();
 					// In a chat room nothing else reads the keyboard (the menus and the plane do everywhere else),
 					// so read it here, or push-to-talk would never see the key go down.
 					if (Interaction.inChat)
@@ -327,6 +330,19 @@ namespace TDV
 			writeFrames(pw, frames);
 			pw.Flush();
 			Client.sendData(CSCommon.buildCMDString(CSCommon.cmd_voice, payload));
+		}
+
+		/// <summary>
+		/// Voice over the game connection works but lags and stutters whenever the connection is busy, so say once
+		/// (per run of the game) if UDP hasn't got through 20 seconds after connecting.
+		/// </summary>
+		private static void warnIfNoUdp()
+		{
+			if (warnedNoUdp || usingUdp || DateTime.UtcNow - startedAt < TimeSpan.FromSeconds(20))
+				return;
+			warnedNoUdp = true;
+			System.Diagnostics.Trace.WriteLine("Voice chat: no UDP reply from the server; using the game connection.");
+			SapiSpeech.speak("Voice chat can't reach the server over UDP, so it is going through the game connection and may lag. The server needs its game port open for UDP as well as TCP.", SapiSpeech.SpeakFlag.none);
 		}
 
 		/// <summary>

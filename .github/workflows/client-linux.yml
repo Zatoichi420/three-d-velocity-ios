@@ -13,6 +13,7 @@ on:
       - 'linux/**'
       - 'tests/UpdaterTests/**'
       - 'tests/GameRulesTests/**'
+      - 'tests/TutorialTests/**'
       - 'tests/NetTests/**'
       - 'tests/BotSafetyTests/**'
       - '.github/workflows/client-linux.yml'
@@ -24,6 +25,7 @@ on:
       - 'linux/**'
       - 'tests/UpdaterTests/**'
       - 'tests/GameRulesTests/**'
+      - 'tests/TutorialTests/**'
       - 'tests/NetTests/**'
       - 'tests/BotSafetyTests/**'
       - '.github/workflows/client-linux.yml'
@@ -77,6 +79,11 @@ jobs:
       - name: Match rule tests
         if: matrix.rid == 'linux-x64'
         run: dotnet run --project tests/GameRulesTests -c Release
+
+      # The spoken tutorial: key names, lesson text with the player's own controls, hint timing, compass sums.
+      - name: Tutorial tests
+        if: matrix.rid == 'linux-x64'
+        run: dotnet run --project tests/TutorialTests -c Release
 
       # Encrypted connections: the server's own key, remembering keys, warnings, older servers, packet limits.
       - name: Network tests
