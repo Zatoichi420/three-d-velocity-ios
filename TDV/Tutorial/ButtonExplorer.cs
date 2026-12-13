@@ -225,6 +225,10 @@ namespace TDV.Tutorial
 					case Key.F5: return "say your damage";
 					case Key.Tab: return "status menu: press Tab, then a letter, such as S for speed, A for altitude, C for course, F for fuel, E for turn rate. Press Tab twice for your target's status";
 					case Key.F12: return "repeat the instruction, in the tutorial";
+					case Key.Backslash: return "push to talk: hold it to talk to the other players in voice chat, in online games";
+					case Key.T: return "in a hand-to-hand fight, say your opponent's health";
+					case Key.H: return "in a hand-to-hand fight, say your health";
+					case Key.L: return "while spectating an online game, choose which player to follow";
 					case Key.Return: return "choose, in menus";
 				}
 			}

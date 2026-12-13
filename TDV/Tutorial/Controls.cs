@@ -298,7 +298,7 @@ namespace TDV.Tutorial
 			{ "increaseVoiceVolume", "voice chat louder" },
 			{ "decreaseVoiceVolume", "voice chat quieter" },
 			{ "keyHelp", "say what your last few key presses did" },
-			{ "repeatAnnouncement", "repeat recent announcements" }
+			{ "repeatAnnouncement", "repeat recent announcements; in the tutorial, the last instruction first" }
 		};
 
 		/// <summary>

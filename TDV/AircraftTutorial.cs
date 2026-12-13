@@ -105,7 +105,7 @@ namespace TDV
 			}
 			if (tutorialRepeat) {
 				tutorialRepeat = false;
-				say(lastTutorialText ?? stageText(currentStage));
+				sayAgain(lastTutorialText ?? Controls.fill(stageText(currentStage) ?? ""));
 				tutorialTimer.reset(now);
 			}
 			// The keyboard pulls through the loop by itself, so the recorded training said nothing here.
@@ -173,6 +173,37 @@ namespace TDV
 			return 1;
 		}
 
+		private long lastTutorialRepeatPress = long.MinValue;
+
+		/// <summary>
+		/// The repeat key (Backspace) in the tutorial: the first press repeats the last instruction or hint,
+		/// and pressing again soon after goes back through the flight's other announcements as usual.
+		/// Returns true if this press was taken for the instruction.
+		/// </summary>
+		private bool tutorialRepeatKey()
+		{
+			long now = Environment.TickCount64;
+			bool again = now - lastTutorialRepeatPress < AnnouncementLog.StepBackWindowMs;
+			lastTutorialRepeatPress = now;
+			if (again || lastTutorialText == null)
+				return false;
+			tutorialRepeat = true;
+			return true;
+		}
+
+		/// <summary>
+		/// Says an instruction again. It's already in the announcement log, so it isn't added twice.
+		/// </summary>
+		private void sayAgain(string text)
+		{
+			if (string.IsNullOrEmpty(text))
+				return;
+			using (AnnouncementLog.quiet()) {
+				SapiSpeech.purge();
+				SapiSpeech.speak(text, SapiSpeech.SpeakFlag.interruptable);
+			}
+		}
+
 		private void say(string text)
 		{
 			text = Controls.fill(text);
@@ -216,7 +247,7 @@ namespace TDV
 			}
 			if (tutorialRepeat) {
 				tutorialRepeat = false;
-				say(lastTutorialText);
+				sayAgain(lastTutorialText);
 				tutorialTimer.reset(now);
 			}
 			bool skip = tutorialSkipStep;
@@ -395,7 +426,7 @@ namespace TDV
 				new TutorialStep {
 					text = "Welcome to the 3D Velocity tutorial. You'll learn to fly with your {device}. You're sitting in your jet at the end of the runway, "
 						+ "and in the tutorial nobody can shoot you down. While I'm talking the flight waits for me. Any time, press {optionsMenu} for the tutorial menu, "
-						+ "to hear an instruction again or skip a step or a lesson. On the keyboard, F12 repeats the last instruction. If you seem stuck, I'll give you a hint."
+						+ "to hear an instruction again or skip a step or a lesson. {repeatAnnouncement} repeats the last instruction; press it again quickly to go back through earlier announcements. F12 repeats it too. If you seem stuck, I'll give you a hint."
 				},
 				new TutorialStep {
 					text = "First, pause the game with {pauseGame}, then press it again to carry on.",
@@ -404,7 +435,7 @@ namespace TDV
 				},
 				new TutorialStep {
 					text = "You can change volumes at any time. Music: {decreaseMusicVolume} and {increaseMusicVolume}. Game sounds: {decreaseSoundVolume} and {increaseSoundVolume}. "
-						+ "Voice chat: {decreaseVoiceVolume} and {increaseVoiceVolume}. {stopSAPI} stops the game's own voice."
+						+ "Voice chat: {decreaseVoiceVolume} and {increaseVoiceVolume}. In online games, hold Backslash to talk to the other players. {stopSAPI} stops the game's own voice."
 				},
 				new TutorialStep {
 					text = "The game tells you about your jet when you ask. Ask for your altitude now with {status:altitude}.",

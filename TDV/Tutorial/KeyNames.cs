@@ -46,6 +46,7 @@ namespace TDV.Tutorial
 				case Key.Apostrophe: return "Apostrophe";
 				case Key.Grave: return "Grave accent";
 				case Key.Backslash: return "Backslash";
+				case Key.Oem102: return "the extra key next to Left Shift";
 				case Key.Comma: return "Comma";
 				case Key.Period: return "Period";
 				case Key.Slash: return "Slash";

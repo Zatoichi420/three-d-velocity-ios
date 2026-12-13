@@ -4062,7 +4062,9 @@ weapon.firingRange);
 						speakKeyHelp();
 						break;
 					case Action.repeatAnnouncement:
-						repeatAnnouncement();
+						// In the tutorial the first press repeats the instruction (AircraftTutorial.cs).
+						if (!(TDV.Tutorial.TutorialSession.active && Options.mode == Options.Modes.training && !isAI && tutorialRepeatKey()))
+							repeatAnnouncement();
 						break;
 					case Action.decreaseMusicVolume:
 						Common.decreaseMusicVolume();
