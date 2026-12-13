@@ -80,8 +80,9 @@ namespace TDV
 		{
 			StringBuilder s = new StringBuilder();
 			s.Append("Strike mission: ").Append(spec.name).Append(". ");
-			if (spec.briefing.Length > 0)
-				s.Append(endSentence(spec.briefing)).Append(' ');
+			String text = spec.briefing.Length > 0 ? spec.briefing : StrikeEditorPresets.autoBriefing(spec);
+			if (text.Length > 0)
+				s.Append(endSentence(text)).Append(' ');
 			s.Append(goalText(spec)).Append(' ');
 			if (spec.night)
 				s.Append($"It's night, so your radar only picks things up within {(int)NightRadarMiles} miles. ");

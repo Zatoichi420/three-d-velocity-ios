@@ -129,6 +129,40 @@ static class Program
 		check("Carrier loss summary", StrikeRules.summary(defend, Outcome.carrierReached, 1, TimeSpan.Zero).StartsWith("Mission failed: an attacker reached the carrier."));
 		check("Wave text", StrikeRules.waveText(m.placements[4]) == "Radar contact: 2 fighters inbound, course 20 from the runway, 25 miles.");
 
+		// The editor's descriptions and checks.
+		StrikeMissionSpec.Placement g = new StrikeMissionSpec.Placement { kind = Kind.sam, count = 4, course = 10, miles = 18, spread = 1.5f };
+		check("A group is described", StrikeEditorPresets.describe(g) == "4 SAM batteries, course 10, 18 miles, spread 1.5 miles");
+		check("Patrol, attack and arrival are described", StrikeEditorPresets.describe(new StrikeMissionSpec.Placement { kind = Kind.tank, count = 1, course = 0, miles = 1, patrol = 2, after = 1 })
+			== "1 tank, course 0, 1 mile, patrolling 2 miles, arriving after 1 minute");
+		StrikeMissionSpec ed = new StrikeMissionSpec { name = "Mine" };
+		check("An empty mission can't be saved, and says why", StrikeEditorPresets.problem(ed) != null && StrikeEditorPresets.problem(ed).Contains("no enemies"));
+		ed.placements.Add(g);
+		check("With enemies it can", StrikeEditorPresets.problem(ed) == null);
+		ed.goal = StrikeMissionSpec.Goal.defend;
+		check("Defend without a carrier can't", StrikeEditorPresets.problem(ed) != null);
+		ed.placements.Add(new StrikeMissionSpec.Placement { kind = Kind.carrier, course = 45, miles = 12 });
+		ed.placements.Add(new StrikeMissionSpec.Placement { kind = Kind.battleship, count = 2, course = 60, miles = 20, attacks = true, after = 2 });
+		check("Defend with a carrier can", StrikeEditorPresets.problem(ed) == null);
+		String auto = StrikeEditorPresets.autoBriefing(ed);
+		check("The game writes a briefing from the objects (" + auto + ")", auto.Contains("4 SAM batteries 18 miles out on course 10")
+			&& auto.Contains("Expect more: 2 battleships 20 miles out on course 60 after 2 minutes") && auto.Contains("carrier is at anchor 12 miles out on course 45"));
+		check("A mission with no briefing uses it", StrikeRules.briefing(ed, null, null).Contains("Enemy forces"));
+		String sum = StrikeEditorPresets.summary(ed);
+		check("The whole mission is read out", sum.StartsWith("Mine, easy. Goal: defend the carrier. Time limit: none.") && sum.Contains("7 objects:"));
+		bool allPresetsSave = true;
+		foreach (StrikeMissionSpec.Kind k in StrikeEditorPresets.Kinds)
+			foreach (int c in StrikeEditorPresets.Counts)
+				foreach (KeyValuePair<String, int> d in StrikeEditorPresets.Directions)
+					foreach (float dist in StrikeEditorPresets.Distances) {
+						if (k == Kind.carrier && c > 1)
+							continue;
+						StrikeMissionSpec t = new StrikeMissionSpec { name = "T" };
+						t.placements.Add(new StrikeMissionSpec.Placement { kind = Kind.sam, course = 0, miles = 5 });
+						t.placements.Add(new StrikeMissionSpec.Placement { kind = k, count = c, course = d.Value, miles = dist, spread = 5 });
+						allPresetsSave &= StrikeEditorPresets.problem(t) == null;
+					}
+		check("Every choice the editor offers makes a mission that saves and loads", allPresetsSave);
+
 		// Every mission that comes with the game reads, and is sensible.
 		Assembly a = typeof(Program).Assembly;
 		int count = 0;

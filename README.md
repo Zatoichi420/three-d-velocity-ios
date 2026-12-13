@@ -110,7 +110,7 @@ The first release of this version is v1.1.0. Each release's notes are on the [Re
 **Learning and help**
 
 * Practice range (under Mode selection): three slow target jets fly the circuit and never fire back, so you can practise locking on and shooting before facing real computer pilots. At the end the game tells you how many you hit and how long it took.
-* Strike missions (under Mode selection): short missions against ground targets, ships, choppers and fighters, with a spoken briefing at the start and a spoken result at the end. Seven come with the game, from easy to very hard, including clearing SAM sites, stopping a tank column, an intercept, defending the carrier and a night strike. You can also write your own (see [Strike mission files](#strike-mission-files)).
+* Strike missions (under Mode selection): short missions against ground targets, ships, choppers and fighters, with a spoken briefing at the start and a spoken result at the end. Seven come with the game, from easy to very hard, including clearing SAM sites, stopping a tank column, an intercept, defending the carrier and a night strike. You can make your own with the spoken mission editor and share them as files (see [Strike mission files](#strike-mission-files)).
 * Key help: press H in flight to hear what the last few keys you pressed do, such as "Space: fire the selected weapon".
 * What just happened: press Backspace in flight to hear the last announcement again. Keep pressing to go further back.
 
@@ -392,6 +392,8 @@ Settings, in the main menu, has:
 In flight, the options menu (O) has the announcement settings, Realistic flight on or off, and in Mission mode, Save game and Load game.
 
 ## Strike mission files
+
+The easiest way to make a mission is the **Mission editor**, at the end of the Strike missions list. It's all menus: add enemies by choosing what they are, how many, which way and how far from the runway, how spread out, what tanks and ships do (stay, patrol, or attack the carrier) and when they arrive. Then set the goal, time limit, night and difficulty, hear the whole mission read back, and save it (or save and fly it straight away). If you don't write a briefing, the game makes one from what's in the mission. The editor can also change any mission (the game's own are saved as your copy) and delete yours.
 
 Strike missions are plain text files ending in `.tdvm`. To add one, put the file in the `missions` folder inside the game's data folder (Strike missions, then "Where to put mission files", says the exact place on your computer) and it shows up in the list. To share a mission, send someone the file.
 

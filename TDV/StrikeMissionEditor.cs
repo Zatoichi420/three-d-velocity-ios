@@ -1,0 +1,371 @@
+/* This source is provided under the GNU AGPLv3  license. You are free to modify and distribute this source and any containing work (such as sound files) provided that:
+* - You make available complete source code of modifications, even if the modifications are part of a larger project, and make the modified work available under the same license (GNU AGPLv3).
+* - You include all copyright and license notices on the modified source.
+* - You state which parts of this source were changed in your work
+* Note that containing works (such as SharpDX) may be available under a different license.
+* Copyright (C) Munawar Bijani
+*/
+using System;
+using System.Collections.Generic;
+using System.IO;
+using P = TDV.StrikeEditorPresets;
+
+namespace TDV
+{
+	/// <summary>
+	/// The spoken mission editor, under Strike missions: build a mission from menus of preset choices (what, how
+	/// many, which way, how far, how spread out, when it arrives), hear it back, and save it as a mission file in
+	/// data/missions, where it can be flown or sent to someone else.
+	/// </summary>
+	public static class StrikeMissionEditor
+	{
+		/// <summary>
+		/// The editor's first menu: make a new mission, change one, or delete one of your own.
+		/// Returns a mission to fly now, or null.
+		/// </summary>
+		public static StrikeMissionSpec run()
+		{
+			while (true) {
+				int c = Common.GenerateMenu("Mission editor. Missions you make are saved as files in " + StrikeMission.userFolder + ".",
+					new[] { "Make a new mission", "Change a mission (the game's own are saved as your copy)", "Delete one of your missions" });
+				if (c < 0)
+					return null;
+				StrikeMissionSpec fly = null;
+				if (c == 0)
+					fly = edit(new StrikeMissionSpec { name = "" }, null);
+				else if (c == 1) {
+					StrikeMissionSpec m = pick("Which mission do you want to change?", true, out String path);
+					if (m != null)
+						fly = edit(m, path);
+				} else
+					deleteOne();
+				if (fly != null)
+					return fly;
+			}
+		}
+
+		private static StrikeMissionSpec pick(String intro, bool includeBuiltIn, out String path)
+		{
+			path = null;
+			List<StrikeMissionSpec> list = includeBuiltIn ? StrikeMission.builtIn() : new List<StrikeMissionSpec>();
+			int ownStart = list.Count;
+			list.AddRange(StrikeMission.userMissions(null));
+			if (list.Count == 0) {
+				say("You haven't made any missions yet.");
+				return null;
+			}
+			String[] items = new String[list.Count];
+			for (int i = 0; i < list.Count; i++)
+				items[i] = list[i].name + (i >= ownStart ? ", your mission" : ", comes with the game");
+			int c = Common.GenerateMenu(intro, items);
+			if (c < 0)
+				return null;
+			if (c >= ownStart)
+				path = list[c].source;
+			return list[c];
+		}
+
+		private static void deleteOne()
+		{
+			StrikeMissionSpec m = pick("Which of your missions do you want to delete?", false, out String path);
+			if (m == null || path == null)
+				return;
+			if (Common.GenerateMenu("Delete " + m.name + "? This can't be undone.", new[] { "No", "Yes, delete it" }) != 1)
+				return;
+			try {
+				File.Delete(path);
+				say(m.name + " deleted.");
+			} catch (Exception e) {
+				say("Couldn't delete it: " + e.Message);
+			}
+		}
+
+		/// <summary>
+		/// The menu for one mission. <paramref name="path"/> is the file it was read from, or null for a new mission
+		/// or a copy of one of the game's own. Returns the mission if the player chose to save and fly it.
+		/// </summary>
+		private static StrikeMissionSpec edit(StrikeMissionSpec m, String path)
+		{
+			bool changed = false;
+			int pos = 0;
+			if (m.name.Length == 0) {
+				String n = ask("Name the mission.", "");
+				if (n == null)
+					return null;
+				m.name = n;
+				changed = true;
+			}
+			while (true) {
+				String[] items = {
+					"Hear the whole mission",
+					"Add enemies or the carrier",
+					"Objects: " + m.objectCount + ". Change or remove one",
+					"Goal: " + (m.goal == StrikeMissionSpec.Goal.defend ? "defend the carrier" : "destroy every enemy"),
+					"Time limit: " + P.minutes(m.timeLimit),
+					"Night: " + (m.night ? "yes, short radar" : "no"),
+					"Difficulty: " + P.difficultyName(m.difficulty),
+					"Name: " + m.name,
+					"Briefing: " + (m.briefing.Length > 0 ? m.briefing : "written by the game from the objects"),
+					"Success message: " + (m.success.Length > 0 ? m.success : "none"),
+					"Failure message: " + (m.failure.Length > 0 ? m.failure : "none"),
+					"Save",
+					"Save and fly it now"
+				};
+				int c = Common.GenerateMenu("Editing " + m.name + ".", items, pos);
+				if (c < 0) {
+					if (!changed || Common.GenerateMenu("Leave without saving your changes?", new[] { "No, keep editing", "Yes, leave" }) == 1)
+						return null;
+					continue;
+				}
+				pos = c;
+				switch (c) {
+					case 0:
+						say(P.summary(m));
+						break;
+					case 1:
+						changed |= addGroup(m);
+						break;
+					case 2:
+						changed |= changeObjects(m);
+						break;
+					case 3:
+						m.goal = m.goal == StrikeMissionSpec.Goal.destroy ? StrikeMissionSpec.Goal.defend : StrikeMissionSpec.Goal.destroy;
+						changed = true;
+						if (m.goal == StrikeMissionSpec.Goal.defend && !m.hasCarrier)
+							say("A defend mission needs a carrier. Add one under Add enemies or the carrier.");
+						break;
+					case 4: {
+							int t = choose("Time limit. In a destroy mission, running out of time loses. In a defend mission, holding out until then wins.",
+								P.TimeLimits, P.minutes, m.timeLimit);
+							if (t >= 0) {
+								m.timeLimit = P.TimeLimits[t];
+								changed = true;
+							}
+							break;
+						}
+					case 5:
+						m.night = !m.night;
+						changed = true;
+						break;
+					case 6: {
+							int d = Common.GenerateMenu("Difficulty. The mission list is sorted by it.",
+								new[] { P.difficultyName(1), P.difficultyName(2), P.difficultyName(3), P.difficultyName(4), P.difficultyName(5) }, m.difficulty - 1);
+							if (d >= 0) {
+								m.difficulty = d + 1;
+								changed = true;
+							}
+							break;
+						}
+					case 7: {
+							String n = ask("Name", m.name);
+							if (n != null) {
+								m.name = n;
+								changed = true;
+							}
+							break;
+						}
+					case 8:
+						changed |= askText("Briefing, said at the start. Leave it empty for the game to write one.", ref m.briefing);
+						break;
+					case 9:
+						changed |= askText("Said when the mission is won. Can be empty.", ref m.success);
+						break;
+					case 10:
+						changed |= askText("Said when the mission is lost. Can be empty.", ref m.failure);
+						break;
+					case 11:
+					case 12: {
+							String saved = save(m, ref path);
+							if (saved == null)
+								break;
+							changed = false;
+							if (c == 12)
+								return StrikeMissionSpec.parse(File.ReadAllText(saved));
+							break;
+						}
+				}
+			}
+		}
+
+		/// <summary>Adds one line of objects, step by step. Returns true if something was added.</summary>
+		private static bool addGroup(StrikeMissionSpec m)
+		{
+			List<StrikeMissionSpec.Kind> kinds = new List<StrikeMissionSpec.Kind>(P.Kinds);
+			if (m.hasCarrier)
+				kinds.Remove(StrikeMissionSpec.Kind.carrier);
+			String[] kindItems = kinds.ConvertAll(P.kindDescription).ToArray();
+			int k = Common.GenerateMenu("What do you want to add?", kindItems);
+			if (k < 0)
+				return false;
+			StrikeMissionSpec.Placement p = new StrikeMissionSpec.Placement { kind = kinds[k] };
+			if (p.kind != StrikeMissionSpec.Kind.carrier) {
+				int n = choose("How many?", P.Counts, x => x.ToString(), 1);
+				if (n < 0)
+					return false;
+				p.count = P.Counts[n];
+			}
+			String[] dirs = Array.ConvertAll(P.Directions, d => d.Key);
+			int dir = Common.GenerateMenu("Which way from the runway?", dirs);
+			if (dir < 0)
+				return false;
+			p.course = P.Directions[dir].Value;
+			int dist = choose("How far from the runway?", P.Distances, P.miles, 20);
+			if (dist < 0)
+				return false;
+			p.miles = P.Distances[dist];
+			if (p.count > 1) {
+				String[] spreadItems = new String[P.Spreads.Length + 1];
+				spreadItems[0] = "All in one spot";
+				for (int i = 0; i < P.Spreads.Length; i++)
+					spreadItems[i + 1] = "In a circle " + P.miles(P.Spreads[i]) + " out";
+				int s = Common.GenerateMenu("How spread out?", spreadItems, 3);
+				if (s < 0)
+					return false;
+				p.spread = s == 0 ? 0f : P.Spreads[s - 1];
+			}
+			if (p.kind == StrikeMissionSpec.Kind.tank || p.kind == StrikeMissionSpec.Kind.battleship) {
+				List<String> moves = new List<String> { "Stay where they are" };
+				foreach (float pr in P.Patrols)
+					moves.Add("Patrol a square " + P.miles(pr) + " across");
+				if (m.hasCarrier)
+					moves.Add("Head for the carrier and attack it");
+				int mv = Common.GenerateMenu("What do they do?", moves.ToArray());
+				if (mv < 0)
+					return false;
+				if (mv >= 1 && mv <= P.Patrols.Length)
+					p.patrol = P.Patrols[mv - 1];
+				else if (mv > P.Patrols.Length)
+					p.attacks = true;
+			}
+			if (p.kind != StrikeMissionSpec.Kind.carrier) {
+				int a = choose("When do they arrive?", P.Arrivals, x => x == 0 ? "There from the start" : "After " + P.minutes(x), 0);
+				if (a < 0)
+					return false;
+				p.after = P.Arrivals[a];
+			}
+			m.placements.Add(p);
+			String problem = P.problem(m);
+			if (problem != null && (problem.Contains("objects; the most") || problem.Contains("Line"))) {
+				m.placements.Remove(p);
+				say("Not added: " + problem);
+				return false;
+			}
+			say("Added " + P.describe(p) + ".");
+			return true;
+		}
+
+		/// <summary>Lists the objects; picking one offers to remove it or add another like it.</summary>
+		private static bool changeObjects(StrikeMissionSpec m)
+		{
+			if (m.placements.Count == 0) {
+				say("There are no objects yet.");
+				return false;
+			}
+			String[] items = m.placements.ConvertAll(P.describe).ToArray();
+			int c = Common.GenerateMenu("Objects. Choose one to remove or copy it.", items);
+			if (c < 0)
+				return false;
+			StrikeMissionSpec.Placement p = m.placements[c];
+			int a = Common.GenerateMenu(P.describe(p) + ".", new[] { "Remove", "Copy it, then change the copy's direction", "Back" });
+			if (a == 0) {
+				m.placements.RemoveAt(c);
+				if (p.kind == StrikeMissionSpec.Kind.carrier)
+					foreach (StrikeMissionSpec.Placement q in m.placements)
+						q.attacks = false; // nothing left to attack
+				say("Removed.");
+				return true;
+			}
+			if (a == 1) {
+				if (p.kind == StrikeMissionSpec.Kind.carrier) {
+					say("There can only be one carrier.");
+					return false;
+				}
+				String[] dirs = Array.ConvertAll(P.Directions, d => d.Key);
+				int dir = Common.GenerateMenu("Which way from the runway for the copy?", dirs);
+				if (dir < 0)
+					return false;
+				StrikeMissionSpec.Placement copy = new StrikeMissionSpec.Placement {
+					kind = p.kind, count = p.count, miles = p.miles, spread = p.spread, patrol = p.patrol,
+					attacks = p.attacks, after = p.after, course = P.Directions[dir].Value
+				};
+				m.placements.Add(copy);
+				if (P.problem(m) != null && P.problem(m).Contains("objects; the most")) {
+					m.placements.Remove(copy);
+					say("Not added: " + P.problem(m));
+					return false;
+				}
+				say("Added " + P.describe(copy) + ".");
+				return true;
+			}
+			return false;
+		}
+
+		/// <summary>Saves the mission in data/missions. Returns the file it was saved to, or null if it wasn't saved.</summary>
+		private static String save(StrikeMissionSpec m, ref String path)
+		{
+			String problem = P.problem(m);
+			if (problem != null) {
+				say("Can't save yet. " + problem);
+				return null;
+			}
+			try {
+				Directory.CreateDirectory(StrikeMission.userFolder);
+				String target = path;
+				if (target == null) {
+					target = Path.Combine(StrikeMission.userFolder, StrikeMissionSpec.fileNameFor(m.name));
+					if (File.Exists(target)
+						&& Common.GenerateMenu("You already have a mission saved as " + Path.GetFileName(target) + ". Replace it?", new[] { "No", "Yes, replace it" }) != 1)
+						return null;
+				}
+				File.WriteAllText(target, m.toText());
+				path = target;
+				m.source = target;
+				say("Saved as " + Path.GetFileName(target) + ". To share it, send that file from " + StrikeMission.userFolder + ".");
+				return target;
+			} catch (Exception e) {
+				say("Couldn't save: " + e.Message);
+				return null;
+			}
+		}
+
+		private static int choose(String intro, float[] values, Func<float, String> name, float current)
+		{
+			String[] items = Array.ConvertAll(values, v => name(v));
+			int at = Math.Max(0, Array.IndexOf(values, current));
+			return Common.GenerateMenu(intro, items, at);
+		}
+
+		private static int choose(String intro, int[] values, Func<int, String> name, int current)
+		{
+			String[] items = Array.ConvertAll(values, v => name(v));
+			int at = Math.Max(0, Array.IndexOf(values, current));
+			return Common.GenerateMenu(intro, items, at);
+		}
+
+		/// <summary>Asks for a line of text. Null if the player pressed Escape or typed nothing.</summary>
+		private static String ask(String label, String current)
+		{
+			SapiSpeech.speak(label + (current.Length > 0 ? ". Now: " + current : ""), SapiSpeech.SpeakFlag.interruptable);
+			String t = Common.mainGUI.receiveInput(current, false, label);
+			if (t == null || Common.mainGUI.inputCanceled || t.Trim().Length == 0)
+				return null;
+			return t.Trim().Replace('\n', ' ').Replace('\r', ' ');
+		}
+
+		/// <summary>Asks for text that may be left empty. Escape keeps what was there.</summary>
+		private static bool askText(String label, ref String value)
+		{
+			SapiSpeech.speak(label + (value.Length > 0 ? " Now: " + value : ""), SapiSpeech.SpeakFlag.interruptable);
+			String t = Common.mainGUI.receiveInput(value, false, label);
+			if (t == null || Common.mainGUI.inputCanceled)
+				return false;
+			value = t.Trim().Replace('\n', ' ').Replace('\r', ' ');
+			return true;
+		}
+
+		private static void say(String text)
+		{
+			SapiSpeech.speak(text, SapiSpeech.SpeakFlag.interruptable);
+		}
+	}
+}

@@ -1011,9 +1011,11 @@ namespace TDV
 				List<String> items = new List<String>();
 				for (int i = 0; i < missions.Count; i++) {
 					StrikeMissionSpec m = missions[i];
-					items.Add(m.name + ", " + difficultyName(m.difficulty) + (i >= ownStart ? ", your mission" : "")
+					items.Add(m.name + ", " + StrikeEditorPresets.difficultyName(m.difficulty) + (i >= ownStart ? ", your mission" : "")
 						+ ". " + StrikeRules.goalText(m));
 				}
+				int editorItem = items.Count;
+				items.Add("Mission editor: make, change or delete missions");
 				int folderItem = items.Count;
 				items.Add("Where to put mission files");
 				String intro = "Strike missions. Choose a mission, or press Escape to go back.";
@@ -1023,25 +1025,20 @@ namespace TDV
 				int choice = Common.GenerateMenu(intro, items.ToArray());
 				if (choice < 0)
 					return null;
-				if (choice < folderItem)
+				if (choice < editorItem)
 					return missions[choice];
+				if (choice == editorItem) {
+					StrikeMissionSpec made = StrikeMissionEditor.run();
+					if (made != null)
+						return made;
+					continue;
+				}
 				try {
 					System.IO.Directory.CreateDirectory(StrikeMission.userFolder);
 				} catch (Exception) {
 				}
 				SapiSpeech.speak("Mission files end in " + StrikeMissionSpec.Extension + ". Put them in " + StrikeMission.userFolder
 					+ ", and they'll be listed here. To share one, send someone the file.", SapiSpeech.SpeakFlag.interruptable);
-			}
-		}
-
-		private static String difficultyName(int d)
-		{
-			switch (d) {
-				case 1: return "easy";
-				case 2: return "medium";
-				case 3: return "hard";
-				case 4: return "very hard";
-				default: return "expert";
 			}
 		}
 
