@@ -25,6 +25,9 @@
   <ItemGroup>
     <Compile Include="..\..\shared\GlobalAssemblyInfo.cs" Link="Properties\GlobalAssemblyInfo.cs" />
     <Compile Include="..\PacketConnection.cs" Link="PacketConnection.cs" />
+    <!-- Race tracks: the same text format and built-in tracks as the game. -->
+    <Compile Include="..\TrackFile.cs" Link="TrackFile.cs" />
+    <EmbeddedResource Include="..\Tracks\*.track" LogicalName="tracks/%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

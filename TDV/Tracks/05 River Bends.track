@@ -1,0 +1,15 @@
+name River Bends
+laps 3
+difficulty medium
+about Follow a winding river: the turns swap from left to right and back.
+straight 3
+left 45
+straight 2
+right 90
+straight 2
+left 90
+straight 2
+right 90
+straight 2
+left 45
+straight 3

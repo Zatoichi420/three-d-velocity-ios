@@ -1,0 +1,26 @@
+name Island Hopper
+laps 3
+difficulty hard
+about Hop between islands: medium straights and turns of every size, both ways.
+straight 3
+right 75
+straight 1.5
+left 30
+straight 2
+right 110
+straight 1
+right 40
+straight 2.5
+left 65
+straight 1
+right 150
+straight 1.5
+left 20
+straight 2
+right 80
+straight 1
+left 50
+straight 2
+right 60
+straight 1.5
+right 10

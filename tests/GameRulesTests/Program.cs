@@ -91,6 +91,8 @@ static class Program
 		check("Odd text never throws", false, threw);
 
 		HelperFeatureTests.run(check);
+		TrackTests.run(check, System.IO.Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "TDV", "Tracks"));
+		RaceRefereeTests.run(check);
 
 		Console.WriteLine(failures == 0 ? "All match rule tests passed." : failures + " match rule test(s) failed.");
 		return failures == 0 ? 0 : 1;

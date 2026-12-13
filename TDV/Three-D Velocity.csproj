@@ -95,6 +95,11 @@
     <EmbeddedResource Include="missions\*.tdvm" LogicalName="missions/%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!-- The built-in race tracks (plain text, see TrackFile.cs), compiled into the game so every build and package has them. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Tracks\*.track" LogicalName="tracks/%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\shared\BPCSharedComponent\BPCSharedComponent.csproj" />
   </ItemGroup>

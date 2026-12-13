@@ -25,6 +25,7 @@ Website: https://dark-inversion.github.io/Three-D-Velocity-Updated/
   * [Game and sound](#game-and-sound)
   * [Online play](#online-play)
   * [Hand-to-hand fights](#hand-to-hand-fights)
+* [Race tracks and the track editor](#race-tracks-and-the-track-editor)
 * [Gamepads and flight sticks](#gamepads-and-flight-sticks)
 * [Settings](#settings)
 * [Strike mission files](#strike-mission-files)
@@ -206,7 +207,7 @@ When the game first starts, it asks whether menus and status messages should use
 
 Menus use the arrow keys, Enter to choose, and Escape to back out. Home and End jump to the top and bottom. Menus wrap around. F6 and F7 lower and raise the music, Shift+F6 and Shift+F7 the game sounds, and Alt+F6 and Alt+F7 voice chat.
 
-The main menu has Start a new game, Load a saved game, Mode selection, Test speakers, Settings, Tutorial and controls, Sound description, and Exit. Under Mode selection you'll find Racing mode, Death match mode, Training mode, Mission mode (the story), Autoplay mode, Multiplayer mode, the Practice range, and Strike missions.
+The main menu has Start a new game, Load a saved game, Mode selection, Test speakers, Settings, Tutorial and controls, Race track editor, Sound description, and Exit. Under Mode selection you'll find Racing mode, Death match mode, Training mode, Mission mode (the story), Autoplay mode, Multiplayer mode, the Practice range, and Strike missions.
 
 **Tutorial and controls** is the best place to start. The game offers it once when it first starts. It has:
 
@@ -331,6 +332,41 @@ Pressing Tab twice announces your locked target's name; then H reads its integri
 ### Hand-to-hand fights
 
 In the story's close-quarters fights, the arrow keys move you, Space punches, holding Left Control grabs your opponent, and letting go of Left Alt throws them. H reads your health and T your opponent's.
+
+## Race tracks and the track editor
+
+In Racing mode you choose the track before the race, or pick Random track. The game has eleven built-in tracks from easy to expert (Training Circuit, Lakeside Oval, Coastal Run, Harbor Figure Eight, River Bends, Mountain Pass, Canyon Run, Hairpin Alley, Island Hopper, Needle Run and Grand Tour), plus the original game's tracks and any you make. The story campaign still races only on the original tracks.
+
+A track is a list of straights and turns. You fly each straight's distance, then the turn signal tells you which way to turn; once you face the new heading, the next piece starts. Turning the wrong way slows you down.
+
+**Race track editor**, on the main menu, makes your own tracks with speech:
+
+* Add a straight (in miles), a left turn or a right turn (in degrees). After each turn you hear which way the track now faces.
+* Type several pieces at once, such as `straight 2, left 45, straight 3`.
+* Read the whole track back, or pick a piece to change, delete, move, or insert another before it.
+* Set the name, the number of laps, the difficulty and a short description.
+* Test fly it alone, or race it against computer jets. Press Escape in flight to come back to the editor.
+* Copy any track, built-in or classic, to make your own version of it.
+
+Your tracks are saved as plain text files in the `tracks` folder inside the game's data folder, so you can also write them by hand or share them. One line per piece:
+
+```
+# Lines starting with # are notes.
+name My Track
+laps 3
+difficulty medium
+about A short loop with one hairpin.
+straight 3
+right 90
+straight 0.5
+right 90
+straight 3
+left 45
+```
+
+**Online races.** On a server that runs races, the hangar's Start a new game menu has Race: pick one of the server's tracks and the number of laps, wait for others to join (or add bots with M), then press Enter to start. The server follows every racer and decides the finishing order and times itself, so a changed game can't claim a win. It says when each racer starts a new lap and who finishes in which place. After you finish, press Escape to go back to the hangar, or stay to hear the others. The race ends when every player has finished or left, or a while after the first finish (half the winner's time, between 90 seconds and 5 minutes). Everyone who raced hears the results, and stats count first place as a win, with valor points for the top places. Tracks a server sends you are kept, so you can race them offline too ("from the server" in the track list). Crashing puts you out of the race.
+
+Only the name line is required. A track starts with a straight of at least 1 mile (for the take off). Straights are 0.5 to 50 miles, turns are whole degrees from 10 to 170 (for a hairpin, use two turns in a row), and laps are 1 to 10. A file with a mistake is left out of the track list, and the editor and track menu say which line is wrong.
 
 ## Gamepads and flight sticks
 
@@ -535,13 +571,15 @@ What it can't catch: a game that ignores the hits on its own plane. Stopping tha
 
 1. Log on to the server with your call sign and a password, which registers it.
 2. Add your call sign to the config file: `admins = YourCallSign` (several are separated by commas), and restart the server. (Or type `makeadmin YourCallSign` in the server window.) A name in `admins` only counts if it was registered when the server started, so nobody can become an admin by registering your call sign before you do. The server says so when it starts if a name in `admins` isn't registered yet.
-3. In the hangar, press F3 or choose "Server admin". You can kick or ban a player, lift a ban, send an announcement, set the message of the day, restart the server with a countdown, reset a player's password, or manage chat rooms.
+3. In the hangar, press F3 or choose "Server admin". You can kick or ban a player, lift a ban, send an announcement, set the message of the day, restart the server with a countdown, reset a player's password, manage chat rooms, or manage race tracks.
 
 Bans cover both the call sign and the IP address, and last an hour, a day, a week, 30 days or forever. Admins can't kick or ban each other. If you forget your own password, stop the server, run `TDVServer --config /etc/tdvserver/tdvserver.conf --reset-password YourCallSign`, and start it again. It prints a one-time code: log on with the code, then choose Stats and leaderboards, then Change my password. Resetting someone else's password from the admin menu works the same way: you hear the code to pass on to them privately.
 
 The server also protects itself from floods: a few wrong passwords in a minute from one address make it wait, a call sign that gets many wrong passwords is locked for 15 minutes for addresses it hasn't logged on from, chat is limited to 500 characters and a few messages every few seconds, and a game can have at most 16 bots. New passwords need at least 6 characters (older, shorter ones still work).
 
-When you run the server yourself in a terminal (or in `screen`), you can also type admin commands into its window. Type `help` to list them: `players`, `kick <name> [reason]`, `ban <name> [minutes] [reason]`, `bans`, `unban <number or name>`, `announce <text>`, `motd` (says the message of the day), `motd <text>` (sets it), `motd clear`, `rooms`, `addroom <name>` (add `password <pw>` to lock it), `removeroom <number or name>`, `resetpassword <name>`, `suspects`, `admins`, `makeadmin <name>`, `removeadmin <name>`, `restart <minutes>`, `shutdown` and `exit`. `makeadmin` and `removeadmin` are saved in `players.json`, so they last after restarts; someone listed in the `admins` option stays an admin until they're taken out of it. The system service has no window to type into, so use the game's admin menu there.
+When you run the server yourself in a terminal (or in `screen`), you can also type admin commands into its window. Type `help` to list them: `players`, `kick <name> [reason]`, `ban <name> [minutes] [reason]`, `bans`, `unban <number or name>`, `announce <text>`, `motd` (says the message of the day), `motd <text>` (sets it), `motd clear`, `rooms`, `addroom <name>` (add `password <pw>` to lock it), `removeroom <number or name>`, `tracks`, `addtrack <file>`, `removetrack <name>`, `resetpassword <name>`, `suspects`, `admins`, `makeadmin <name>`, `removeadmin <name>`, `restart <minutes>`, `shutdown` and `exit`. `makeadmin` and `removeadmin` are saved in `players.json`, so they last after restarts; someone listed in the `admins` option stays an admin until they're taken out of it. The system service has no window to type into, so use the game's admin menu there.
+
+**Race tracks.** Online races use the game's built-in tracks plus any an admin adds. In the F3 admin menu, Race tracks sends one of your own tracks (made with the track editor) to the server, or removes a track an admin added; a track with the same name is replaced. In the server window, `tracks` lists them, `addtrack <file>` adds a `.track` file, and `removetrack <name>` removes one. Added tracks are kept in the `tracks` folder of the data folder, and you can also copy `.track` files there yourself: they show up in the list at once. Built-in tracks can't be removed.
 
 **Chat rooms.** A room a player makes lasts until the last person leaves it. Permanent rooms are saved in `rooms.json` in the server's data folder and come back after restarts; a new server starts with "Foo Bar" and "For Your Kids". Admins add permanent rooms (open or with a password) and remove any room, permanent or made by a player, with "Chat rooms" in the F3 admin menu or `addroom` and `removeroom` in the server window. Anyone in a removed room is told who closed it and goes back to the lobby.
 
@@ -582,7 +620,7 @@ Add more `-p` options for the other ports, and pass options as environment varia
 
 ### Data files
 
-The data folder holds `players.json` (accounts and stats; passwords are stored only as salted hashes), `bans.json`, the saved `settings`, and daily log files. Back up `players.json` and `bans.json` if you move the server.
+The data folder holds `players.json` (accounts and stats; passwords are stored only as salted hashes), `bans.json`, `rooms.json`, the `tracks` folder of added race tracks, the saved `settings`, and daily log files. Back up `players.json` and `bans.json` if you move the server.
 
 ## Troubleshooting
 
