@@ -4,7 +4,8 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY shared/GlobalAssemblyInfo.cs shared/
-COPY TDV/PacketConnection.cs TDV/
+COPY TDV/PacketConnection.cs TDV/TrackFile.cs TDV/
+COPY TDV/Tracks/ TDV/Tracks/
 COPY TDV/TDVServer/ TDV/TDVServer/
 RUN dotnet publish TDV/TDVServer/TDVServer.csproj -c Release -o /app \
     -p:UseAppHost=true

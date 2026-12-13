@@ -6,6 +6,7 @@
 * Copyright (C) Munawar Bijani
 *
 * Changes (2026): the online password is saved with the settings (onlinePassword).
+* Changes (2026, race tracks): currentTrack holds a TrackLibrary reference; Modes.onlineRace and isRacing for online races.
 */
 using System;
 using System.IO;
@@ -43,7 +44,15 @@ namespace TDV
 			freeForAll = 8,
 			oneOnOne,
 			teamDeath,
-			testing
+			testing,
+			/// <summary>An online race. The number matches the server's GameType race.</summary>
+			onlineRace = 12
+		}
+
+		/// <summary>True in an offline race or an online one: the jets fly the track's straights and turns.</summary>
+		public static bool isRacing
+		{
+			get { return mode == Modes.racing || mode == Modes.onlineRace; }
 		}
 		public static VoiceModes menuVoiceMode
 		{

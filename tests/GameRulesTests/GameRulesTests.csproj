@@ -4,7 +4,7 @@
     Checks when a death match or one-on-one match ends (TDV/MatchRules.cs), including the online bot cases
     that used to freeze the game, the sector grid used by Shift+F1 and N (TDV/SectorMath.cs),
     how numbers in spoken text are written out (TDV/SpokenNumbers.cs), and the practice range, key help,
-    repeat-announcements and settings profiles helpers (HelperFeatureTests.cs), and race tracks (TrackTests.cs).
+    repeat-announcements and settings profiles helpers (HelperFeatureTests.cs), race tracks (TrackTests.cs) and the online race referee (RaceRefereeTests.cs).
     Run: dotnet run -c Release      Exits with 1 if anything fails.
   -->
   <PropertyGroup>
@@ -25,6 +25,7 @@
     <Compile Include="..\..\TDV\SettingsProfiles.cs" Link="SettingsProfiles.cs" />
     <Compile Include="..\..\TDV\TrackFile.cs" Link="TrackFile.cs" />
     <Compile Include="..\..\TDV\TrackLibrary.cs" Link="TrackLibrary.cs" />
+    <Compile Include="..\..\TDV\TDVServer\RaceReferee.cs" Link="RaceReferee.cs" />
     <Compile Include="..\..\shared\BPCSharedComponent\Key.cs" Link="Key.cs" />
   </ItemGroup>
 

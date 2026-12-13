@@ -334,13 +334,19 @@ namespace TDV
 		/// <summary>A short line for the track menu, such as "Training Circuit, easy, 12 miles, 4 turns".</summary>
 		public String summary()
 		{
+			return summary(true);
+		}
+
+		/// <param name="withLaps">False to leave out the track's own laps, for a race that sets its own.</param>
+		public String summary(bool withLaps)
+		{
 			StringBuilder s = new StringBuilder(name);
 			if (difficulty.Length > 0)
 				s.Append(", ").Append(difficulty);
 			s.Append(", ").Append(milesText(totalMiles()));
 			int turns = turnCount();
 			s.Append(", ").Append(turns).Append(turns == 1 ? " turn" : " turns");
-			if (laps > 0)
+			if (laps > 0 && withLaps)
 				s.Append(", ").Append(laps).Append(laps == 1 ? " lap" : " laps");
 			return s.ToString();
 		}

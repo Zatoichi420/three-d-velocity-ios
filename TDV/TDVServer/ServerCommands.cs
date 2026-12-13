@@ -7,6 +7,7 @@
 *
 * Changes (2026): New file. Stats, leaderboard and admin commands, answered the same way in the lobby and in games.
 * Changes (2026): admins can list, add (permanent) and remove chat rooms.
+* Changes (2026, online racing): cmd_raceTracks, and admins add and remove race tracks (cmd_addRaceTrack, cmd_removeRaceTrack).
 */
 using System;
 using System.Collections.Generic;
@@ -91,6 +92,42 @@ namespace TDVServer
 				case CSCommon.cmd_admin:
 					handleAdmin(args, p);
 					return true;
+
+				case CSCommon.cmd_raceTracks:
+					Server.sendRaceTrackList(p.client);
+					return true;
+
+				case CSCommon.cmd_addRaceTrack:
+				case CSCommon.cmd_removeRaceTrack: {
+						// Admins add a track from their game, or remove one an admin added. -> bool done, string message
+						string argument = args.ReadString();
+						bool done = false;
+						string message;
+						if (!p.admin)
+							message = "Only admins can change the race tracks.";
+						else if (command == CSCommon.cmd_addRaceTrack) {
+							TDV.TrackFile added;
+							message = ServerTracks.Add(argument, out added);
+							done = message == null;
+							if (done) {
+								message = "Added " + added.name + ". It is in the track list for new races now.";
+								Server.output(LoggingLevels.info, "Race track " + added.name + " added by " + p.name + ".");
+							}
+						} else {
+							message = ServerTracks.Remove(argument);
+							done = message == null;
+							if (done) {
+								message = "Removed " + argument + ".";
+								Server.output(LoggingLevels.info, "Race track " + argument + " removed by " + p.name + ".");
+							}
+						}
+						using (BinaryWriter w = new BinaryWriter(new MemoryStream())) {
+							w.Write(done);
+							w.Write(message);
+							CSCommon.sendResponse(p.client, w);
+						}
+						return true;
+					}
 
 				case CSCommon.cmd_changePassword: {
 						// -> bool changed, string message to speak

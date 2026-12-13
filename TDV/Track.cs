@@ -21,7 +21,7 @@ namespace TDV
 /// <param name="fileName">The file name from which to construct the Track</param>
 		public Track(string fileName)
 		{
-			if (Options.mode != Options.Modes.racing)
+			if (!Options.isRacing)
 			{
 				name = "generic area";
 				m_track = new Straightaway[] { new Straightaway(0, 0, 0, 0) };
