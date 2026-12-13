@@ -134,11 +134,29 @@ namespace TDV
 				return;
 			try {
 				VoicePlayer p = talkers.GetOrAdd(senderTag, _ => new VoicePlayer(PlatformServices.Audio, AudioChannel.alwaysLoud));
+				if (!p.Talking)
+					announce(senderTag);
 				p.Receive(seq, frames);
 			}
 			catch (Exception e) {
 				System.Diagnostics.Trace.WriteLine("Voice chat playback error: " + e.Message);
 			}
+		}
+
+		/// <summary>
+		/// Says who just started talking, if the player wants that (Options, Audio devices).
+		/// Servers from v1.1.10 send the talker's call sign; older ones send their server tag, which only
+		/// the planes in a game can be matched to.
+		/// </summary>
+		private static void announce(String sender)
+		{
+			if (AudioSettings.Current != null && !AudioSettings.Current.AnnounceTalker)
+				return;
+			String name = Interaction.objectAt(sender)?.name;
+			if (name == null && !Guid.TryParse(sender, out _))
+				name = sender;
+			if (!String.IsNullOrWhiteSpace(name))
+				SapiSpeech.speak(name, SapiSpeech.SpeakFlag.none);
 		}
 
 		/// <summary>

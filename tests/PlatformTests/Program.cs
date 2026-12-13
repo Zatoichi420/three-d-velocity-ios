@@ -476,8 +476,14 @@ internal static partial class Program
 		// That played everything queued, so the stream ran dry, as it does when the network is a little late.
 		player.Receive(4, packets[4], t.AddMilliseconds(200));
 		check("a packet after running dry is queued, not thrown away", player.QueuedFrames, 3, 0);
+		check("running dry waits for a cushion again instead of playing bits as they come", !player.Playing);
+		check("and the cushion grows", player.DelayMs, VoicePlayer.StartDelayMs + VoicePlayer.DelayStepMs, 0);
 		for (int i = 5; i < 8; i++)
 			player.Receive((ushort)i, packets[i], t.AddMilliseconds(200 + (i - 4) * 10));
+		player.Tick(t.AddMilliseconds(200 + player.DelayMs - 10));
+		check("still collecting just before the cushion is full", !player.Playing);
+		player.Tick(t.AddMilliseconds(200 + player.DelayMs + 10));
+		check("plays once it is", player.Playing);
 		lr = rms(b);
 		Console.WriteLine($"     after running dry: L {lr.left:0.0000} R {lr.right:0.0000}");
 		check("and is heard", lr.left > 0.02f && lr.right > 0.02f);
