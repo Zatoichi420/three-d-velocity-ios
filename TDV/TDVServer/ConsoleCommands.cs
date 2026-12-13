@@ -9,6 +9,7 @@
 * reset passwords, make and remove admins, restart), the same things admins can do in the game with F3.
 * Changes (2026): motd shows, sets or clears the message of the day. rooms, addroom and removeroom manage chat rooms.
 * Changes (2026, online racing): tracks, addtrack and removetrack.
+* Changes (2026, co-op strike): missions, addmission and removemission.
 */
 using System;
 using System.Collections.Generic;
@@ -46,6 +47,10 @@ namespace TDVServer
   addtrack <file>              Add a race track from a .track text file (copying .track files into the
                                tracks folder of the data directory works too).
   removetrack <name>           Remove a track an admin added. Built-in tracks stay.
+  missions                     List the strike missions for co-op strikes, and any mission files that can't be read.
+  addmission <file>            Add a strike mission from a .tdvm text file (copying .tdvm files into the
+                               missions folder of the data directory works too).
+  removemission <name>         Remove a mission an admin added. Built-in missions stay.
   resetpassword <name>         Give a player a one-time code to log on with, then they pick a password.
   admins                       List admins.
   makeadmin <name>             Make a registered player an admin. Saved, so it lasts after restarts.
@@ -106,6 +111,13 @@ namespace TDVServer
 				case "removetrack":
 				case "deletetrack":
 					return removeTrack(rest);
+				case "missions":
+					return missions();
+				case "addmission":
+					return addMission(rest);
+				case "removemission":
+				case "deletemission":
+					return removeMission(rest);
 				case "resetpassword":
 					return resetPassword(rest);
 				case "admins":
@@ -295,6 +307,47 @@ namespace TDVServer
 			if (name.Trim().Length == 0)
 				return lines("Type the track's name, for example: removetrack My Track");
 			string problem = ServerTracks.Remove(name.Trim());
+			return lines(problem ?? "Removed " + name.Trim() + ".");
+		}
+
+		private static List<string> missions()
+		{
+			List<string> problems = new List<string>();
+			List<ServerMissions.Entry> all = ServerMissions.All(problems);
+			List<string> result = lines(Accounts.plural(all.Count, "strike mission") + " (added missions are in " + System.IO.Path.Combine(Accounts.DataDir, "missions") + "):");
+			foreach (ServerMissions.Entry e in all)
+				result.Add("  " + (e.builtIn ? "(built in) " : "(added) ") + ServerMissions.Describe(e));
+			foreach (string problem in problems)
+				result.Add("  Can't be read, left out: " + problem);
+			return result;
+		}
+
+		private static List<string> addMission(string file)
+		{
+			file = file.Trim().Trim('"');
+			if (file.Length == 0)
+				return lines("Type the mission file's path, for example: addmission /home/me/my-mission.tdvm");
+			string text;
+			try {
+				if (new System.IO.FileInfo(file).Length > ServerMissions.MaxMissionText)
+					return lines("That file is too big to be a mission.");
+				text = System.IO.File.ReadAllText(file);
+			} catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException || e is ArgumentException || e is NotSupportedException) {
+				return lines("Couldn't read " + file + ": " + e.Message);
+			}
+			TDV.StrikeMissionSpec added;
+			string problem = ServerMissions.Add(text, out added);
+			if (problem != null)
+				return lines(problem);
+			Server.output(LoggingLevels.info, "Strike mission " + added.name + " added by " + By + ".");
+			return lines("Added " + added.name + ". It is in the mission list for new co-op strikes now.");
+		}
+
+		private static List<string> removeMission(string name)
+		{
+			if (name.Trim().Length == 0)
+				return lines("Type the mission's name, for example: removemission My Mission");
+			string problem = ServerMissions.Remove(name.Trim());
 			return lines(problem ?? "Removed " + name.Trim() + ".");
 		}
 

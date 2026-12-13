@@ -11,6 +11,8 @@
 * client expects.
 * Changes (2026, accounts and admin tools): kills, deaths and match results go to the players' saved stats, stats,
 * leaderboard and admin commands work in games too, and players kicked by an admin are removed.
+* Changes (2026, co-op strike): GameType coopStrike. Every pilot flies the same mission file; the server counts the
+* enemies destroyed (StrikeReferee), keeps the clock, and ends the mission for everyone with the result.
 * Changes (2026, online racing): GameType race. The server sends the track, follows every racer with RaceReferee,
 * announces laps and finishes, and ends the race with results and valor points for the places.
 */
@@ -36,7 +38,9 @@ namespace TDVServer
 			oneOnOne,
 			teamDeath,
 			// 11 is the game's own Options.Modes.testing; the game reads this number as its mode.
-			race = 12
+			race = 12,
+			// The game's Options.Modes.onlineStrike has the same number.
+			coopStrike = 13
 		}
 		private enum DisconnectMethod
 		{
@@ -134,6 +138,17 @@ namespace TDVServer
 		/// <summary>Seconds a game with respawns goes on with one pilot left before it ends.</summary>
 		private const int AloneSeconds = 30;
 
+		// Co-op strike (GameType coopStrike). Used on this game's thread only.
+		private StrikeReferee strike;
+		private String strikeText;
+
+		/// <summary>Sets the mission for a co-op strike. Call before anyone joins.</summary>
+		public void setStrike(TDV.StrikeMissionSpec mission)
+		{
+			strike = new StrikeReferee(mission);
+			strikeText = mission.toText();
+		}
+
 		public Game(String id, GameType type)
 		{
 			returnsLock = new Object();
@@ -191,6 +206,9 @@ namespace TDVServer
 					// Racers and spectators alike need the track before their jets are made.
 					if (type == GameType.race && raceTrack != null)
 						CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_raceTrack, ServerTracks.TextForRace(raceTrack, raceLaps)));
+					// Co-op strike pilots (and spectators) need the mission before their jets are made.
+					if (type == GameType.coopStrike && strikeText != null)
+						CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_strikeMission, strikeText));
 					//Create local player.
 					if (p.entryMode != 1) {
 						if (referee != null)
@@ -335,6 +353,7 @@ namespace TDVServer
 					if (!modifiedClientList)
 						Thread.Sleep(waitTime);
 					checkScoring();
+					checkStrike();
 					if (isGameEnd()) {
 						output(LoggingLevels.debug, "Doing game ended routine");
 						if (!forceGameEnd) //don't give points if team death player disconnected
@@ -426,6 +445,10 @@ namespace TDVServer
 									CSCommon.sendData(client, CSCommon.buildCMDString(CSCommon.cmd_serverMessage, "This game already has " + Limits.MaxBotsPerGame + " bots, the most it can have."));
 									break;
 								}
+								if (type == GameType.coopStrike) {
+									CSCommon.sendData(client, CSCommon.buildCMDString(CSCommon.cmd_serverMessage, "Bots can't fly strike missions. Invite other pilots instead."));
+									break;
+								}
 								if (type == GameType.race && gameStarted) {
 									CSCommon.sendData(client, CSCommon.buildCMDString(CSCommon.cmd_serverMessage, "Bots can only join a race before it starts."));
 									break;
@@ -475,6 +498,12 @@ namespace TDVServer
 									referee.begin(DateTime.UtcNow);
 									sendMessage("The race on " + raceTrack.name + " has started: " + raceLaps + (raceLaps == 1 ? " lap." : " laps."), null);
 								}
+								if (type == GameType.coopStrike && clientList[tag].host && !gameStarted) {
+									// A co-op strike can be flown alone too.
+									gameStarted = true;
+									strike.begin(DateTime.UtcNow);
+									sendMessage("The strike mission " + strike.mission.name + " has started.", null);
+								}
 								if (type == GameType.teamDeath) {
 									if (getNumberOfTeams() >= 2)
 										gameStarted = true;
@@ -507,6 +536,21 @@ namespace TDVServer
 									if (scoring.isOver(DateTime.UtcNow))
 										endWithResult();
 								}
+								break;
+
+							case CSCommon.cmd_strikeDestroyed: {
+									int enemy = rcvData.ReadInt16();
+									if (type != GameType.coopStrike || strike == null || forceGameEnd)
+										break;
+									String pilot = clientList[tag].name;
+									if (strike.destroy(enemy, pilot))
+										propogate(CSCommon.buildCMDString(CSCommon.cmd_strikeDestroyed, (short)enemy, pilot), client);
+									break;
+								}
+
+							case CSCommon.cmd_strikeCarrierReached:
+								if (type == GameType.coopStrike && strike != null)
+									strike.attackerAtCarrier();
 								break;
 
 							case CSCommon.cmd_startGame:
@@ -790,7 +834,8 @@ namespace TDVServer
 				lastRespawnLeave = DateTime.UtcNow;
 			}
 			// In a race that has started, the host may finish and leave; the others race on.
-			if (leaving.host && !comingBack && !(type == GameType.race && gameStarted)) //If this is the game host,
+			// In a co-op strike that has started, the host may be shot down; the others fly on.
+			if (leaving.host && !comingBack && !((type == GameType.race || type == GameType.coopStrike) && gameStarted)) //If this is the game host,
 				forceGameEnd = true; //If they drop or disconnect, end the game.
 			Server.returnFromGame(tag, leaving, keepOnServer);
 			clientList.Remove(tag);
@@ -831,6 +876,8 @@ namespace TDVServer
 			String r = "";
 			if (type == GameType.oneOnOne)
 				r += "Death match, " + scoring.describe() + ", with ";
+			else if (type == GameType.coopStrike)
+				r += "Co-op strike, " + (strike == null ? "a mission" : strike.mission.name) + ", with ";
 			else if (type == GameType.race)
 				r += "Race on " + (raceTrack == null ? "a track" : raceTrack.summary(false)) + ", " + raceLaps + (raceLaps == 1 ? " lap" : " laps") + ", with ";
 			else
@@ -943,6 +990,25 @@ namespace TDVServer
 			}
 		}
 
+		/// <summary>Ends a co-op strike when the referee says it's over, recording everyone's result.</summary>
+		private void checkStrike()
+		{
+			if (type != GameType.coopStrike || strike == null || !gameStarted || forceGameEnd || resultMessage != null)
+				return;
+			DateTime now = DateTime.UtcNow;
+			int pilots = clientList.Values.Count(p => p.entryMode != 1);
+			StrikeReferee.Outcome o = strike.check(now, pilots);
+			if (o == StrikeReferee.Outcome.none)
+				return;
+			resultMessage = strike.result(o, now);
+			lock (participants)
+				foreach (Player p in participants)
+					if (p.record != null)
+						Accounts.RecordMatch(p.record, o == StrikeReferee.Outcome.won, strike.valorFor(p.name, o));
+			output(LoggingLevels.info, "Co-op strike " + strike.mission.name + ": " + resultMessage);
+			forceGameEnd = true;
+		}
+
 		/// <summary>Records who won a timed or kill target game and ends it, saying the result.</summary>
 		private void endWithResult(String prefix = "")
 		{
@@ -968,7 +1034,8 @@ namespace TDVServer
 			sendMessage(text, null);
 			List<Player> away;
 			lock (participants)
-				away = participants.Where(p => !clientList.ContainsKey(p.tag) && p.respawnGame == this).ToList();
+				away = participants.Where(p => !clientList.ContainsKey(p.tag)
+					&& (p.respawnGame == this || (type == GameType.coopStrike && CSCommon.isLiveConnection(p.client)))).ToList();
 			foreach (Player p in away) {
 				p.respawnGame = null;
 				try {
@@ -1124,6 +1191,8 @@ namespace TDVServer
 				return "one-on-one death match";
 			else if (type == GameType.teamDeath)
 				return "team death";
+			else if (type == GameType.coopStrike)
+				return "co-op strike, " + (strike == null ? "a mission" : strike.mission.name);
 			else if (type == GameType.race)
 				return "race on " + (raceTrack == null ? "a track" : raceTrack.name);
 			return null;

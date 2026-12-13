@@ -27,6 +27,45 @@ static class Program
 		}
 	}
 
+	/// <summary>The server's side of a co-op strike (TDV/TDVServer/StrikeReferee.cs).</summary>
+	static void CoopReferee()
+	{
+		DateTime t0 = new DateTime(2026, 12, 13, 12, 0, 0, DateTimeKind.Utc);
+		StrikeMissionSpec m = StrikeMissionSpec.parse("name: T\nsuccess: Well flown\nsam: course 0, 5 miles, count 2\ncarrier: course 0, 2 miles\ntank: course 90, 6 miles, after 1\n");
+		TDVServer.StrikeReferee r = new TDVServer.StrikeReferee(m);
+		check("Co-op: enemies are counted, the carrier isn't", r.total == 3);
+		check("Co-op: nothing counts before the start", !r.destroy(0, "Ann"));
+		r.begin(t0);
+		check("Co-op: the first report of an enemy counts", r.destroy(0, "Ann"));
+		check("Co-op: a repeat doesn't", !r.destroy(0, "Bob"));
+		check("Co-op: made-up numbers don't", !r.destroy(3, "Bob") && !r.destroy(-1, "Bob"));
+		check("Co-op: going on while pilots fly", r.check(t0.AddMinutes(5), 2) == TDVServer.StrikeReferee.Outcome.none);
+		check("Co-op: no pilots left fails it", r.check(t0.AddMinutes(5), 0) == TDVServer.StrikeReferee.Outcome.allDown);
+		r.destroy(2, "Bob");
+		r.destroy(1, "Ann");
+		TDVServer.StrikeReferee.Outcome o = r.check(t0.AddSeconds(150), 2);
+		check("Co-op: every enemy destroyed wins", o == TDVServer.StrikeReferee.Outcome.won);
+		String text = r.result(o, t0.AddSeconds(150));
+		check("Co-op: the result says who did what (" + text + ")", text.StartsWith("Mission complete! Well flown. ")
+			&& text.Contains("3 of 3 enemies in 2 minutes 30 seconds") && text.EndsWith("Ann 2, Bob 1."));
+		check("Co-op: valor is 2 an enemy and 10 for a win", r.valorFor("Ann", o) == 14 && r.valorFor("Cy", o) == 10);
+
+		StrikeMissionSpec timed = StrikeMissionSpec.parse("name: T\ntime limit: 5\nsam: course 0, 5 miles\n");
+		r = new TDVServer.StrikeReferee(timed);
+		r.begin(t0);
+		check("Co-op: time running out fails a destroy mission", r.check(t0.AddMinutes(5), 1) == TDVServer.StrikeReferee.Outcome.outOfTime);
+		StrikeMissionSpec defend = StrikeMissionSpec.parse("name: D\ngoal: defend\ntime limit: 5\ncarrier: course 0, 3 miles\ntank: course 0, 9 miles, attacks\n");
+		r = new TDVServer.StrikeReferee(defend);
+		r.begin(t0);
+		check("Co-op: holding out wins a defend mission", r.check(t0.AddMinutes(5), 1) == TDVServer.StrikeReferee.Outcome.won);
+		r.attackerAtCarrier();
+		check("Co-op: an attacker at the carrier fails it", r.check(t0.AddMinutes(1), 1) == TDVServer.StrikeReferee.Outcome.carrierReached);
+		r = new TDVServer.StrikeReferee(timed);
+		r.begin(t0);
+		r.attackerAtCarrier();
+		check("Co-op: a carrier report means nothing in a destroy mission", r.check(t0.AddMinutes(1), 1) == TDVServer.StrikeReferee.Outcome.none);
+	}
+
 	const String Basic = "name: Test\nsam: course 0, 20 miles\n";
 
 	static int Main()
@@ -185,6 +224,8 @@ static class Program
 			}
 		}
 		check("At least 6 missions come with the game", count >= 6);
+
+		CoopReferee();
 
 		Console.WriteLine(failures == 0 ? "All strike mission tests passed." : failures + " failed.");
 		return failures == 0 ? 0 : 1;

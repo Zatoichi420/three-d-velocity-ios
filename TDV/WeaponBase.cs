@@ -4,6 +4,7 @@
 * - You state which parts of this source were changed in your work
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
+* Changes (2026, co-op strike): online, this game's own weapons can hit the co-op strike's targets, which only exist here.
 */
 using System;
 using System.Collections.Generic;
@@ -163,7 +164,9 @@ namespace TDV
 						continue; //don't let weapon hit the launcher.
 								  //Also don't let it hit the refuelr or carrier if it's not the player firing
 					if (Weapons.isValidLock(p) && strikes(p)
-					 && (!Options.isPlayingOnline || p.isSender())) {
+					 && (!Options.isPlayingOnline || p.isSender()
+					 // A co-op strike's targets exist only in this game, so this game's own weapons decide their hits.
+					 || (Options.mode == Options.Modes.onlineStrike && p.role == OnlineRole.none && !weapon.creator.isReceiver()))) {
 						target = p;
 						return true;
 					}

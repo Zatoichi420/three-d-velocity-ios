@@ -7,6 +7,7 @@
 *
 * Changes (2026): the online password is saved with the settings (onlinePassword), and the chosen jet type (jetType).
 * Changes (2026, race tracks): currentTrack holds a TrackLibrary reference; Modes.onlineRace and isRacing for online races.
+* Changes (2026, co-op strike): Modes.onlineStrike (13); isStrikeMission is also true in a co-op strike.
 */
 using System;
 using System.IO;
@@ -46,7 +47,9 @@ namespace TDV
 			teamDeath,
 			testing,
 			/// <summary>An online race. The number matches the server's GameType race.</summary>
-			onlineRace = 12
+			onlineRace = 12,
+			/// <summary>An online co-op strike mission. The number matches the server's GameType coopStrike.</summary>
+			onlineStrike = 13
 		}
 
 		/// <summary>True in an offline race or an online one: the jets fly the track's straights and turns.</summary>
@@ -123,14 +126,16 @@ namespace TDV
 		/// </summary>
 		public static bool strikeMission;
 
-		/// <summary>True while the game being played is a strike mission.</summary>
+		/// <summary>True while the game being played is a strike mission, offline or a co-op strike online.</summary>
 		public static bool isStrikeMission
 		{
-			get { return strikeMission && !isPlayingOnline && mode == Modes.deathMatch; }
+			get { return (strikeMission && !isPlayingOnline && mode == Modes.deathMatch) || mode == Modes.onlineStrike; }
 		}
 
 		/// <summary>
-		/// True in games with ground targets: the story mission and strike missions. Weapons can then reach targets on
+		/// True in games with ground targets: the story mission and strike missions. Online, the rules for computer
+		/// pilots apply to the mission's own enemies only (see StrikeMission.isMissionEnemy), never to other players' jets.
+		/// Weapons can then reach targets on
 		/// the ground from altitude, computer pilots go after the player only and fight below the hard deck, and the
 		/// hard deck warning isn't given.
 		/// </summary>

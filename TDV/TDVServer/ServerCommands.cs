@@ -8,6 +8,7 @@
 * Changes (2026): New file. Stats, leaderboard and admin commands, answered the same way in the lobby and in games.
 * Changes (2026): admins can list, add (permanent) and remove chat rooms.
 * Changes (2026, online racing): cmd_raceTracks, and admins add and remove race tracks (cmd_addRaceTrack, cmd_removeRaceTrack).
+* Changes (2026, co-op strike): cmd_strikeMissions, and admins add and remove strike missions (cmd_addStrikeMission, cmd_removeStrikeMission).
 */
 using System;
 using System.Collections.Generic;
@@ -119,6 +120,42 @@ namespace TDVServer
 							if (done) {
 								message = "Removed " + argument + ".";
 								Server.output(LoggingLevels.info, "Race track " + argument + " removed by " + p.name + ".");
+							}
+						}
+						using (BinaryWriter w = new BinaryWriter(new MemoryStream())) {
+							w.Write(done);
+							w.Write(message);
+							CSCommon.sendResponse(p.client, w);
+						}
+						return true;
+					}
+
+				case CSCommon.cmd_strikeMissions:
+					Server.sendStrikeMissionList(p.client);
+					return true;
+
+				case CSCommon.cmd_addStrikeMission:
+				case CSCommon.cmd_removeStrikeMission: {
+						// Admins add a mission from their game, or remove one an admin added. -> bool done, string message
+						string argument = args.ReadString();
+						bool done = false;
+						string message;
+						if (!p.admin)
+							message = "Only admins can change the strike missions.";
+						else if (command == CSCommon.cmd_addStrikeMission) {
+							TDV.StrikeMissionSpec added;
+							message = ServerMissions.Add(argument, out added);
+							done = message == null;
+							if (done) {
+								message = "Added " + added.name + ". It is in the mission list for new co-op strikes now.";
+								Server.output(LoggingLevels.info, "Strike mission " + added.name + " added by " + p.name + ".");
+							}
+						} else {
+							message = ServerMissions.Remove(argument);
+							done = message == null;
+							if (done) {
+								message = "Removed " + argument + ".";
+								Server.output(LoggingLevels.info, "Strike mission " + argument + " removed by " + p.name + ".");
 							}
 						}
 						using (BinaryWriter w = new BinaryWriter(new MemoryStream())) {

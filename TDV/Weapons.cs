@@ -4,6 +4,7 @@
 * - You state which parts of this source were changed in your work
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
+* Changes (2026, co-op strike): the computer-enemy radar rule applies online only to the mission's own enemies.
 */
 using System;
 using System.IO;
@@ -406,7 +407,7 @@ namespace TDV
 			m_lockIndex = "-";
 			System.Diagnostics.Trace.WriteLineIf(creator is JuliusAircraft, "Mode during weapons create is " + Options.mode);
 			if (creator is Aircraft
-							&& (!creator.isAI || !Options.groundAttackRules))
+							&& (!creator.isAI || !Options.groundAttackRules || !StrikeMission.isMissionEnemy(creator)))
 				m_radarRange = new Range(creator.z / 10000f * 20f, maxVRange);
 			else
 				m_radarRange = new Range(10f, maxVRange);

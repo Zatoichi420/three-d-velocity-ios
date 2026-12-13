@@ -17,6 +17,7 @@
 * restart the server and reset passwords (see ServerCommands.cs).
 * Changes (2026, server window): admin commands can be typed into the server window (see ConsoleCommands.cs).
 * Changes (2026, online racing): races (GameType race) are created with a track from ServerTracks; the login says so (LoginMessages.racing).
+* Changes (2026, co-op strike): co-op strikes (GameType coopStrike) are created with a mission from ServerMissions (LoginMessages.coopStrike).
 * Changes (2026, chat rooms): the permanent rooms come from rooms.json (SavedRooms.cs) instead of being built in; admins
 * can add permanent rooms and remove any room, which sends anyone in it back to the lobby.
 */
@@ -92,7 +93,9 @@ namespace TDVServer
 		/// and shot-down pilots come back in the last two (cmd_gameRules, cmd_respawn). 65536 to 524288 and 1 &lt;&lt; 22
 		/// are taken by the jets and racing work.
 		/// </summary>
-		scoringModes = 1 << 20
+		scoringModes = 1 << 20,
+		/// <summary>Pilots can fly strike missions together (GameType coopStrike, cmd_strikeMissions..cmd_removeStrikeMission).</summary>
+		coopStrike = 1 << 21
 	}
 
 	[Flags]
@@ -868,7 +871,7 @@ namespace TDVServer
 				String loggedOnMessage = callSign + " has logged on.";
 				queueAction(() => sendChatMessage(null, loggedOnMessage, MessageType.enterRoom, true));
 				String serverTag = Guid.NewGuid().ToString();
-				LoginMessages responses = LoginMessages.serverAssignedTag | LoginMessages.realisticFlight | LoginMessages.statsAndAdmin | LoginMessages.changePassword | LoginMessages.messaging | LoginMessages.jetTypes | LoginMessages.racing | LoginMessages.jetUnlocks | LoginMessages.scoringModes;
+				LoginMessages responses = LoginMessages.serverAssignedTag | LoginMessages.realisticFlight | LoginMessages.statsAndAdmin | LoginMessages.changePassword | LoginMessages.messaging | LoginMessages.jetTypes | LoginMessages.racing | LoginMessages.jetUnlocks | LoginMessages.scoringModes | LoginMessages.coopStrike;
 				if (admin)
 					responses |= LoginMessages.admin;
 				if (outcome == LoginOutcome.guest)
@@ -1213,6 +1216,7 @@ namespace TDVServer
 							bool hostRealistic = rcvData.ReadBoolean(); // the host's "Realistic flight" setting
 							TDV.TrackFile raceTrack = null;
 							int raceLaps = 0;
+							TDV.StrikeMissionSpec strikeMission = null;
 							if (gameType == Game.GameType.race) {
 								// Races also carry the track's name and the laps (0 for the track's own number).
 								ServerTracks.Entry chosenTrack = ServerTracks.Find(rcvData.ReadString());
@@ -1224,10 +1228,20 @@ namespace TDVServer
 									break;
 								}
 								raceTrack = chosenTrack.track;
+							} else if (gameType == Game.GameType.coopStrike) {
+								// Co-op strikes also carry the mission's name.
+								ServerMissions.Entry chosenMission = ServerMissions.Find(rcvData.ReadString());
+								if (chosenMission == null)
+									chosenMission = ServerMissions.All().FirstOrDefault();
+								if (chosenMission == null) {
+									CSCommon.sendData(client, CSCommon.buildCMDString(CSCommon.cmd_serverMessage, "This server has no strike missions."));
+									break;
+								}
+								strikeMission = chosenMission.mission;
 							} else if (gameType != Game.GameType.oneOnOne && gameType != Game.GameType.teamDeath) {
 								gameType = Game.GameType.oneOnOne; // Not a type players can create.
 							}
-							createdGame = createNewGame(tag, gameType, hostRealistic, raceTrack, raceLaps);
+							createdGame = createNewGame(tag, gameType, hostRealistic, raceTrack, raceLaps, strikeMission);
 							sendMessage(nc + " Has created a new " + createdGame.getTitle() + ". The game is open to new players.", client);
 							break;
 
@@ -1416,13 +1430,29 @@ namespace TDVServer
 			}
 		}
 
+		/// <summary>Answers cmd_strikeMissions: short count, then each mission's name and spoken summary.</summary>
+		public static void sendStrikeMissionList(TcpClient client)
+		{
+			List<ServerMissions.Entry> missions = ServerMissions.All();
+			using (BinaryWriter w = new BinaryWriter(new MemoryStream())) {
+				w.Write((short)missions.Count);
+				foreach (ServerMissions.Entry e in missions) {
+					w.Write(e.mission.name);
+					w.Write(ServerMissions.Describe(e));
+				}
+				w.Flush();
+				CSCommon.sendResponse(client, w);
+			}
+		}
+
 		private static Game createNewGame(String tag, Game.GameType type)
 		{
 			return createNewGame(tag, type, config == null || config.RealisticFlight);
 		}
 
 		/// <param name="realisticFlight">True if everyone in this game flies by the realistic flight model.</param>
-		private static Game createNewGame(String tag, Game.GameType type, bool realisticFlight, TDV.TrackFile raceTrack = null, int raceLaps = 0)
+		private static Game createNewGame(String tag, Game.GameType type, bool realisticFlight, TDV.TrackFile raceTrack = null, int raceLaps = 0,
+			TDV.StrikeMissionSpec strikeMission = null)
 		{
 			if (tag != null)
 				output(LoggingLevels.debug, "creating game at request of " + tag);
@@ -1437,6 +1467,8 @@ namespace TDVServer
 				g.forcedJet = clientList[tag].jetType;
 			if (tag != null)
 				clientList[tag].wantsSameJet = false;
+			if (strikeMission != null)
+				g.setStrike(strikeMission);
 			g.gameFinished += gameFinishedEvent;
 			gameList.Add(id, g);
 			if (tag != null) {

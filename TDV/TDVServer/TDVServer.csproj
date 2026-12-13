@@ -31,6 +31,10 @@
     <!-- Race tracks: the same text format and built-in tracks as the game. -->
     <Compile Include="..\TrackFile.cs" Link="TrackFile.cs" />
     <EmbeddedResource Include="..\Tracks\*.track" LogicalName="tracks/%(Filename)%(Extension)" />
+    <!-- Strike missions for co-op strikes: the same file format and built-in missions as the game. -->
+    <Compile Include="..\StrikeMissionFile.cs" Link="StrikeMissionFile.cs" />
+    <Compile Include="..\StrikeEditorPresets.cs" Link="StrikeEditorPresets.cs" />
+    <EmbeddedResource Include="..\missions\*.tdvm" LogicalName="missions/%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

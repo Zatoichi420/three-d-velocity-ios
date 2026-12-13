@@ -1,0 +1,262 @@
+#!/usr/bin/env python3
+"""Co-op strike test for the TDV server binary.
+
+The server lists its strike missions (the game's built-in ones plus those admins add). An admin adds a small mission,
+hosts a co-op strike on it, and two pilots join. Everyone is sent the mission before their jet is made. When a game
+says it destroyed an enemy, the first report counts and the other pilots' games are told, with who did it; a repeat
+or a made-up enemy number is ignored. The host can leave without ending it. Once every enemy is destroyed everyone,
+including a pilot who left, hears "Mission complete" with who destroyed what, and the win is in their stats.
+A timed mission runs out of time on the server's own clock, an attacker at the carrier fails a defend mission, and a
+strike with no pilots left fails. Bots can't join, non-admins can't add missions, and the server window lists, adds
+and removes missions.
+
+Usage: server-coop-strike-test.py <path-to-TDVServer>
+"""
+import importlib.util
+import os
+import struct
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("mp", os.path.join(HERE, "server-multiplayer-test.py"))
+mp = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mp)
+spec = importlib.util.spec_from_file_location("acc", os.path.join(HERE, "server-accounts-test.py"))
+acc = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(acc)
+spec = importlib.util.spec_from_file_location("console", os.path.join(HERE, "server-console-test.py"))
+console = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(console)
+spec = importlib.util.spec_from_file_location("race", os.path.join(HERE, "server-race-test.py"))
+race = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(race)
+
+s = mp.dotnet_string
+Watcher = race.Watcher
+CMD_CREATE_GAME, CMD_JOIN_GAME, CMD_SERVER_MESSAGE, CMD_REQUEST_GAME_LIST = 5, 6, 8, 12
+CMD_GAME_ENDED, CMD_REQUEST_START, CMD_DISCONNECT_ME, CMD_CREATE_BOT = 16, 19, 10, 21
+CMD_STRIKE_MISSIONS, CMD_STRIKE_MISSION, CMD_STRIKE_DESTROYED = 64, 65, 66
+CMD_STRIKE_CARRIER_REACHED, CMD_ADD_STRIKE_MISSION, CMD_REMOVE_STRIKE_MISSION = 67, 68, 69
+COOP_STRIKE = 13
+COOP_FLAG = 1 << 21
+
+TEST_STRIKE = """name: Test Strike
+difficulty: 1
+goal: destroy
+time limit: 0
+success: Well flown.
+sam: course 0, 5 miles, count 2, spread 1
+tank: course 90, 6 miles, count 1, after 1
+"""
+QUICK_CLOCK = """name: Quick Clock
+goal: destroy
+time limit: 0.05
+sam: course 0, 5 miles, count 3, spread 1
+"""
+HOLD_THE_LINE = """name: Hold the Line
+goal: defend
+time limit: 10
+carrier: course 0, 3 miles
+tank: course 0, 20 miles, count 2, attacks
+"""
+
+
+def mission_list(player):
+    body = race.ask(player, CMD_STRIKE_MISSIONS)
+    count = struct.unpack("<h", body[:2])[0]
+    pos, names = 2, []
+    for _ in range(count):
+        name, pos = mp.read_dotnet_string(body, pos)
+        _, pos = mp.read_dotnet_string(body, pos)
+        names.append(name)
+    return names
+
+
+def create(host, mission):
+    host.drain()
+    host.send(mp.command(CMD_CREATE_GAME, bytes([1]) + struct.pack("<i", COOP_STRIKE) + bytes([1]) + s(mission)))
+    w = Watcher(host)
+    w.pump(1.5)
+    return w
+
+
+def join(player, watcher_of=None):
+    body = race.ask(player, CMD_REQUEST_GAME_LIST)
+    count = struct.unpack("<h", body[:2])[0]
+    assert count >= 1, "the co-op strike isn't in the game list"
+    game_id, pos = mp.read_dotnet_string(body, 2)
+    description, pos = mp.read_dotnet_string(body, pos)
+    game_type = struct.unpack("<i", body[pos:pos + 4])[0]
+    player.drain()
+    player.send(mp.command(CMD_JOIN_GAME, bytes([2]) + s(game_id) + struct.pack("<i", 0)))
+    return description, game_type
+
+
+def destroyed(watcher):
+    out = []
+    for f in watcher.commands(CMD_STRIKE_DESTROYED):
+        index = struct.unpack("<h", f[2:4])[0]
+        name, _ = mp.read_dotnet_string(f, 4)
+        out.append((index, name))
+    return out
+
+
+def report(player, index):
+    player.send(mp.command(CMD_STRIKE_DESTROYED, struct.pack("<h", index)))
+
+
+def wait_for(watchers, test, seconds):
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        for w in watchers:
+            w.pump(0.1)
+        if test():
+            return True
+    return False
+
+
+def main():
+    binary = os.path.abspath(sys.argv[1])
+    port = mp.free_port()
+    data_dir = tempfile.mkdtemp(prefix="tdv-coop-")
+    proc, output = acc.start_server(binary, port, data_dir)
+    mp.Player(port, "Boss", "bosspw12").sock.close()
+    time.sleep(0.5)
+    acc.stop(proc, output)
+    proc, output = acc.start_server(binary, port, data_dir)
+    try:
+        boss = mp.Player(port, "Boss", "bosspw12")
+        bob = mp.Player(port, "Bob", "bobpw123")
+        carol = mp.Player(port, "Carol", "carolpw12")
+        assert boss.flags & COOP_FLAG, "the login doesn't say the server runs co-op strikes"
+
+        print("The server has the built-in missions")
+        names = mission_list(bob)
+        assert "Coastal SAM sweep" in names and "Defend the carrier" in names, names
+
+        print("Only admins add missions; a broken one is refused with the reason")
+        ok, message = race.track_command(bob, CMD_ADD_STRIKE_MISSION, TEST_STRIKE)
+        assert not ok and "admin" in message
+        ok, message = race.track_command(boss, CMD_ADD_STRIKE_MISSION, "name: Empty\ngoal: destroy\n")
+        assert not ok and "can't be used" in message, message
+        for text in (TEST_STRIKE, QUICK_CLOCK, HOLD_THE_LINE):
+            ok, _ = race.track_command(boss, CMD_ADD_STRIKE_MISSION, text)
+            assert ok
+        names = mission_list(bob)
+        assert "Test Strike" in names and "Quick Clock" in names and "Hold the Line" in names, names
+        assert os.path.exists(os.path.join(data_dir, "missions", "test-strike.tdvm")), "the added mission wasn't saved"
+        ok, message = race.track_command(boss, CMD_REMOVE_STRIKE_MISSION, "Coastal SAM sweep")
+        assert not ok and "built in" in message
+
+        print("Boss hosts a co-op strike on Test Strike; Bob and Carol join")
+        host = create(boss, "Test Strike")
+        sent = host.commands(CMD_STRIKE_MISSION)
+        assert sent, "the host wasn't sent the mission"
+        text, _ = mp.read_dotnet_string(sent[0], 2)
+        assert "name: Test Strike" in text and "tank:" in text, text
+        description, game_type = join(bob)
+        print("  " + description)
+        assert game_type == COOP_STRIKE and "Co-op strike, Test Strike" in description, (game_type, description)
+        join(carol)
+        time.sleep(1.5)
+        b, c = Watcher(bob), Watcher(carol)
+        for w in (b, c):
+            w.pump(0.3)
+            assert w.commands(CMD_STRIKE_MISSION), w.player.name + " wasn't sent the mission"
+
+        print("Bots can't fly strike missions")
+        bob.send(mp.command(CMD_CREATE_BOT))
+        assert wait_for([b], lambda: any("Bots can't" in m for m in b.messages()), 3), b.messages()
+
+        print("A report before the start doesn't count")
+        report(bob, 0)
+        c.pump(0.5)
+        assert not destroyed(c), destroyed(c)
+
+        print("Boss starts the strike")
+        body = race.ask(boss, CMD_REQUEST_START)
+        assert body[0] == 1, "the host couldn't start the strike"
+
+        print("Bob destroys enemy 0: the others are told; a repeat and a made-up number are ignored")
+        report(bob, 0)
+        assert wait_for([host, c], lambda: destroyed(host) and destroyed(c), 3), "nobody was told"
+        assert destroyed(host) == [(0, "Bob")] and destroyed(c) == [(0, "Bob")], (destroyed(host), destroyed(c))
+        report(carol, 0)
+        report(carol, 99)
+        report(carol, -1)
+        b.pump(0.8)
+        host.pump(0.2)
+        assert not destroyed(b), "Bob heard about a repeat: %s" % destroyed(b)
+        assert len(destroyed(host)) == 1, destroyed(host)
+
+        print("The host leaves; the strike carries on")
+        boss.send(mp.command(CMD_DISCONNECT_ME))
+        b.pump(1.0)
+        assert not b.commands(CMD_GAME_ENDED), "the strike ended when the host left"
+
+        print("Carol and Bob destroy the rest (including the wave): mission complete for everyone")
+        report(carol, 1)
+        report(bob, 2)
+        assert wait_for([b, c, host], lambda: b.commands(CMD_GAME_ENDED) and c.commands(CMD_GAME_ENDED), 5), "the strike didn't end"
+        results = [m for m in c.messages() if m.startswith("Mission complete")]
+        assert results, c.messages()
+        print("  " + results[0])
+        assert "Well flown." in results[0] and "3 of 3" in results[0] and "Bob 2" in results[0] and "Carol 1" in results[0], results[0]
+        assert wait_for([host], lambda: any(m.startswith("Mission complete") for m in host.messages()), 3), \
+            "the host who left didn't hear the result"
+
+        print("Back in the lobby, Bob's stats count the win")
+        time.sleep(0.5)
+        title, stats = acc.lines(bob, 44, s(""))
+        assert any("1" in line and "won" in line.lower() for line in stats), stats
+
+        print("Quick Clock: the server's clock runs out")
+        host = create(bob, "Quick Clock")
+        body = race.ask(bob, CMD_REQUEST_START)
+        assert body[0] == 1, "a pilot alone couldn't start a co-op strike"
+        report(bob, 1)
+        assert wait_for([host], lambda: any(m.startswith("Mission failed: time ran out") for m in host.messages()), 10), host.messages()
+        print("  " + [m for m in host.messages() if m.startswith("Mission failed")][0])
+        assert wait_for([host], lambda: host.commands(CMD_GAME_ENDED), 3)
+
+        print("Hold the Line: an attacker at the carrier fails it")
+        host = create(carol, "Hold the Line")
+        race.ask(carol, CMD_REQUEST_START)
+        carol.send(mp.command(CMD_STRIKE_CARRIER_REACHED))
+        assert wait_for([host], lambda: any("attacker reached the carrier" in m for m in host.messages()), 5), host.messages()
+
+        print("A strike with no pilots left fails, and the pilot who left hears it")
+        time.sleep(0.5)
+        host = create(bob, "Test Strike")
+        race.ask(bob, CMD_REQUEST_START)
+        bob.send(mp.command(CMD_DISCONNECT_ME))
+        assert wait_for([host], lambda: any("no pilots are left" in m for m in host.messages()), 5), host.messages()
+
+        for p in (boss, bob, carol):
+            p.sock.close()
+        time.sleep(0.5)
+        acc.stop(proc, output)
+
+        print("The server window lists, adds and removes missions")
+        path = os.path.join(tempfile.mkdtemp(prefix="tdv-coop-file-"), "window.tdvm")
+        with open(path, "w") as f:
+            f.write(TEST_STRIKE.replace("Test Strike", "Window Strike"))
+        window = console.Server(binary, mp.free_port(), tempfile.mkdtemp(prefix="tdv-coop-window-"))
+        window.type("addmission " + path, "Added Window Strike")
+        window.type("missions", "Window Strike")
+        window.type("removemission Window Strike", "Removed Window Strike")
+        window.type("removemission Coastal SAM sweep", "built in")
+        window.exit()
+        print("Co-op strike test passed.")
+    except Exception:
+        if proc.poll() is None:
+            proc.kill()
+        time.sleep(0.2)
+        print("".join(output))
+        raise
+
+
+if __name__ == "__main__":
+    main()
