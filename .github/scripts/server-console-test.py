@@ -3,7 +3,7 @@
 
 Types commands into the server's standard input as an admin at the server window would: players, makeadmin and
 removeadmin (and that admin status survives a restart), resetpassword, kick (including a call sign with a space),
-ban, bans, unban, announce, an unknown command, and exit.
+ban, bans, unban, announce, motd (shown, set, saved over a restart and cleared), an unknown command, and exit.
 
 Usage: server-console-test.py <path-to-TDVServer>
 """
@@ -104,11 +104,22 @@ def main():
         server.type("admins", "Admins: Alice.")
         saved = {p["Name"]: p for p in json.load(open(os.path.join(data_dir, "players.json")))}
         assert saved["Alice"]["Admin"] is True, saved["Alice"]
+
+        print("Setting the message of the day")
+        server.type("motd", "There is no message of the day")
+        server.type("motd Welcome to the test server", "The message of the day is set")
+        server.type("motd", "The message of the day is: Welcome to the test server")
+        flags, message = acc.try_login(port, "Carol", "carolpw")
+        assert not flags & acc.REFUSED and message == "Welcome to the test server", (flags, message)
         alice.sock.close()
         server.exit()
         server = Server(binary, port, data_dir)
         alice = mp.Player(port, "Alice", "alicepw")
         assert alice.flags & acc.ADMIN, "Alice should be an admin after the restart (flags=%d)" % alice.flags
+        server.type("motd", "The message of the day is: Welcome to the test server")
+        server.type("MOTD clear", "The message of the day is removed")
+        server.type("motd", "There is no message of the day")
+        server.type("message", "There is no message of the day")
         ok, _, _ = acc.admin(alice, acc.ADMIN_LIST_PLAYERS)
         assert ok, "Alice's admin menu should work"
         server.type("removeadmin Alice", "no longer an admin")

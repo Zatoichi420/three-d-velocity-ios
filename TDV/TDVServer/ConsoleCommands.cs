@@ -7,6 +7,7 @@
 *
 * Changes (2026): New file. Admin commands typed into the server window (players, kick, ban, unban, announce,
 * reset passwords, make and remove admins, restart), the same things admins can do in the game with F3.
+* Changes (2026): motd shows, sets or clears the message of the day.
 */
 using System;
 using System.Collections.Generic;
@@ -33,7 +34,9 @@ namespace TDVServer
   bans                         List bans with their numbers.
   unban <number or name>       Lift a ban.
   announce <text>              Send an announcement to everyone.
-  message                      Set the message of the day (asks for the text).
+  motd                         Say the message of the day.
+  motd <text>                  Set the message of the day. Players get it when they log on.
+  motd clear                   Remove the message of the day.
   resetpassword <name>         Give a player a one-time code to log on with, then they pick a password.
   admins                       List admins.
   makeadmin <name>             Make a registered player an admin. Saved, so it lasts after restarts.
@@ -45,7 +48,7 @@ namespace TDVServer
   help                         This list.";
 
 		/// <summary>
-		/// Runs one admin command. Returns null if the command isn't one of these (the caller handles message,
+		/// Runs one admin command. Returns null if the command isn't one of these (the caller handles
 		/// options, shutdown and exit).
 		/// </summary>
 		public static List<string> Run(string line)
@@ -77,6 +80,9 @@ namespace TDVServer
 						return lines("Type the announcement after the word announce.");
 					Server.announce("Announcement from the server: " + rest);
 					return lines("Announcement sent.");
+				case "motd":
+				case "message":
+					return motd(rest);
 				case "resetpassword":
 					return resetPassword(rest);
 				case "admins":
@@ -209,6 +215,23 @@ namespace TDVServer
 			Accounts.Save();
 			Server.output(LoggingLevels.info, "The server console lifted the ban on " + Accounts.describeBanTarget(ban));
 			return lines("The ban on " + Accounts.describeBanTarget(ban) + " is lifted.");
+		}
+
+		private static List<string> motd(string rest)
+		{
+			if (rest.Length == 0) {
+				string current = Server.messageOfTheDay;
+				return String.IsNullOrEmpty(current)
+					? lines("There is no message of the day. Type motd and the text to set one.")
+					: lines("The message of the day is: " + current, "Type motd and new text to change it, or motd clear to remove it.");
+			}
+			string lower = rest.ToLowerInvariant();
+			if (lower == "clear" || lower == "none" || lower == "off") {
+				Server.setMessageOfTheDayFromAdmin("", By);
+				return lines("The message of the day is removed.");
+			}
+			Server.setMessageOfTheDayFromAdmin(rest, By);
+			return lines("The message of the day is set. Players get it when they log on.");
 		}
 
 		private static List<string> resetPassword(string rest)

@@ -11,6 +11,7 @@
 * Changes (2026, accounts and admin tools): online login asks for a password, and the hangar menu has
 * "Stats and leaderboards" and, for admins, "Server admin" (see ServerMenus.cs).
 * Changes (2026, saved servers): multiplayer starts with a list of saved servers (SavedServers.cs).
+* Changes (2026): ESCAPE cancels creating or joining a chat room at every step, and cancels the online login password.
 */
 using BPCSharedComponent.ExtendedAudio;
 using BPCSharedComponent.Input;
@@ -717,6 +718,11 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 				}
 				SapiSpeech.speak("Enter your password. If your call sign isn't registered on this server yet, this registers it and saves your stats. Leave it blank to play as a guest. Don't use a password you use anywhere else.", SapiSpeech.SpeakFlag.interruptable);
 				String password = Common.mainGUI.receiveInput(SavedServers.passwordFor(ip), true, "Password") ?? "";
+				if (Common.mainGUI.inputCanceled) {
+					// ESCAPE goes back to the menu. Pressing ENTER on a blank password still plays as a guest.
+					menuNotifier.Set();
+					return;
+				}
 				Options.ipOrDomain = ip;
 				Options.callSign = callSign;
 				Options.onlinePassword = password;
@@ -1591,9 +1597,9 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 			if (args[choice].passworded) {
 				ExtendedAudioBuffer enterPassword = DSound.LoadSound(DSound.NSoundPath + "/pw1.wav");
 				DSound.PlaySound(enterPassword, true, false);
-				String pwd = mainGUI.receiveInput();
+				String pwd = mainGUI.receiveInput("", true, "Room password");
 				enterPassword.stop();
-				if (pwd == null)
+				if (pwd == null || mainGUI.inputCanceled || pwd.Length == 0)
 					return;
 				Client.tryGetResponse(CSCommon.buildCMDString(CSCommon.cmd_joinChatRoom, args[choice].id, pwd), out resp);
 			} else
@@ -1623,23 +1629,36 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 
 		private static void createChatRoom()
 		{
+			// ESCAPE at any step cancels creating the room. The text boxes give back an empty string for ESCAPE,
+			// so a blank name is treated as cancelling too.
 			ExtendedAudioBuffer enr = DSound.LoadSound(DSound.NSoundPath + "/enr.wav");
 			DSound.PlaySound(enr, true, false);
-			String name = mainGUI.receiveInput();
+			String name = mainGUI.receiveInput("", false, "Room name");
 			enr.stop();
-			if (name == null)
+			if (name == null || mainGUI.inputCanceled || name.Trim().Length == 0) {
+				SapiSpeech.speak("Canceled", SapiSpeech.SpeakFlag.interruptable);
 				return;
+			}
+			name = name.Trim();
 			String password = null;
 			int pwd = sVGenerateMenu("pw3.wav", new String[] { "kd3.wav", "kd4.wav" }, getServerItems());
-			if (pwd == -1)
+			if (pwd == -1) {
+				SapiSpeech.speak("Canceled", SapiSpeech.SpeakFlag.interruptable);
 				return;
+			}
 			if (pwd == 1) {
 				enr = DSound.LoadSound(DSound.NSoundPath + "/pw1.wav");
-				do {
+				while (password == null) {
 					DSound.PlaySound(enr, true, false);
-					password = mainGUI.receiveInput();
+					String typed = mainGUI.receiveInput("", true, "Room password");
 					enr.stop();
-				} while (password == null);
+					if (typed == null || mainGUI.inputCanceled) {
+						SapiSpeech.speak("Canceled", SapiSpeech.SpeakFlag.interruptable);
+						return;
+					}
+					if (typed.Length > 0)
+						password = typed; // A blank password asks again; ESCAPE cancels.
+				}
 			}
 			using (BinaryWriter w = new BinaryWriter(new MemoryStream())) {
 				if (password == null)

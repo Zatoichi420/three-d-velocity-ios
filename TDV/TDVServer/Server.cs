@@ -1562,12 +1562,15 @@ namespace TDVServer
 			queueAction(() => sendCriticalMessage(message));
 		}
 
+		/// <summary>The current message of the day, or an empty string if there is none.</summary>
+		public static String messageOfTheDay { get { return dayMsg ?? ""; } }
+
 		public static void setMessageOfTheDayFromAdmin(String message, String admin)
 		{
 			queueAction(() => {
 				setMessage(message);
 				saveSettings();
-				output(LoggingLevels.info, admin + " set the message of the day.");
+				output(LoggingLevels.info, admin + (message.Length == 0 ? " removed the message of the day." : " set the message of the day."));
 			});
 		}
 
@@ -2059,14 +2062,6 @@ namespace TDVServer
 					continue;
 				}
 				switch (input) {
-					case "message":
-						System.Console.WriteLine("Enter message. Press ENTER for \"" + dayMsg + "\".");
-						String msg = System.Console.ReadLine();
-						if (msg == null)
-							return;
-						setMessage(msg);
-						saveSettings();
-						break;
 					case "shutdown":
 						totalRebootTime = DateTime.Now;
 						rebootMinutes = 5;
