@@ -145,11 +145,38 @@ static class Program
 		return e.Message.Substring(start.Length, e.Message.Length - start.Length - end.Length);
 	}
 
+	/// <summary>
+	/// Incoming chat: who a private message is from (for the reply key), and dropping muted players' chat and
+	/// private messages, which stays muted after the game restarts (saved by call sign).
+	/// </summary>
+	static void PrivateMessagesAndMutes()
+	{
+		Messaging.reset();
+		Check("messages: nobody to reply to at first", Messaging.lastSender == null);
+		Check("messages: a private message is shown", Messaging.accept(MessageType.privateMessage, "Bob (private): hi there"));
+		Check("messages: the reply key answers its sender", Messaging.lastSender == "Bob");
+		Check("messages: a server notice isn't taken for a sender", Messaging.accept(MessageType.critical, "Zed isn't on the server any more, so your message wasn't sent.") && Messaging.lastSender == "Bob");
+		Messaging.toggleMute("bob");
+		Check("messages: muting is by call sign, any case", Messaging.isMuted("Bob"));
+		Check("messages: a muted player's private message is dropped", !Messaging.accept(MessageType.privateMessage, "BOB (private): again"));
+		Check("messages: a muted player's chat is dropped", !Messaging.accept(MessageType.normal, "Bob: hello room"));
+		Check("messages: other players' chat still comes through", Messaging.accept(MessageType.normal, "Ann: hello room"));
+		Check("messages: server notices about a muted player still come through", Messaging.accept(MessageType.enterRoom, "Bob has joined the room!"));
+		Check("messages: the mute is saved", File.Exists(Path.Combine(TDV.Addendums.File.appPath, "muted.txt"))
+			&& File.ReadAllText(Path.Combine(TDV.Addendums.File.appPath, "muted.txt")).Trim() == "bob");
+		Messaging.toggleMute("Bob");
+		Check("messages: unmuting", !Messaging.isMuted("bob") && Messaging.accept(MessageType.normal, "Bob: back"));
+		Check("messages: a call sign with a colon in a chat line", Messaging.senderOfChat("Ace: the: best") == "Ace");
+	}
+
 	static int Main()
 	{
 		soundRoot = Path.Combine(Path.GetTempPath(), "tdv-bot-tests-" + Environment.ProcessId);
 		Directory.CreateDirectory(soundRoot);
 		Directory.SetCurrentDirectory(soundRoot);
+		// Settings the game saves (such as muted players) go here, not into the real game's data folder.
+		Environment.SetEnvironmentVariable("TDV_DATA_DIR", Path.Combine(soundRoot, "data"));
+		Directory.CreateDirectory(Path.Combine(soundRoot, "data"));
 		PlatformServices.Audio = Stand.In<IAudioBackend>();
 		PlatformServices.Speech = Stand.In<ISpeechBackend>();
 		PlatformServices.Input = Stand.In<IInputBackend>();
@@ -166,6 +193,7 @@ static class Program
 			ComputerJetStallAndRecovery();
 			PracticeRangeTargets(false);
 			PracticeRangeTargets(true);
+			PrivateMessagesAndMutes();
 		} finally {
 			Directory.SetCurrentDirectory(Path.GetTempPath());
 			try { Directory.Delete(soundRoot, true); } catch (IOException) { }

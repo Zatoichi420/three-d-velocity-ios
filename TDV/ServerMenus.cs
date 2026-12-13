@@ -63,14 +63,66 @@ namespace TDV
 					showLines(CSCommon.buildCMDString(CSCommon.cmd_getLeaderboard, (byte)(choice - 1)));
 				else if (choice > lookUp)
 					changePassword();
-				else {
-					SapiSpeech.speak("Enter the call sign to look up.", SapiSpeech.SpeakFlag.interruptable);
-					String name = Common.mainGUI.receiveInput();
-					if (String.IsNullOrWhiteSpace(name))
-						continue;
-					showLines(CSCommon.buildCMDString(CSCommon.cmd_getPlayerStats, name.Trim()));
-				}
+				else
+					lookUpPlayer();
 			}
+		}
+
+		/// <summary>
+		/// "Look up a player's stats": pick someone who is on the server now, or type any call sign.
+		/// </summary>
+		private static void lookUpPlayer()
+		{
+			List<Messaging.OnlinePlayer> others = Messaging.otherPlayers();
+			if (others == null)
+				return;
+			String[] items = new String[others.Count + 1];
+			for (int i = 0; i < others.Count; i++)
+				items[i] = Messaging.describe(others[i]);
+			items[others.Count] = "Type a call sign";
+			int choice = Common.GenerateMenu("Whose stats? Players on the server now, then typing a call sign.", items, Common.getServerItems());
+			if (choice == -1 || Client.closed)
+				return;
+			if (choice < others.Count) {
+				showPlayerStats(others[choice].name);
+				return;
+			}
+			SapiSpeech.speak("Enter the call sign to look up.", SapiSpeech.SpeakFlag.interruptable);
+			String name = Common.mainGUI.receiveInput("", false, "Call sign to look up");
+			if (!String.IsNullOrWhiteSpace(name))
+				showPlayerStats(name.Trim());
+		}
+
+		/// <summary>Reads another player's stats as a menu.</summary>
+		public static void showPlayerStats(String callSign)
+		{
+			showLines(CSCommon.buildCMDString(CSCommon.cmd_getPlayerStats, callSign));
+		}
+
+		/// <summary>
+		/// Gets a player's stats from the server as a title and lines, for places that can't show a menu (the chat room).
+		/// Waits for the server, so call it off the window's thread.
+		/// </summary>
+		/// <returns>False if the server didn't answer.</returns>
+		public static bool getPlayerStats(String callSign, out String title, out String[] lines)
+		{
+			return getLines(CSCommon.buildCMDString(CSCommon.cmd_getPlayerStats, callSign), out title, out lines);
+		}
+
+		private static bool getLines(MemoryStream request, out String title, out String[] lines)
+		{
+			title = null;
+			lines = null;
+			BinaryReader r;
+			if (!Client.tryGetResponse(request, out r))
+				return false;
+			using (r) {
+				title = r.ReadString();
+				lines = new String[r.ReadInt16()];
+				for (int i = 0; i < lines.Length; i++)
+					lines[i] = r.ReadString();
+			}
+			return true;
 		}
 
 		/// <summary>
@@ -117,17 +169,10 @@ namespace TDV
 		/// </summary>
 		private static void showLines(MemoryStream request)
 		{
-			BinaryReader r;
-			if (!Client.tryGetResponse(request, out r))
-				return;
 			String title;
 			String[] lines;
-			using (r) {
-				title = r.ReadString();
-				lines = new String[r.ReadInt16()];
-				for (int i = 0; i < lines.Length; i++)
-					lines[i] = r.ReadString();
-			}
+			if (!getLines(request, out title, out lines))
+				return;
 			if (lines.Length == 0)
 				return;
 			Common.GenerateMenu(title + ". " + lines.Length + (lines.Length == 1 ? " line." : " lines. Use the arrow keys to read them."), lines, Common.getServerItems());

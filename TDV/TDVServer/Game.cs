@@ -376,15 +376,19 @@ namespace TDVServer
 								break;
 
 							case CSCommon.cmd_whois:
-								using (BinaryWriter whoWriter = new BinaryWriter(new MemoryStream())) {
-									whoWriter.Write((short)clientList.Count);
-									foreach (Player p in clientList.Values) {
-										whoWriter.Write(p.tag);
-										whoWriter.Write(p.name + ((p.admin) ? " (GM)" : ""));
-									}
-									CSCommon.sendResponse(client, whoWriter);
-								} //using
+								Server.sendWhoIs(client);
 								break;
+
+							case CSCommon.cmd_listPlayers:
+								Server.sendPlayerList(client);
+								break;
+
+							case CSCommon.cmd_privateMessage: {
+									String pmTag = rcvData.ReadString();
+									String pmName = rcvData.ReadString();
+									Server.deliverPrivateMessage(clientList[tag], pmTag, pmName, rcvData.ReadString());
+									break;
+								}
 
 							case CSCommon.cmd_requestStartGame:
 								if (type == GameType.oneOnOne && (clientList.Count + bots.Count) > 1)
@@ -421,11 +425,7 @@ namespace TDVServer
 								String chatMsg = null;
 								if (isPrivate) {
 									String recipient = rcvData.ReadString();
-									chatMsg = clientList[tag].name + " (private): " + Limits.Clean(rcvData.ReadString());
-									if (Limits.AllowMessage(clientList[tag]))
-										sendPrivateChatMessage(recipient, chatMsg);
-									else
-										Server.tooManyMessages(clientList[tag]);
+									Server.deliverPrivateMessage(clientList[tag], recipient, null, rcvData.ReadString());
 								} else {
 									chatMsg = Limits.Clean(rcvData.ReadString());
 									if (Limits.AllowMessage(clientList[tag]))
@@ -1042,18 +1042,6 @@ namespace TDVServer
 					CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_chat, (byte)MessageType.critical, serverMessage));
 				serverMessage = "";
 			}
-		}
-
-		/// <summary>
-		/// Sends a private message.
-		/// </summary>
-		/// <param name="target">The recipient of the message</param>
-		/// <param name="message">The message to send</param>
-		private void sendPrivateChatMessage(String target, String message)
-		{
-			Player p = getPlayerByID(target);
-			if (p != null)
-				CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_chat, (byte)MessageType.privateMessage, message));
 		}
 
 		/// <summary>

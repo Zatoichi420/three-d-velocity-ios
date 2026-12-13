@@ -44,6 +44,12 @@ namespace BPCSharedComponent.Platform.Sdl
 		public Func<int, bool, string, string> KeyPressed;
 
 		/// <summary>
+		/// Called for a key pressed with CTRL held, if set, with the SDL scancode. Return null to handle the key as
+		/// usual, or the text to say (empty to say nothing) if it was used; any character it would type is dropped.
+		/// </summary>
+		public Func<int, string> ControlKeyPressed;
+
+		/// <summary>
 		/// Called first for typed text, if set. Return null to add it to the line as usual, or the text to say
 		/// (empty to say nothing) if it was used for something else.
 		/// </summary>
@@ -156,7 +162,8 @@ namespace BPCSharedComponent.Platform.Sdl
 						typed(SDL.FromUtf8(e.text));
 						break;
 					case SDL.EVENT_KEY_DOWN:
-						keyDown((int)e.keyScancode, (e.keyMod & 0x0003) != 0); // SDL_KMOD_LSHIFT | SDL_KMOD_RSHIFT
+						keyDown((int)e.keyScancode, (e.keyMod & 0x0003) != 0, // SDL_KMOD_LSHIFT | SDL_KMOD_RSHIFT
+							(e.keyMod & 0x00C0) != 0); // SDL_KMOD_LCTRL | SDL_KMOD_RCTRL
 						break;
 				}
 			}
@@ -189,6 +196,10 @@ namespace BPCSharedComponent.Platform.Sdl
 				current = entry;
 			if (current == null)
 				return;
+			if (swallowText) {
+				swallowText = false; // The character from a CTRL key the entry used.
+				return;
+			}
 			if (current.TextTyped != null) {
 				string handled = null;
 				try {
@@ -209,15 +220,32 @@ namespace BPCSharedComponent.Platform.Sdl
 			say(current.Password ? "star" : nameOf(text));
 		}
 
-		private void keyDown(int scancode, bool shift)
+		// Set when a CTRL key was used, so a character it produces isn't typed; cleared by the next key.
+		private bool swallowText;
+
+		private void keyDown(int scancode, bool shift, bool ctrl)
 		{
 			TextEntry current;
 			string line;
+			swallowText = false;
 			lock (entryLock) {
 				current = entry;
 				if (current == null)
 					return;
 				line = current.Text.ToString();
+			}
+			if (ctrl && current.ControlKeyPressed != null) {
+				string used = null;
+				try {
+					used = current.ControlKeyPressed(scancode);
+				} catch (Exception) {
+				}
+				if (used != null) {
+					swallowText = true;
+					if (used.Length > 0)
+						say(used);
+					return;
+				}
 			}
 			if (current.KeyPressed != null) {
 				string handled = null;

@@ -5,6 +5,7 @@
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
 *
+* Changes (2026, private messages): W and SHIFT+W go through Messaging (anyone on the server, reply, mute).
 * Changes (2026, multiplayer stability): losing the connection to the server, or receiving a message the game
 * can't read, now ends the online session with a spoken message instead of closing the program. The list of
 * objects this client sends updates for is thread-safe, bots are registered before this client starts flying
@@ -133,7 +134,15 @@ namespace TDV
 			/// <summary>The server has stats, leaderboards and admin commands.</summary>
 			statsAndAdmin = 8192,
 			/// <summary>Players can change their own password (cmd_changePassword).</summary>
-			changePassword = 16384
+			changePassword = 16384,
+			/// <summary>Private messages reach anyone on the server (cmd_listPlayers, cmd_privateMessage).</summary>
+			messaging = 32768
+		}
+
+		/// <summary>True if the server can pass private messages to anyone on it, wherever they are.</summary>
+		public static bool serverHasMessaging
+		{
+			get { return (m_messages & LoginMessages.messaging) == LoginMessages.messaging; }
 		}
 
 		/// <summary>True if the server lets players change their own password.</summary>
@@ -261,6 +270,7 @@ namespace TDV
 		public static bool connect(String host, String callSign, String password, int port)
 		{
 			m_messages = LoginMessages.none;
+			Messaging.reset();
 				  ports = new int[]{4444, 4445, 4567, 6969, 32000 };
 			if (dataLocker == null)
 				dataLocker = new object();
@@ -582,6 +592,10 @@ namespace TDV
 
 									case CSCommon.cmd_chat:
 										MessageType type = (MessageType)cmds.ReadByte();
+										String incomingChatMessage = cmds.ReadString();
+										// Messages from muted players are dropped; a private message also sets who the reply key answers.
+										if (!Messaging.accept(type, incomingChatMessage))
+											break;
 										if (type == MessageType.normal)
 											DSound.PlaySound(chatSound, true, false);
 										else if (type == MessageType.enterRoom)
@@ -592,7 +606,6 @@ namespace TDV
 											DSound.PlaySound(privateMessageSound, true, false);
 										else
 											DSound.PlaySound(serverMessageSound, true, false);
-										String incomingChatMessage = cmds.ReadString();
 										SapiSpeech.speak(incomingChatMessage, SapiSpeech.SpeakFlag.interruptable);
 										addChatMessage(incomingChatMessage);
 										Common.mainGUI.addToHistory(incomingChatMessage);
@@ -1127,35 +1140,20 @@ namespace TDV
 			return m_messages;
 		}
 
+		/// <summary>
+		/// W: everyone on the server, to message, see their stats or mute (see Messaging).
+		/// </summary>
 		public static void whoIs()
 		{
-			String[] ids = null;
-			String[] names = null;
-			BinaryReader r;
-			if (!tryGetResponse(CSCommon.buildCMDString(CSCommon.cmd_whois), out r))
-				return;
-			using (r)
-			{
-				ids = new String[r.ReadInt16()];
-				System.Diagnostics.Trace.WriteLine("Doing whois");
-				System.Diagnostics.Trace.WriteLine(ids.Length);
-				names = new String[ids.Length];
-				for (int i = 0; i < ids.Length; i++)
-				{
-					System.Diagnostics.Trace.WriteLine("Iteration " + i);
-					ids[i] = r.ReadString();
-					System.Diagnostics.Trace.WriteLine(ids[i]);
-					names[i] = r.ReadString();
-					System.Diagnostics.Trace.WriteLine(names[i]);
-				}
-			} //using
-			int choice = Common.GenerateMenu("Press ENTER on a user to send a private message to them", names, Common.getIncDecVol());
-			if (choice == -1)
-				return;
-			if (ids[choice].Equals(serverTag))
-				SapiSpeech.speak("The first sign of insanity is talking to yourself. Sorry, we can't let you do that!", SapiSpeech.SpeakFlag.interruptable);
-			else
-				sendChatMessage(ids[choice]);
+			Messaging.whoIs();
+		}
+
+		/// <summary>
+		/// SHIFT+W: answers the last private message.
+		/// </summary>
+		public static void replyPrivateMessage()
+		{
+			Messaging.reply();
 		}
 
 		public static void adminMenu()

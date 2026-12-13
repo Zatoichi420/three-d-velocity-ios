@@ -55,6 +55,8 @@ namespace TDV
 		private ListBox lstWho;
 		private ProgressBar progressBar1;
 		private Thread runner;
+		// Who the chat room's message box is sending a private message to, or null for the room. Window thread only.
+		private String privateTag, privateName;
 		// Runtime-only state; the WinForms designer must not save it into the form's code.
 		[System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
 		public bool inputBoxEnabled
@@ -72,6 +74,14 @@ namespace TDV
 			InitializeComponent();
 			// Backslash is push-to-talk, so holding it in a chat room shouldn't also type backslashes.
 			TxtChat.KeyPress += (s, e) => { if (e.KeyChar == VoiceChat.pushToTalkCharacter) e.Handled = true; };
+			// The applications key or SHIFT+F10 on a name in the chat room opens what you can do with that player, as ENTER does.
+			lstWho.KeyDown += (s, e) => {
+				if (e.KeyCode == Keys.Apps || e.KeyData == (Keys.Shift | Keys.F10)) {
+					e.Handled = true;
+					e.SuppressKeyPress = true;
+					showMemberMenu();
+				}
+			};
 			UseWaitCursor = true;
 			Name = " Three-D Velocity";
 			lockObject = new Object();
@@ -379,6 +389,7 @@ namespace TDV
 			BtnSend.Visible = false;
 			TxtChat.Visible = false;
 			BtnLeave.Visible = false;
+			endPrivate();
 			lstWho.Items.Clear();
 			lstWho.Visible = false;
 			Text = Name;
@@ -454,13 +465,131 @@ namespace TDV
 
 		private void BtnSend_Click(object sender, EventArgs e)
 		{
+			// ENTER on a name in the list: what you can do with that player.
+			if (ActiveControl == lstWho) {
+				showMemberMenu();
+				return;
+			}
+			if (privateName != null) {
+				if (TxtChat.Text.Trim().Length == 0)
+					return;
+				Messaging.sendFromChat(privateTag, privateName, TxtChat.Text);
+				TxtChat.Clear();
+				endPrivate();
+				return;
+			}
+			if (TxtChat.Text.Length == 0)
+				return;
 			Client.sendPublicChatMessage(TxtChat.Text);
 			addToHistory("You say " + TxtChat.Text);
 			TxtChat.Clear();
 		}
 
+		/// <summary>
+		/// In the chat room: CTRL+W lists everyone on the server (to message, see stats or mute), and CTRL+R replies
+		/// to the last private message.
+		/// </summary>
+		protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+		{
+			if (inChat && keyData == (Keys.Control | Keys.W)) {
+				Messaging.othersForChat(others => BeginInvoke(new Action(() => showEveryoneMenu(others))));
+				return true;
+			}
+			if (inChat && keyData == (Keys.Control | Keys.R)) {
+				String name = Messaging.lastSender;
+				if (name == null)
+					SapiSpeech.speak("Nobody has sent you a private message yet.", SapiSpeech.SpeakFlag.interruptable);
+				else
+					startPrivate(Messaging.lastSenderTag, name, "Reply to " + name);
+				return true;
+			}
+			return base.ProcessCmdKey(ref msg, keyData);
+		}
+
+		private void showMemberMenu()
+		{
+			if (!(lstWho.SelectedItem is ChatRoomMember)) {
+				SapiSpeech.speak("Nobody else is here.", SapiSpeech.SpeakFlag.interruptable);
+				return;
+			}
+			ChatRoomMember member = (ChatRoomMember)lstWho.SelectedItem;
+			ContextMenuStrip menu = new ContextMenuStrip();
+			menu.AccessibleName = member.name;
+			addPlayerActions(menu.Items, member.id, member.name);
+			showMenu(menu, lstWho);
+		}
+
+		private void showEveryoneMenu(System.Collections.Generic.List<Messaging.OnlinePlayer> others)
+		{
+			if (!inChat)
+				return;
+			ContextMenuStrip menu = new ContextMenuStrip();
+			menu.AccessibleName = "Players on the server";
+			foreach (Messaging.OnlinePlayer p in others) {
+				ToolStripMenuItem item = new ToolStripMenuItem(Messaging.describe(p));
+				addPlayerActions(item.DropDownItems, p.tag, p.name);
+				menu.Items.Add(item);
+			}
+			showMenu(menu, TxtChat);
+		}
+
+		/// <summary>Adds "Send a private message", "View stats" and "Mute" for one player.</summary>
+		private void addPlayerActions(ToolStripItemCollection items, String tag, String name)
+		{
+			foreach (Messaging.PlayerAction action in Messaging.actions()) {
+				Messaging.PlayerAction chosen = action;
+				items.Add(Messaging.label(action, name), null, (s, e) => {
+					switch (chosen) {
+						case Messaging.PlayerAction.message:
+							startPrivate(tag, name, "Private message to " + name);
+							break;
+						case Messaging.PlayerAction.stats:
+							Messaging.sayStatsInChat(name);
+							break;
+						default:
+							Messaging.toggleMute(name);
+							break;
+					}
+				});
+			}
+		}
+
+		private void showMenu(ContextMenuStrip menu, Control near)
+		{
+			menu.Closed += (s, e) => BeginInvoke(new Action(menu.Dispose));
+			menu.Show(near, new System.Drawing.Point(0, near.Height));
+			if (menu.Items.Count > 0)
+				menu.Items[0].Select();
+		}
+
+		private void startPrivate(String tag, String name, String label)
+		{
+			privateTag = tag;
+			privateName = name;
+			TxtChat.AccessibleName = label;
+			ActiveControl = TxtChat;
+			TxtChat.Focus();
+			SapiSpeech.speak(label + ". Type it and press ENTER. ESCAPE goes back to the room's message.", SapiSpeech.SpeakFlag.interruptable);
+		}
+
+		/// <summary>Stops writing a private message. Returns true if one was being written.</summary>
+		private bool endPrivate()
+		{
+			bool was = privateName != null;
+			privateTag = null;
+			privateName = null;
+			TxtChat.AccessibleName = "Message";
+			return was;
+		}
+
 		private void BtnLeave_Click(object sender, EventArgs e)
 		{
+			// ESCAPE while writing a private message goes back to the room's message instead of leaving.
+			if (endPrivate()) {
+				TxtChat.Clear();
+				SapiSpeech.speak("Private message canceled.", SapiSpeech.SpeakFlag.interruptable);
+				return;
+			}
 			while (DXInput.isKeyHeldDown(Key.Escape))
 				Thread.Sleep(5);
 			hideChat();

@@ -113,7 +113,7 @@ namespace TDV
 			{ "increaseMusicVolume", "music louder" },
 			{ "decreaseMusicVolume", "music quieter" },
 			{ "optionsMenu", "in-flight options menu" },
-			{ "whoIs", "who is in the game" },
+			{ "whoIs", "players on the server: message them, see their stats or mute them" },
 			{ "chat", "send a chat message" },
 			{ "prevMessage", "previous chat message" },
 			{ "nextMessage", "next chat message" },
@@ -133,6 +133,7 @@ namespace TDV
 			{ "decreaseVoiceVolume", "voice chat quieter" },
 			{ "keyHelp", "say what your last keys did" },
 			{ "repeatAnnouncement", "repeat what the game just said; press again to go further back" },
+			{ "replyPrivateMessage", "reply to the last private message" },
 		};
 
 		private static readonly Regex camelSplit = new Regex(@"(?<=[a-z])(?=[A-Z0-9])|(?<=[0-9])(?=[A-Za-z])");

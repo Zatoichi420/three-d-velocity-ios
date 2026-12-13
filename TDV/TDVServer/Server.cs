@@ -72,7 +72,12 @@ namespace TDVServer
 		/// <summary>The server keeps stats and has leaderboards and admin commands (protocol 4).</summary>
 		statsAndAdmin = 8192,
 		/// <summary>Players can change their own password (cmd_changePassword).</summary>
-		changePassword = 16384
+		changePassword = 16384,
+		/// <summary>
+		/// Private messages reach anyone on the server, wherever they are (cmd_listPlayers, cmd_privateMessage),
+		/// and the sender hears when the other player has left.
+		/// </summary>
+		messaging = 32768
 	}
 
 	[Flags]
@@ -261,6 +266,22 @@ namespace TDVServer
 
 		/// <summary>Where the player is, for the admin player list. Null means the hangar.</summary>
 		public volatile String location;
+
+		/// <summary>The name of the chat room the player is in, or null. Set by the lobby thread, read by any.</summary>
+		public volatile String roomName;
+
+		/// <summary>Where the player is, said in player lists: "in the hangar", "in a free for all"...</summary>
+		public String whereabouts
+		{
+			get
+			{
+				String where = location;
+				if (where != null)
+					return where;
+				String room = roomName;
+				return room == null ? "in the hangar" : (room.Length == 0 ? "in a private chat" : "in the chat room " + room);
+			}
+		}
 
 		/// <summary>
 		/// Set by an admin from any thread. The thread that owns this player (lobby or game) tells them and then
@@ -796,7 +817,7 @@ namespace TDVServer
 				String loggedOnMessage = callSign + " has logged on.";
 				queueAction(() => sendChatMessage(null, loggedOnMessage, MessageType.enterRoom, true));
 				String serverTag = Guid.NewGuid().ToString();
-				LoginMessages responses = LoginMessages.serverAssignedTag | LoginMessages.realisticFlight | LoginMessages.statsAndAdmin | LoginMessages.changePassword;
+				LoginMessages responses = LoginMessages.serverAssignedTag | LoginMessages.realisticFlight | LoginMessages.statsAndAdmin | LoginMessages.changePassword | LoginMessages.messaging;
 				if (admin)
 					responses |= LoginMessages.admin;
 				if (outcome == LoginOutcome.guest)
@@ -1085,15 +1106,19 @@ namespace TDVServer
 							break;
 
 						case CSCommon.cmd_whois:
-							using (BinaryWriter whoWriter = new BinaryWriter(new MemoryStream())) {
-								whoWriter.Write((short)clientList.Count);
-								foreach (Player p in clientList.Values) {
-									whoWriter.Write(p.tag);
-									whoWriter.Write(p.name + ((p.admin) ? " (GM)" : ""));
-								}
-								CSCommon.sendResponse(client, whoWriter);
-							} //using
+							sendWhoIs(client);
 							break;
+
+						case CSCommon.cmd_listPlayers:
+							sendPlayerList(client);
+							break;
+
+						case CSCommon.cmd_privateMessage: {
+								String pmTag = rcvData.ReadString();
+								String pmName = rcvData.ReadString();
+								deliverPrivateMessage(clientList[tag], pmTag, pmName, rcvData.ReadString());
+								break;
+							}
 
 						case CSCommon.cmd_createGame:
 							int gameListArgs = rcvData.ReadByte();
@@ -1161,11 +1186,7 @@ namespace TDVServer
 							String chatMsg = null;
 							if (isPrivate) {
 								String recipient = rcvData.ReadString();
-								chatMsg = clientList[tag].name + " (private): " + Limits.Clean(rcvData.ReadString());
-								if (Limits.AllowMessage(clientList[tag]))
-									sendPrivateChatMessage(recipient, chatMsg);
-								else
-									tooManyMessages(clientList[tag]);
+								deliverPrivateMessage(clientList[tag], recipient, null, rcvData.ReadString());
 							} else {
 								chatMsg = Limits.Clean(rcvData.ReadString());
 								if (Limits.AllowMessage(clientList[tag]))
@@ -1584,15 +1605,78 @@ namespace TDVServer
 		}
 
 		/// <summary>
-		/// Sends a private message.
+		/// Sends a private message to someone anywhere on the server: in the lobby, a chat room or a game.
+		/// Called from the sender's own thread (lobby or game); sending to another player's connection is safe from
+		/// any thread, as it only queues the packet. The sender hears why if it can't be delivered.
 		/// </summary>
-		/// <param name="target">The GUID of the player who is to receive the message</param>
-		/// <param name="message">The message to send</param>
-		private static void sendPrivateChatMessage(String target, String message)
+		/// <param name="sender">Who sent it.</param>
+		/// <param name="targetTag">The recipient's server tag, or empty.</param>
+		/// <param name="targetName">The recipient's call sign, or null; used when the tag isn't found, for example
+		/// after they logged on again.</param>
+		/// <param name="text">The message.</param>
+		public static void deliverPrivateMessage(Player sender, String targetTag, String targetName, String text)
 		{
-			Player p = getPlayerByID(target);
-			if (p != null)
-				CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_chat, (byte)MessageType.privateMessage, message));
+			text = Limits.Clean(text);
+			if (sender == null || String.IsNullOrWhiteSpace(text))
+				return;
+			if (!Limits.AllowMessage(sender)) {
+				tooManyMessages(sender);
+				return;
+			}
+			Player to = findOnline(targetTag);
+			if (to == null && !String.IsNullOrWhiteSpace(targetName))
+				to = findOnlineByName(targetName.Trim());
+			String problem = null;
+			if (to == null) {
+				String who = String.IsNullOrWhiteSpace(targetName) ? "That player" : Limits.Clean(targetName.Trim());
+				problem = who + " isn't on the server any more, so your message wasn't sent.";
+			} else if (to == sender)
+				problem = "You can't send a private message to yourself.";
+			else if (!CSCommon.sendData(to.client, CSCommon.buildCMDString(CSCommon.cmd_chat, (byte)MessageType.privateMessage, sender.name + " (private): " + text)))
+				problem = to.name + " has just lost their connection, so your message wasn't sent.";
+			if (problem != null)
+				CSCommon.sendData(sender.client, CSCommon.buildCMDString(CSCommon.cmd_chat, (byte)MessageType.critical, problem));
+		}
+
+		/// <summary>Everyone on the server, by call sign, for player lists.</summary>
+		private static List<Player> everyoneByName()
+		{
+			List<Player> all = onlinePlayers();
+			all.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.name, b.name));
+			return all;
+		}
+
+		/// <summary>
+		/// Answers cmd_whois (games before the messaging update): everyone on the server, so their W key can message
+		/// anyone too. Call sign with (GM) for admins, as those games expect.
+		/// </summary>
+		public static void sendWhoIs(TcpClient client)
+		{
+			List<Player> all = everyoneByName();
+			using (BinaryWriter w = new BinaryWriter(new MemoryStream())) {
+				w.Write((short)all.Count);
+				foreach (Player p in all) {
+					w.Write(p.tag);
+					w.Write(p.name + (p.admin ? " (GM)" : ""));
+				}
+				CSCommon.sendResponse(client, w);
+			}
+		}
+
+		/// <summary>Answers cmd_listPlayers: everyone on the server, with whether they're an admin and where they are.</summary>
+		public static void sendPlayerList(TcpClient client)
+		{
+			List<Player> all = everyoneByName();
+			using (BinaryWriter w = new BinaryWriter(new MemoryStream())) {
+				w.Write((short)all.Count);
+				foreach (Player p in all) {
+					w.Write(p.tag);
+					w.Write(p.name);
+					w.Write(p.admin);
+					w.Write(p.whereabouts);
+				}
+				CSCommon.sendResponse(client, w);
+			}
 		}
 
 		/// <summary>
@@ -1695,10 +1779,14 @@ namespace TDVServer
 		{
 			String id = getID(chatRooms);
 			chatRooms.Add(id, new ChatRoom(id, friendlyName, tag1, tag2, password));
-			if (tag2 != null)
+			String shownName = (tag2 != null || String.IsNullOrEmpty(friendlyName)) ? "" : friendlyName; // "" = a private chat
+			if (tag2 != null) {
 				clientList[tag2].chatID = id;
+				clientList[tag2].roomName = shownName;
+			}
 			if (tag1 != null) {
 				clientList[tag1].chatID = id;
+				clientList[tag1].roomName = shownName;
 				sendChatMessage(id, "Room created", MessageType.enterRoom, true);
 			}
 		}
@@ -1748,6 +1836,7 @@ namespace TDVServer
 			sendToRoom(id, CSCommon.buildCMDString(CSCommon.cmd_addMember, tag, clientList[tag].name));
 			room.add(tag);
 			clientList[tag].chatID = id;
+			clientList[tag].roomName = room.type == RoomTypes.closed || String.IsNullOrEmpty(room.friendlyName) ? "" : room.friendlyName;
 			return true;
 		}
 
@@ -1772,6 +1861,7 @@ namespace TDVServer
 			if (playerAlive)
 				CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_leaveChatRoom));
 			p.chatID = null;
+			p.roomName = null;
 			sendChatMessage(id, p.name + " has left the room!", MessageType.leaveRoom, true);
 			sendToRoom(id, CSCommon.buildCMDString(CSCommon.cmd_removeMember, tag));
 		}
