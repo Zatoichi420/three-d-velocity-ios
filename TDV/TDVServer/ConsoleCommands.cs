@@ -8,6 +8,7 @@
 * Changes (2026): New file. Admin commands typed into the server window (players, kick, ban, unban, announce,
 * reset passwords, make and remove admins, restart), the same things admins can do in the game with F3.
 * Changes (2026): motd shows, sets or clears the message of the day. rooms, addroom and removeroom manage chat rooms.
+* Changes (2026, online racing): tracks, addtrack and removetrack.
 */
 using System;
 using System.Collections.Generic;
@@ -41,6 +42,10 @@ namespace TDVServer
   addroom <name>               Add a permanent chat room. Saved, so it lasts after restarts.
   addroom <name> password <pw> Add a permanent chat room that needs a password.
   removeroom <number or name>  Remove a chat room (permanent or made by a player). Anyone in it goes back to the lobby.
+  tracks                       List the race tracks for online races, and any track files that can't be read.
+  addtrack <file>              Add a race track from a .track text file (copying .track files into the
+                               tracks folder of the data directory works too).
+  removetrack <name>           Remove a track an admin added. Built-in tracks stay.
   resetpassword <name>         Give a player a one-time code to log on with, then they pick a password.
   admins                       List admins.
   makeadmin <name>             Make a registered player an admin. Saved, so it lasts after restarts.
@@ -94,6 +99,13 @@ namespace TDVServer
 				case "removeroom":
 				case "deleteroom":
 					return removeRoom(rest);
+				case "tracks":
+					return tracks();
+				case "addtrack":
+					return addTrack(rest);
+				case "removetrack":
+				case "deletetrack":
+					return removeTrack(rest);
 				case "resetpassword":
 					return resetPassword(rest);
 				case "admins":
@@ -243,6 +255,47 @@ namespace TDVServer
 			}
 			Server.setMessageOfTheDayFromAdmin(rest, By);
 			return lines("The message of the day is set. Players get it when they log on.");
+		}
+
+		private static List<string> tracks()
+		{
+			List<string> problems = new List<string>();
+			List<ServerTracks.Entry> all = ServerTracks.All(problems);
+			List<string> result = lines(Accounts.plural(all.Count, "race track") + " (added tracks are in " + System.IO.Path.Combine(Accounts.DataDir, "tracks") + "):");
+			foreach (ServerTracks.Entry e in all)
+				result.Add("  " + e.track.summary() + (e.builtIn ? ", built in" : ", added"));
+			foreach (string problem in problems)
+				result.Add("  Can't be read, left out: " + problem);
+			return result;
+		}
+
+		private static List<string> addTrack(string file)
+		{
+			file = file.Trim().Trim('"');
+			if (file.Length == 0)
+				return lines("Type the track file's path, for example: addtrack /home/me/My Track.track");
+			string text;
+			try {
+				if (new System.IO.FileInfo(file).Length > ServerTracks.MaxTrackText)
+					return lines("That file is too big to be a track.");
+				text = System.IO.File.ReadAllText(file);
+			} catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException || e is ArgumentException || e is NotSupportedException) {
+				return lines("Couldn't read " + file + ": " + e.Message);
+			}
+			TDV.TrackFile added;
+			string problem = ServerTracks.Add(text, out added);
+			if (problem != null)
+				return lines(problem);
+			Server.output(LoggingLevels.info, "Race track " + added.name + " added by " + By + ".");
+			return lines("Added " + added.summary() + ". It is in the track list for new races now.");
+		}
+
+		private static List<string> removeTrack(string name)
+		{
+			if (name.Trim().Length == 0)
+				return lines("Type the track's name, for example: removetrack My Track");
+			string problem = ServerTracks.Remove(name.Trim());
+			return lines(problem ?? "Removed " + name.Trim() + ".");
 		}
 
 		private static List<string> rooms()

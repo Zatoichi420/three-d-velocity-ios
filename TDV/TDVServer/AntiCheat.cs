@@ -10,6 +10,7 @@
 * possible, damage healing in mid-fight, updates for someone else's plane, and kill credit for a player who
 * never fired. In "watch" mode (the default) it only logs; in "enforce" mode it also drops the bad data and
 * kicks repeat offenders.
+* Changes (2026, online racing): FlightUpdate keeps the heading, for the race referee.
 */
 using System;
 using System.Collections.Generic;
@@ -34,6 +35,8 @@ namespace TDVServer
 		public string Id;
 		public int? Damage;
 		public float? X, Y, Z, Speed;
+		/// <summary>Compass heading in degrees (used by the race referee).</summary>
+		public int? Direction;
 		public bool? OnRunway;
 		/// <summary>Lock targets registered in this update, in order.</summary>
 		public List<string> Locks = new List<string>();
@@ -57,7 +60,7 @@ namespace TDVServer
 					byte field = r.ReadByte();
 					switch (field) {
 						case damageField: u.Damage = r.ReadInt32(); break;
-						case directionField: r.ReadInt32(); break;
+						case directionField: u.Direction = r.ReadInt32(); break;
 						case xField: u.X = r.ReadSingle(); break;
 						case yField: u.Y = r.ReadSingle(); break;
 						case zField: u.Z = r.ReadSingle(); break;

@@ -1,0 +1,21 @@
+name Mountain Pass
+laps 3
+difficulty medium
+about Climb through a pass with steeper turns, from 60 to 120 degrees, and shorter straights.
+straight 4
+right 60
+straight 2
+left 120
+straight 2
+right 120
+straight 2
+left 60
+straight 3
+right 90
+straight 2
+right 90
+straight 3
+right 90
+straight 2
+right 90
+straight 1

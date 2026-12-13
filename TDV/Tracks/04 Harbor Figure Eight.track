@@ -1,0 +1,17 @@
+name Harbor Figure Eight
+laps 3
+difficulty medium
+about Three right turns around the harbor, then three left turns around the lighthouse. Listen for which way each turn goes.
+straight 3
+right 90
+straight 2
+right 90
+straight 2
+right 90
+straight 4
+left 90
+straight 2
+left 90
+straight 2
+left 90
+straight 1

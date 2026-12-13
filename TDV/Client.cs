@@ -16,6 +16,7 @@
 * Changes (2026, accounts and admin tools): the login sends the protocol version and a password, and the game
 * says why the server turned a login down (wrong password, banned...). The admin menu moved to ServerMenus.cs.
 * Changes (2026, chat rooms): when an admin removes the room we are in, the server says so and the chat room closes.
+* Changes (2026, online racing): the race track from the server (cmd_raceTrack) and server-decided finishes (cmd_raceFinished).
 */
 using System;
 using BPCSharedComponent.Platform;
@@ -139,7 +140,9 @@ namespace TDV
 			/// <summary>Private messages reach anyone on the server (cmd_listPlayers, cmd_privateMessage).</summary>
 			messaging = 32768,
 			/// <summary>The server passes on each player's jet type (cmd_jetType).</summary>
-			jetTypes = 65536
+			jetTypes = 65536,
+			/// <summary>The server runs online races (cmd_raceTracks and friends).</summary>
+			racing = 131072
 		}
 
 		/// <summary>True if the server passes on which jet each player flies.</summary>
@@ -153,6 +156,32 @@ namespace TDV
 		{
 			if (serverKnowsJets)
 				sendCommand(CSCommon.cmd_jetType, Options.jetType);
+		}
+
+		/// <summary>Says who finished a race, and where; for our own jet, it also stops waiting for the result.</summary>
+		private static void announceRaceFinish(String id, String name, int place, int milliseconds)
+		{
+			String placeText = place >= 1 && place <= 10 ? Common.convertToWordNumber(place) : place + "th";
+			TimeSpan t = TimeSpan.FromMilliseconds(milliseconds);
+			int minutes = (int)t.TotalMinutes;
+			String time = (minutes > 0 ? minutes + (minutes == 1 ? " minute " : " minutes ") : "")
+				+ (t.TotalSeconds - minutes * 60).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " seconds";
+			Aircraft mine = Mission.player as Aircraft;
+			if (mine != null && mine.id == id) {
+				mine.raceComplete = true;
+				SapiSpeech.speak("You finished " + placeText + ", in " + time + ". Press Escape to go back to the hangar, or stay to hear the others finish.", SapiSpeech.SpeakFlag.noInterrupt);
+			} else {
+				Aircraft other = Interaction.objectAt(id) as Aircraft;
+				if (other != null)
+					other.raceComplete = true;
+				SapiSpeech.speak(name + " finished " + placeText + ", in " + time + ".", SapiSpeech.SpeakFlag.noInterrupt);
+			}
+		}
+
+		/// <summary>True if the server can run online races.</summary>
+		public static bool serverHasRacing
+		{
+			get { return (m_messages & LoginMessages.racing) == LoginMessages.racing; }
 		}
 
 		/// <summary>True if the server can pass private messages to anyone on it, wherever they are.</summary>
@@ -704,6 +733,20 @@ namespace TDV
 												jetCraft.applyJet(jetOf);
 											break;
 										}
+
+									case CSCommon.cmd_raceTrack: // The track for the race we're joining, before our jet is made.
+										String raceText = cmds.ReadString();
+										try {
+											Options.currentTrack = TrackLibrary.saveServer(raceText);
+										} catch (Exception e) when (e is FormatException || e is System.IO.IOException || e is UnauthorizedAccessException) {
+											System.Diagnostics.Trace.WriteLine("Couldn't use the server's race track: " + e.Message);
+											Options.currentTrack = "server:missing.track"; // Track falls back to a plain straight.
+										}
+										break;
+
+									case CSCommon.cmd_raceFinished: // The server decided a racer's place.
+										announceRaceFinish(cmds.ReadString(), cmds.ReadString(), cmds.ReadByte(), cmds.ReadInt32());
+										break;
 
 									case CSCommon.cmd_voice: // Voice chat over the game connection (when UDP isn't getting through).
 										String voiceFrom = cmds.ReadString();

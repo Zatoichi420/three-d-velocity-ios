@@ -22,6 +22,9 @@ on:
       - '.github/scripts/server-encryption-test.py'
       - '.github/scripts/server-anticheat-test.py'
       - '.github/scripts/server-messaging-test.py'
+      - '.github/scripts/server-race-test.py'
+      - 'TDV/TrackFile.cs'
+      - 'TDV/Tracks/**'
   pull_request:
     paths:
       - 'TDV/TDVServer/**'
@@ -42,6 +45,9 @@ on:
       - '.github/scripts/server-encryption-test.py'
       - '.github/scripts/server-anticheat-test.py'
       - '.github/scripts/server-messaging-test.py'
+      - '.github/scripts/server-race-test.py'
+      - 'TDV/TrackFile.cs'
+      - 'TDV/Tracks/**'
   workflow_dispatch:
   # Lets the Release workflow build and test the server as part of a release.
   workflow_call:
@@ -110,6 +116,8 @@ jobs:
         run: ${{ matrix.python }} .github/scripts/server-anticheat-test.py out/TDVServer-${{ matrix.rid }}/${{ matrix.exe }}
       - name: Jet types test (each player's jet passed on, older games untouched, per-jet missile limits)
         run: ${{ matrix.python }} .github/scripts/server-jets-test.py out/TDVServer-${{ matrix.rid }}/${{ matrix.exe }}
+      - name: Online racing test (track list, admin tracks, server-decided finishing order, results)
+        run: ${{ matrix.python }} .github/scripts/server-race-test.py out/TDVServer-${{ matrix.rid }}/${{ matrix.exe }}
 
       - name: Package (tar.gz)
         if: runner.os == 'Linux'

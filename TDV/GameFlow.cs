@@ -4,6 +4,7 @@
 * - You state which parts of this source were changed in your work
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
+* Changes (2026, race tracks): Racing mode has a track menu, the main menu has the race track editor (TrackEditor.cs), and the story campaign races only on the original tracks.
 * GameFlow was split out of GUI.cs for the cross-platform port (2026).
 */
 using System;
@@ -264,8 +265,8 @@ namespace TDV
 					Options.mode = Options.Modes.deathMatch;
 				} //if we didn't get a specific action to perform
 			} else { //if not ACB
-				string[] m1 = Common.returnSvOrSr(() => new string[] { "mainmenu_1.wav", "mainmenu_7.wav", "mainmenu_2.wav", "mainmenu_3.wav", "mainmenu_5.wav", "@Tutorial and controls", "mainmenu_6.wav", "@Choose your jet", "mainmenu_4.wav" },
-				() => new string[] { "Start a new game", "Load a saved game", "Mode selection", "Test speakers", "Settings", "Tutorial and controls", "Sound description", "Choose your jet", "Exit" }, Options.menuVoiceMode);
+				string[] m1 = Common.returnSvOrSr(() => new string[] { "mainmenu_1.wav", "mainmenu_7.wav", "mainmenu_2.wav", "mainmenu_3.wav", "mainmenu_5.wav", "@Tutorial and controls", "@Race track editor", "mainmenu_6.wav", "@Choose your jet", "mainmenu_4.wav" },
+				() => new string[] { "Start a new game", "Load a saved game", "Mode selection", "Test speakers", "Settings", "Tutorial and controls", "Race track editor", "Sound description", "Choose your jet", "Exit" }, Options.menuVoiceMode);
 				bool exitMenu = false;
 				int index = 0;
 				// Yes to the tutorial at first start goes straight into it.
@@ -274,6 +275,9 @@ namespace TDV
 					TDV.Tutorial.TutorialSession.beginFlight();
 					exitMenu = true;
 				}
+				// Back from a track editor test flight: the editor opens again on the same track.
+				if (!exitMenu && TrackEditor.afterGame())
+					exitMenu = true;
 				while (!exitMenu) {
 					index = Common.returnSvOrSr(() => Common.sVGenerateMenu(!DXInput.isJSEnabled() ? "mainmenu_i.wav" : "mainmenu_ijs.wav", m1, index, Common.getIncDecVol()), () => Common.GenerateMenu(!DXInput.isJSEnabled() ? "Main Menu. Use your arrow keys to navigate the options. Press ESCAPE to back out of any menu. Pressing HOME or END will move you to the top or bottom of a menu." : DXInput.isGamepad() ? $"Main Menu. Press down or right on the D-pad to move forward, and up or left to move backward through a menu. {DXInput.getJSButtonName(0)} selects a choice, and {DXInput.getJSButtonName(1)} backs out of any menu." : "Main Menu. Press down or right on the View Finder to move forward, and up or left to move backward through a menu. The fire button will select a choice, and the switch weapons button will back out of any menu.", m1, index, Common.getIncDecVol()), Options.menuVoiceMode);
 					switch (index) {
@@ -283,8 +287,8 @@ namespace TDV
 									break; //escaped out of mode selection
 							}
 							if (Options.mode == Options.Modes.racing) {
-								selectTrack();
-								exitMenu = true;
+								if (TrackEditor.chooseRaceTrack())
+									exitMenu = true;
 							}
 							if (Options.mode == Options.Modes.deathMatch)
 								exitMenu = true;
@@ -348,10 +352,14 @@ namespace TDV
 								exitMenu = true;
 							}
 							break;
-						case 6: //sound desc
+						case 6:
+							if (TrackEditor.editorMenu())
+								exitMenu = true;
+							break;
+						case 7: //sound desc
 							soundDescriptionMenu();
 							break;
-						case 7:
+						case 8:
 							JetMenu.choose();
 							break;
 						case -1: //Exit
@@ -780,7 +788,8 @@ namespace TDV
 
 		public static void selectTrack()
 		{
-			string[] tracks = Directory.GetFiles(Common.trackDirectory);
+			// The story campaign races on the original tracks only, so new and home-made tracks don't change its difficulty.
+			string[] tracks = TrackLibrary.classicTracks();
 			string[] trackNames = new string[tracks.Length];
 			int i = 0;
 			for (i = 0; i <= tracks.Length - 1; i++) {

@@ -670,6 +670,46 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 		}
 
 		/// <summary>
+		/// Asks the host of a new online race for the track (from the server's list) and the laps.
+		/// Returns false if they backed out.
+		/// </summary>
+		private static bool chooseOnlineRace(out String track, out int laps)
+		{
+			track = null;
+			laps = 0;
+			BinaryReader r;
+			if (!Client.tryGetResponse(CSCommon.buildCMDString(CSCommon.cmd_raceTracks), out r))
+				return false;
+			String[] names, summaries;
+			using (r) {
+				int count = r.ReadInt16();
+				names = new String[count];
+				summaries = new String[count];
+				for (int i = 0; i < count; i++) {
+					names[i] = r.ReadString();
+					summaries[i] = r.ReadString();
+				}
+			}
+			if (names.Length == 0) {
+				SapiSpeech.speak("This server has no race tracks.", SapiSpeech.SpeakFlag.interruptable);
+				return false;
+			}
+			int choice = GenerateMenu("Choose the race track.", summaries, getServerItems());
+			if (choice == -1)
+				return false;
+			String[] lapItems = new String[TrackFile.MaxLaps + 1];
+			lapItems[0] = "The track's own number of laps";
+			for (int i = 1; i <= TrackFile.MaxLaps; i++)
+				lapItems[i] = i + (i == 1 ? " lap" : " laps");
+			int lapChoice = GenerateMenu("How many laps?", lapItems, getServerItems());
+			if (lapChoice == -1)
+				return false;
+			track = names[choice];
+			laps = lapChoice;
+			return true;
+		}
+
+		/// <summary>
 		/// After a failed connection: if the server's key changed, or it stopped encrypting, explains the risk and asks
 		/// whether to go ahead. Returns true if the player chose to (the old key is then forgotten).
 		/// </summary>
@@ -767,7 +807,7 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 			if (!Mission.isMission) {
 				t = new Track(Options.currentTrack);
 				Holder h = Interaction.holderAt(0);
-				int jets = (Options.mode == Options.Modes.testing || Options.mode == Options.Modes.training) ? 1
+				int jets = (Options.mode == Options.Modes.testing || Options.mode == Options.Modes.training || TrackEditor.testFlightAlone) ? 1
 					: Options.isPracticeRange ? PracticeRange.TargetCount + 1
 					: getRandom(5, (Options.autoPlay) ? 7 : 5);
 				for (i = 1; i <= jets; i++) {
@@ -935,7 +975,9 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 
 						case 2: //create game
 							Client.gameHost = true;
-							int t = Common.returnSvOrSr(() => sVGenerateMenu("", new String[] { "menuc_3_1.wav", "menuc_3_2.wav" }, getServerItems()), () => GenerateMenu("", new string[] { "Death match", "Team death" }, getServerItems()), Options.menuVoiceMode); ;
+							// "@" items have no recording, so self-voiced menus read them with speech.
+							int t = Common.returnSvOrSr(() => sVGenerateMenu("", Client.serverHasRacing ? new String[] { "menuc_3_1.wav", "menuc_3_2.wav", "@Race" } : new String[] { "menuc_3_1.wav", "menuc_3_2.wav" }, getServerItems()),
+								() => GenerateMenu("", Client.serverHasRacing ? new string[] { "Death match", "Team death", "Race" } : new string[] { "Death match", "Team death" }, getServerItems()), Options.menuVoiceMode); ;
 							if (t == -1)
 								break;
 							bool inGame = true;
@@ -958,6 +1000,17 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 									Client.sendData(Client.serverKnowsRealisticFlight
 										? CSCommon.buildCMDString(CSCommon.cmd_createGame, (byte)2, (int)Options.Modes.teamDeath, color, Options.realisticFlight)
 										: CSCommon.buildCMDString(CSCommon.cmd_createGame, (byte)2, (int)Options.Modes.teamDeath, color));
+									break;
+
+								case 2: //create a race
+									String raceTrack;
+									int raceLaps;
+									if (!chooseOnlineRace(out raceTrack, out raceLaps)) {
+										inGame = false;
+										break;
+									}
+									Options.mode = Options.Modes.onlineRace;
+									Client.sendData(CSCommon.buildCMDString(CSCommon.cmd_createGame, (byte)1, (int)Options.Modes.onlineRace, Options.realisticFlight, raceTrack, (byte)raceLaps));
 									break;
 							} //switch
 							if (inGame)
@@ -1165,7 +1218,7 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 		public static void startMusic()
 		{
 			bool changedMusic = false;
-			if (Options.mode == Options.Modes.racing) {
+			if (Options.isRacing) {
 				music = DSound.loadMusicFile(DSound.SoundPath + "/ms2-1.ogg", DSound.SoundPath + "/ms2-2.ogg");
 				changedMusic = true;
 			}
