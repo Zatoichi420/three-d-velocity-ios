@@ -45,6 +45,9 @@ namespace TDV
 		private bool pressedEnter;
 		private bool pwd = false;
 		private String inputLabel;
+		private volatile bool canceled;
+
+		public bool inputCanceled { get { return canceled; } }
 		[DllImport("user32.dll")]
 		private static extern IntPtr GetForegroundWindow();
 		private TableLayoutPanel tableLayoutPanel1;
@@ -351,6 +354,7 @@ namespace TDV
 				this.AcceptButton = BtnSend;
 				this.CancelButton = BtnLeave;
 				input = (e.KeyData == Keys.Enter) ? textBox1.Text : "";
+				canceled = e.KeyData == Keys.Escape;
 				textBox1.PasswordChar = '\0';
 				textBox1.Clear();
 				textBox1.Visible = false;
@@ -425,6 +429,7 @@ namespace TDV
 			pwd = password;
 			SapiSpeech.enableJAWSHook();
 			pressedEnter = false;
+			canceled = false;
 			DXInput.releaseKeyboard();
 
 			textBox1.Invoke(new getInputHandler(this.getInput));

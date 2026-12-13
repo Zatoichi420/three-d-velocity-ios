@@ -36,6 +36,12 @@ namespace TDV
 		/// </summary>
 		String receiveInput();
 
+		/// <summary>
+		/// True if the last text box was closed with ESCAPE rather than ENTER. receiveInput returns an empty
+		/// string either way, so use this when a blank answer means something (such as "no password").
+		/// </summary>
+		bool inputCanceled { get; }
+
 		void startWaitCursor();
 		void stopWaitCursor();
 

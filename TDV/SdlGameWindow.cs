@@ -81,6 +81,7 @@ namespace TDV
 			SapiSpeech.enableJAWSHook();
 			DXInput.releaseKeyboard();
 			string result = null;
+			canceled = false;
 			ManualResetEventSlim done = new ManualResetEventSlim(false);
 			TextEntry entry = new TextEntry {
 				Password = password,
@@ -92,6 +93,7 @@ namespace TDV
 				},
 				Escape = () => {
 					result = "";
+					canceled = true;
 					done.Set();
 				}
 			};
@@ -103,6 +105,10 @@ namespace TDV
 				Thread.Sleep(5);
 			return result;
 		}
+
+		private volatile bool canceled;
+
+		public bool inputCanceled { get { return canceled; } }
 
 		public String receiveInput()
 		{

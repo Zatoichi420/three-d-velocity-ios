@@ -140,7 +140,7 @@ namespace TDV
 				return;
 			SapiSpeech.speak("Enter your new password again.", SapiSpeech.SpeakFlag.interruptable);
 			String again = Common.mainGUI.receiveInput("", true, "New password again");
-			if (again == null)
+			if (again == null || Common.mainGUI.inputCanceled)
 				return;
 			if (again != replacement) {
 				SapiSpeech.speak("The two new passwords were different, so nothing was changed.", SapiSpeech.SpeakFlag.noInterrupt);
@@ -293,7 +293,9 @@ namespace TDV
 		{
 			SapiSpeech.speak(prompt, SapiSpeech.SpeakFlag.interruptable);
 			String text = Common.mainGUI.receiveInput();
-			if (text == null || (!allowBlank && text.Trim().Length == 0))
+			// ESCAPE always cancels, even where a blank answer is allowed (so ESCAPE doesn't clear the message of
+			// the day, or kick without a reason).
+			if (text == null || Common.mainGUI.inputCanceled || (!allowBlank && text.Trim().Length == 0))
 				return null;
 			return text.Trim();
 		}
