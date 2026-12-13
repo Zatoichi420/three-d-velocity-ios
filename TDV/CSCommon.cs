@@ -97,6 +97,10 @@ namespace TDV
 		// Jet types (servers that set LoginMessages.jetTypes; no protocol change). Game to server: byte jet id, the
 		// jet this player will fly. Server to game: string tag, byte jet id, what that player (or you) flies in this game.
 		cmd_jetType = 49,
+		// Jet rules and unlocks (servers that set LoginMessages.jetUnlocks). Game to server: byte jets_*, then:
+		// jets_setRule: byte rule (0 any jet, 1 everyone flies the host's jet), sent just before cmd_createGame; no reply.
+		// jets_unlocked: reply byte count, then the ids of the jets this player may fly on this server.
+		cmd_jets = 50,
 		// Online racing (servers that set LoginMessages.racing; no protocol change). 49-50 are jet types, 60-69 strike missions.
 		cmd_raceTracks = 51, // -> short count, then each track's name and spoken summary
 		cmd_raceTrack = 52, // server to player joining a race: string track text (TrackFile format, laps line set to the race's laps)
@@ -109,6 +113,7 @@ namespace TDV
 		cmd_gameRules = 61, // server to a player in a game with respawns: byte rule, int minutes, int kill target, int seconds left (-1 before the start)
 		cmd_respawn = 62, // lobby: rejoin the game you were just shot down in -> bool
 		cmd_ruleDefaults = 63; // lobby -> byte rule, int minutes, int kill target: the server's defaults for the host's menu
+		public const byte jets_setRule = 0, jets_unlocked = 1;
 		/// <summary>
 		/// Version of the messages between game and server. 2 added the "realistic flight" setting to games,
 		/// 3 voice chat (cmd_voice), which a game older than 3 would misread, and 4 passwords at login, stats,

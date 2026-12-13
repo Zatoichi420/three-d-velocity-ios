@@ -85,6 +85,8 @@ namespace TDVServer
 		jetTypes = 65536,
 		/// <summary>The server runs online races (GameType race, cmd_raceTracks..cmd_removeRaceTrack).</summary>
 		racing = 131072,
+		/// <summary>This server checks jet unlocks against its stats and takes hosts' jet rules (cmd_jets).</summary>
+		jetUnlocks = 4194304,
 		/// <summary>
 		/// Hosts can pick how a death match is scored (cmd_setGameRules): last jet standing, timed or a kill target,
 		/// and shot-down pilots come back in the last two (cmd_gameRules, cmd_respawn). 65536 to 524288 and 1 &lt;&lt; 22
@@ -248,6 +250,18 @@ namespace TDVServer
 		public volatile byte jetType = TDV.Jets.OriginalId;
 		/// <summary>True once this player's game has sent cmd_jetType, so it understands cmd_jetType from the server.</summary>
 		public volatile bool knowsJets;
+		/// <summary>The jet this player flies in the game they're in: their own, or the host's under "same jet for everyone".</summary>
+		public volatile byte flyingJet = TDV.Jets.OriginalId;
+		/// <summary>The jet rule this player asked for (cmd_jets jets_setRule) for the next game they create.</summary>
+		public volatile bool wantsSameJet;
+
+		/// <summary>True if this player may fly the jet on this server: open jets, or unlocked by their saved stats.</summary>
+		public bool mayFly(TDV.Jet jet)
+		{
+			PlayerRecord r = record;
+			lock (Accounts.Lock)
+				return TDV.Jets.unlockedOnline(jet, r == null ? 0 : r.Kills, r == null || r.Guest);
+		}
 
 		public DateTime logOnTime
 		{
@@ -854,7 +868,7 @@ namespace TDVServer
 				String loggedOnMessage = callSign + " has logged on.";
 				queueAction(() => sendChatMessage(null, loggedOnMessage, MessageType.enterRoom, true));
 				String serverTag = Guid.NewGuid().ToString();
-				LoginMessages responses = LoginMessages.serverAssignedTag | LoginMessages.realisticFlight | LoginMessages.statsAndAdmin | LoginMessages.changePassword | LoginMessages.messaging | LoginMessages.jetTypes | LoginMessages.racing | LoginMessages.scoringModes;
+				LoginMessages responses = LoginMessages.serverAssignedTag | LoginMessages.realisticFlight | LoginMessages.statsAndAdmin | LoginMessages.changePassword | LoginMessages.messaging | LoginMessages.jetTypes | LoginMessages.racing | LoginMessages.jetUnlocks | LoginMessages.scoringModes;
 				if (admin)
 					responses |= LoginMessages.admin;
 				if (outcome == LoginOutcome.guest)
@@ -1153,9 +1167,30 @@ namespace TDVServer
 						case CSCommon.cmd_jetType: {
 								byte jetId = rcvData.ReadByte();
 								Player jetPlayer = clientList[tag];
-								// Unknown ids (a newer game) fly the original jet as far as everyone else is concerned.
-								jetPlayer.jetType = TDV.Jets.find(jetId) != null ? jetId : TDV.Jets.OriginalId;
+								// Unknown ids (a newer game) and jets this player hasn't unlocked here fly the original jet.
+								TDV.Jet picked = TDV.Jets.find(jetId);
+								jetPlayer.jetType = picked != null && jetPlayer.mayFly(picked) ? jetId : TDV.Jets.OriginalId;
 								jetPlayer.knowsJets = true;
+								break;
+							}
+
+						case CSCommon.cmd_jets: {
+								Player jetsPlayer = clientList[tag];
+								byte jetsWhat = rcvData.ReadByte();
+								if (jetsWhat == CSCommon.jets_setRule)
+									jetsPlayer.wantsSameJet = rcvData.ReadByte() == 1;
+								else if (jetsWhat == CSCommon.jets_unlocked) {
+									using (BinaryWriter jw = new BinaryWriter(new MemoryStream())) {
+										List<byte> open = new List<byte>();
+										foreach (TDV.Jet j in TDV.Jets.All)
+											if (jetsPlayer.mayFly(j))
+												open.Add(j.Id);
+										jw.Write((byte)open.Count);
+										foreach (byte id in open)
+											jw.Write(id);
+										CSCommon.sendResponse(client, jw);
+									}
+								}
 								break;
 							}
 
@@ -1206,7 +1241,7 @@ namespace TDVServer
 										continue;
 									numberOfGames++;
 									gLWriter.Write(g.id);
-									gLWriter.Write(g.ToString());
+									gLWriter.Write(g.ToString() + (g.forcedJet.HasValue ? ". Everyone flies the " + TDV.Jets.byId(g.forcedJet.Value).Name : ""));
 									gLWriter.Write((int)g.type);
 								}
 								gLWriter.Flush();
@@ -1398,6 +1433,10 @@ namespace TDVServer
 			g.realisticFlight = realisticFlight;
 			if (raceTrack != null)
 				g.setRace(raceTrack, raceLaps);
+			if (tag != null && clientList[tag].wantsSameJet) // "same jet for everyone": the host's jet
+				g.forcedJet = clientList[tag].jetType;
+			if (tag != null)
+				clientList[tag].wantsSameJet = false;
 			g.gameFinished += gameFinishedEvent;
 			gameList.Add(id, g);
 			if (tag != null) {

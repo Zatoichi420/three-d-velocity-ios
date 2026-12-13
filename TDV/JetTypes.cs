@@ -37,6 +37,9 @@ namespace TDV
 		/// <summary>The shared engine sound is pitched up (positive) or down by this many semitones.</summary>
 		public float EngineSemitones = 0f;
 		public bool HasAfterburner = true;
+		/// <summary>True if this jet has to be unlocked before it can be flown; UnlockHint says how.</summary>
+		public bool NeedsUnlock;
+		public String UnlockHint = "";
 		// Weapons carried at takeoff and after rearming. Add-ons from online servers still add to cruise missiles and interceptors.
 		public int Guns = 7000, Missiles = 8, LaserCannon = 20, CruiseMissiles = 4, Interceptors = 2;
 
@@ -136,7 +139,25 @@ namespace TDV
 			Guns = 6000, Missiles = 6, CruiseMissiles = 4,
 		};
 
-		private static readonly Jet[] all = { Original, F15, Su27, A10, F22, Gripen };
+		/// <summary>Kills in a server's saved stats that unlock the X-29 on that server.</summary>
+		public const int X29OnlineKills = 25;
+
+		public static readonly Jet X29 = new Jet {
+			Id = 6,
+			Name = "X-29",
+			Summary = "experimental forward-swept wing jet",
+			Description = "A one-off research jet with its wings swept forward. It turns tighter and stays flying at lower speeds than anything else, but it's fragile, tops out at 1100 miles per hour, carries only four missiles and no cruise missiles.",
+			NeedsUnlock = true,
+			UnlockHint = "Finish the story mission in Mission mode to unlock it for flying offline, or shoot down " + X29OnlineKills + " pilots on a server, counted in your stats there, to unlock it on that server.",
+			Airframe = new Airframe {
+				EmptyWeight = 13800f, LoadScale = 0.15f, WingArea = 188.8f, MaxLiftClean = 2.5f, MaxLiftGearDown = 2.8f, MaxG = 9f,
+				MilitaryThrust = 10500f, AfterburnerThrust = 16000f
+			},
+			TopSpeed = 1100f, ClassicPower = 0.73f, ClassicAcceleration = 34, Toughness = 0.7f, EngineSemitones = 2.5f,
+			Guns = 5000, Missiles = 4, CruiseMissiles = 0,
+		};
+
+		private static readonly Jet[] all = { Original, F15, Su27, A10, F22, Gripen, X29 };
 
 		/// <summary>Every jet, in menu order.</summary>
 		public static IList<Jet> All
@@ -151,6 +172,19 @@ namespace TDV
 				if (j.Id == id)
 					return j;
 			return null;
+		}
+
+		/// <summary>
+		/// True if a player with these server stats may fly the jet on that server. The server decides this from its own
+		/// saved stats, so it can't be faked from the game. Guests' stats aren't kept, so they only get the open jets.
+		/// </summary>
+		public static bool unlockedOnline(Jet jet, int kills, bool guest)
+		{
+			if (jet == null)
+				return false;
+			if (!jet.NeedsUnlock)
+				return true;
+			return !guest && jet == X29 && kills >= X29OnlineKills;
 		}
 
 		/// <summary>The jet with this id, or the original jet if there is none.</summary>

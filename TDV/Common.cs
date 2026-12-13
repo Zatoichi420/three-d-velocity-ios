@@ -998,6 +998,8 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 								() => GenerateMenu("", Client.serverHasRacing ? new string[] { "Death match", "Team death", "Race" } : new string[] { "Death match", "Team death" }, getServerItems()), Options.menuVoiceMode); ;
 							if (t == -1)
 								break;
+							if (!JetMenu.askJetRule()) // any jet, or everyone flies the host's
+								break;
 							bool inGame = true;
 							switch (t) {
 								case 0: //create one-on-one game

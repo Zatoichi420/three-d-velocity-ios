@@ -96,7 +96,7 @@ The first release of this version is v1.1.0. Each release's notes are on the [Re
 **Flying and fighting**
 
 * Realistic flight, on by default: thrust, drag, gravity, g limits, stalls, a pitch rate that depends on speed, and landing gear that must be up above about 345 mph. Computer-flown jets use the same physics. You can turn it off in the in-flight options menu (press O). Online, the player who creates a game chooses it for that game.
-* Choose your jet (main menu, or the hangar online): the original F-16, F-15 Eagle, Su-27 Flanker, A-10 Thunderbolt 2, F-22 Raptor or Gripen. Each has its own top speed, acceleration, armor, weapons, realistic-flight handling and engine pitch, and a spoken description. Online, other players hear your jet and its armor counts. Training and the tutorial always use the original jet. "About the jets" in Tutorial and controls reads them all.
+* Choose your jet (main menu, or the hangar online): the original F-16, F-15 Eagle, Su-27 Flanker, A-10 Thunderbolt 2, F-22 Raptor or Gripen. Each has its own top speed, acceleration, armor, weapons, realistic-flight handling and engine pitch, and a spoken description. Online, other players hear your jet and its armor counts. The experimental X-29 is unlocked by finishing the story mission (for offline play) or by 25 kills in a server's stats (on that server). A host can make everyone in their game fly the host's jet. Training and the tutorial always use the original jet. "About the jets" in Tutorial and controls reads them all.
 * Missiles steer toward their target, and missiles and bullets now add the launching jet's own speed.
 * Weapons need a closer aim: the hit zone around jets is 0.4 miles instead of 0.6.
 * Flight physics bugs fixed, including stalls falling at three times real gravity and afterburners using four times too much fuel.
@@ -480,7 +480,7 @@ A mission can hold up to 60 objects. If a file has a mistake, the list says whic
 2. Pick a server from your saved servers (the last one you used is at the top), or choose "Connect to a new server" and type its address.
 3. Type your call sign, and a password. The first time you use a password on a server, it registers your call sign there, and from then on nobody else can use it without your password. Leave the password blank to play as a guest; guests can fly, but their stats aren't saved. The connection isn't encrypted, so don't reuse a password you use anywhere else.
 
-You arrive in the hangar. From there you can connect to the free-for-all game, join an existing game, start a new game (death match or team death match; you choose whether it uses realistic flight), hear stats and leaderboards, join or create a chat room, or choose your jet for the next game. Admins also get "Server admin".
+You arrive in the hangar. From there you can connect to the free-for-all game, join an existing game, start a new game (death match or team death match; you choose whether it uses realistic flight, and whether players fly any jet or all fly yours), hear stats and leaderboards, join or create a chat room, or choose your jet for the next game. Admins also get "Server admin".
 
 **How a death match is won.** When you start a death match, you choose how it's scored (the menu starts on the server's suggestion):
 

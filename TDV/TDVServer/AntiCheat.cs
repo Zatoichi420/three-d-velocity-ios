@@ -126,7 +126,7 @@ namespace TDVServer
 		{
 			if (sender == null || id != sender.tag)
 				return 0;
-			TDV.Jet jet = TDV.Jets.byId(sender.jetType), original = TDV.Jets.Original;
+			TDV.Jet jet = TDV.Jets.byId(sender.flyingJet), original = TDV.Jets.Original;
 			int extra = 0;
 			if (weapon == 1)
 				extra = jet.Missiles - original.Missiles;

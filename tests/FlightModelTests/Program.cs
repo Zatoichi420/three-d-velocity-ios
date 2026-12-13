@@ -66,6 +66,28 @@ static class Program
 			Check(jet.Name + ": engine pitch within the sound system's range, semitones", jet.EngineSemitones, -4f, 4f);
 			Check(jet.Name + ": spoken description present", string.IsNullOrWhiteSpace(jet.Description) || string.IsNullOrWhiteSpace(jet.Summary) ? 0 : 1, 1, 1);
 		}
+		Check("X-29 turns faster than the Gripen at 250 mph, 15,000 ft, degrees per second",
+			FlightModel.maxTurnRate(250f, FlightModel.availableG(250f, 15000f, Jets.X29.Airframe.weight(20000f), false, Jets.X29.Airframe))
+			- FlightModel.maxTurnRate(250f, FlightModel.availableG(250f, 15000f, Jets.Gripen.Airframe.weight(20000f), false, Jets.Gripen.Airframe)), 0.3f, 20f);
+		Console.WriteLine("Jet unlocks");
+		{
+			string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "tdv-unlocks-" + Guid.NewGuid().ToString("N"));
+			System.IO.Directory.CreateDirectory(dir);
+			string file = System.IO.Path.Combine(dir, "jet_unlocks.tdv");
+			var u = new JetUnlocks(file, "pilot@pc");
+			Check("Open jets need no unlock", u.has(Jets.F22) ? 1 : 0, 1, 1);
+			Check("The X-29 starts locked", u.has(Jets.X29) ? 0 : 1, 1, 1);
+			u.unlock(Jets.X29);
+			Check("Unlocked X-29 is kept after restarting", new JetUnlocks(file, "pilot@pc").has(Jets.X29) ? 1 : 0, 1, 1);
+			Check("Someone else's unlock file unlocks nothing", new JetUnlocks(file, "other@pc").has(Jets.X29) ? 0 : 1, 1, 1);
+			System.IO.File.WriteAllLines(file, new[] { "6", "made-up signature" });
+			Check("An edited unlock file unlocks nothing", new JetUnlocks(file, "pilot@pc").has(Jets.X29) ? 0 : 1, 1, 1);
+			Check("Server unlock: 25 kills opens the X-29", Jets.unlockedOnline(Jets.X29, 25, false) ? 1 : 0, 1, 1);
+			Check("Server unlock: 24 kills doesn't", Jets.unlockedOnline(Jets.X29, 24, false) ? 0 : 1, 1, 1);
+			Check("Server unlock: never for guests", Jets.unlockedOnline(Jets.X29, 100, true) ? 0 : 1, 1, 1);
+			Check("Server unlock: open jets for everyone", Jets.unlockedOnline(Jets.A10, 0, true) ? 1 : 0, 1, 1);
+			System.IO.Directory.Delete(dir, true);
+		}
 		Check("Unknown id falls back to the original jet", Jets.byId(250) == Jets.Original ? 1 : 0, 1, 1);
 		Check("A-10 has no afterburner", Jets.A10.HasAfterburner ? 0 : 1, 1, 1);
 		Check("A-10 top speed, mph", JetTopSpeed(Jets.A10, 0f, 20000f), 400f, 450f);
