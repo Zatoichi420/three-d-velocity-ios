@@ -97,12 +97,17 @@ namespace BPCSharedComponent.Voice
 
 	/// <summary>
 	/// Plays one person's voice: decodes their frames and feeds them to a sound stream, keeping a little
-	/// in hand (about 100 ms) so that uneven arrival over the network doesn't cut the sound up.
+	/// in hand (100 ms at first, more if the network turns out to be uneven, up to 300 ms) so that uneven
+	/// arrival over the network doesn't cut the sound up.
 	/// </summary>
 	public sealed class VoicePlayer : IDisposable
 	{
-		/// <summary>How long to collect before starting to play.</summary>
+		/// <summary>How long to collect before starting to play, at first.</summary>
 		public const int StartDelayMs = 100;
+		/// <summary>How much longer to collect each time the voice runs dry while someone is talking.</summary>
+		public const int DelayStepMs = 40;
+		/// <summary>The longest it will collect before playing.</summary>
+		public const int MaxDelayMs = 300;
 		/// <summary>If more than this much is waiting (the network caught up in a burst), the oldest is dropped.</summary>
 		public const int MaxQueuedFrames = 25; // 500 ms
 		/// <summary>A gap this long ends a stretch of talking, so the next one starts fresh.</summary>
@@ -138,6 +143,7 @@ namespace BPCSharedComponent.Voice
 		private readonly short[] pcm = new short[VoiceFormat.FrameSamples];
 		private readonly object sync = new object();
 		private bool playing;
+		private int delayMs = StartDelayMs; // Grows when the network is uneven, shrinks again when it settles.
 		private ushort expected; // The sequence number of the next packet.
 		private DateTime firstArrival, lastArrival;
 		private bool disposed;
@@ -175,12 +181,20 @@ namespace BPCSharedComponent.Voice
 				if (disposed)
 					return;
 				if ((now - lastArrival).TotalMilliseconds > SilenceMs) {
-					// A new stretch of talking.
+					// A new stretch of talking. Ease the cushion back down a little, in case the network has settled.
 					stream.StopAndFlush();
 					playing = false;
 					decoder.ResetState();
 					firstArrival = now;
 					expected = sequence;
+					delayMs = Math.Max(StartDelayMs, delayMs - DelayStepMs / 2);
+				} else if (playing && stream.BuffersQueued == 0) {
+					// Ran dry in the middle of someone talking: the network was late. Playing each packet the moment it
+					// arrives would chop the voice into bits, so collect a bigger cushion first, as at the start.
+					stream.StopAndFlush();
+					playing = false;
+					firstArrival = now;
+					delayMs = Math.Min(MaxDelayMs, delayMs + DelayStepMs);
 				}
 				int missing = (short)(sequence - expected);
 				if (missing < 0)
@@ -239,7 +253,7 @@ namespace BPCSharedComponent.Voice
 			lock (sync) {
 				if (disposed || playing)
 					return;
-				if (stream.BuffersQueued > 0 && (now - firstArrival).TotalMilliseconds >= StartDelayMs) {
+				if (stream.BuffersQueued > 0 && (now - firstArrival).TotalMilliseconds >= delayMs) {
 					stream.Start();
 					playing = true;
 				}
@@ -252,6 +266,14 @@ namespace BPCSharedComponent.Voice
 		public int QueuedFrames
 		{
 			get { lock (sync) return disposed ? 0 : stream.BuffersQueued; }
+		}
+
+		/// <summary>
+		/// How long it currently collects before playing, in milliseconds.
+		/// </summary>
+		public int DelayMs
+		{
+			get { lock (sync) return delayMs; }
 		}
 
 		/// <summary>
