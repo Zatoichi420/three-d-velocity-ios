@@ -132,6 +132,7 @@ namespace TDV
 				Options.year = now.Year;
 				Options.writeToFile();
 				Updater.OfferIfAvailable();
+				TDV.Tutorial.TutorialSession.offerAtFirstStart();
 			}
 			catch (Exception err) {
 				if (err.Message.Contains("REGDB_E_CLASSNOTREG"))
@@ -220,6 +221,8 @@ namespace TDV
 
 		public static void mainMenu()
 		{
+			// Back from a tutorial flight: put the player's own game mode back.
+			TDV.Tutorial.TutorialSession.endFlight();
 			//writeTrack();
 			//If we tried to connect and the connection failed, then the main menu music will still be playing
 			if (!Common.failedConnect) {
@@ -261,10 +264,16 @@ namespace TDV
 					Options.mode = Options.Modes.deathMatch;
 				} //if we didn't get a specific action to perform
 			} else { //if not ACB
-				string[] m1 = Common.returnSvOrSr(() => new string[] { "mainmenu_1.wav", "mainmenu_7.wav", "mainmenu_2.wav", "mainmenu_3.wav", "mainmenu_5.wav", "mainmenu_6.wav", "mainmenu_4.wav" },
-				() => new string[] { "Start a new game", "Load a saved game", "Mode selection", "Test speakers", "Settings", "Sound description", "Exit" }, Options.menuVoiceMode);
+				string[] m1 = Common.returnSvOrSr(() => new string[] { "mainmenu_1.wav", "mainmenu_7.wav", "mainmenu_2.wav", "mainmenu_3.wav", "mainmenu_5.wav", "@Tutorial and controls", "mainmenu_6.wav", "mainmenu_4.wav" },
+				() => new string[] { "Start a new game", "Load a saved game", "Mode selection", "Test speakers", "Settings", "Tutorial and controls", "Sound description", "Exit" }, Options.menuVoiceMode);
 				bool exitMenu = false;
 				int index = 0;
+				// Yes to the tutorial at first start goes straight into it.
+				if (TDV.Tutorial.TutorialSession.startRequested) {
+					TDV.Tutorial.TutorialSession.startRequested = false;
+					TDV.Tutorial.TutorialSession.beginFlight();
+					exitMenu = true;
+				}
 				while (!exitMenu) {
 					index = Common.returnSvOrSr(() => Common.sVGenerateMenu(!DXInput.isJSEnabled() ? "mainmenu_i.wav" : "mainmenu_ijs.wav", m1, index, Common.getIncDecVol()), () => Common.GenerateMenu(!DXInput.isJSEnabled() ? "Main Menu. Use your arrow keys to navigate the options. Press ESCAPE to back out of any menu. Pressing HOME or END will move you to the top or bottom of a menu." : DXInput.isGamepad() ? $"Main Menu. Press down or right on the D-pad to move forward, and up or left to move backward through a menu. {DXInput.getJSButtonName(0)} selects a choice, and {DXInput.getJSButtonName(1)} backs out of any menu." : "Main Menu. Press down or right on the View Finder to move forward, and up or left to move backward through a menu. The fire button will select a choice, and the switch weapons button will back out of any menu.", m1, index, Common.getIncDecVol()), Options.menuVoiceMode);
 					switch (index) {
@@ -329,7 +338,13 @@ namespace TDV
 								}
 							}
 							break;
-						case 5: //sound desc
+						case 5:
+							if (TDV.Tutorial.TutorialSession.menu()) {
+								TDV.Tutorial.TutorialSession.beginFlight();
+								exitMenu = true;
+							}
+							break;
+						case 6: //sound desc
 							soundDescriptionMenu();
 							break;
 						case -1: //Exit
