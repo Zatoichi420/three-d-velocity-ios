@@ -90,7 +90,11 @@ namespace TDV
 		cmd_changePassword = 46, // string current, string new -> bool changed, string message (servers that set LoginMessages.changePassword)
 		// Private messages to anyone on the server (servers that set LoginMessages.messaging; no protocol change).
 		cmd_listPlayers = 47, // -> short count, then each player's tag, call sign, bool admin and where they are
-		cmd_privateMessage = 48; // string tag, string call sign (either may find them), string text; sent as cmd_chat privateMessage
+		cmd_privateMessage = 48, // string tag, string call sign (either may find them), string text; sent as cmd_chat privateMessage
+		// Jet types (servers that set LoginMessages.jetTypes; no protocol change). Game to server: byte jet id, the
+		// jet this player will fly. Server to game: string tag, byte jet id, what that player (or you) flies in this game.
+		cmd_jetType = 49;
+		// cmd 50 is kept for the host's jet rule; 51-59 racing, 60-69 strike missions.
 		/// <summary>
 		/// Version of the messages between game and server. 2 added the "realistic flight" setting to games,
 		/// 3 voice chat (cmd_voice), which a game older than 3 would misread, and 4 passwords at login, stats,

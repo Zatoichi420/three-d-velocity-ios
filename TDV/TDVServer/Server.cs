@@ -79,7 +79,9 @@ namespace TDVServer
 		/// Private messages reach anyone on the server, wherever they are (cmd_listPlayers, cmd_privateMessage),
 		/// and the sender hears when the other player has left.
 		/// </summary>
-		messaging = 32768
+		messaging = 32768,
+		/// <summary>This server passes on each player's jet type (cmd_jetType).</summary>
+		jetTypes = 65536
 	}
 
 	[Flags]
@@ -233,6 +235,10 @@ namespace TDVServer
 		/// <summary>When this player's recent chat messages were sent, for Limits.AllowMessage.</summary>
 		public readonly Queue<DateTime> messageTimes = new Queue<DateTime>();
 		public DateTime lastFloodWarning = DateTime.MinValue;
+		/// <summary>The jet this player will fly in the next game they join (a TDV.Jet id); see cmd_jetType.</summary>
+		public volatile byte jetType = TDV.Jets.OriginalId;
+		/// <summary>True once this player's game has sent cmd_jetType, so it understands cmd_jetType from the server.</summary>
+		public volatile bool knowsJets;
 
 		public DateTime logOnTime
 		{
@@ -828,7 +834,7 @@ namespace TDVServer
 				String loggedOnMessage = callSign + " has logged on.";
 				queueAction(() => sendChatMessage(null, loggedOnMessage, MessageType.enterRoom, true));
 				String serverTag = Guid.NewGuid().ToString();
-				LoginMessages responses = LoginMessages.serverAssignedTag | LoginMessages.realisticFlight | LoginMessages.statsAndAdmin | LoginMessages.changePassword | LoginMessages.messaging;
+				LoginMessages responses = LoginMessages.serverAssignedTag | LoginMessages.realisticFlight | LoginMessages.statsAndAdmin | LoginMessages.changePassword | LoginMessages.messaging | LoginMessages.jetTypes;
 				if (admin)
 					responses |= LoginMessages.admin;
 				if (outcome == LoginOutcome.guest)
@@ -1123,6 +1129,15 @@ namespace TDVServer
 						case CSCommon.cmd_listPlayers:
 							sendPlayerList(client);
 							break;
+
+						case CSCommon.cmd_jetType: {
+								byte jetId = rcvData.ReadByte();
+								Player jetPlayer = clientList[tag];
+								// Unknown ids (a newer game) fly the original jet as far as everyone else is concerned.
+								jetPlayer.jetType = TDV.Jets.find(jetId) != null ? jetId : TDV.Jets.OriginalId;
+								jetPlayer.knowsJets = true;
+								break;
+							}
 
 						case CSCommon.cmd_privateMessage: {
 								String pmTag = rcvData.ReadString();

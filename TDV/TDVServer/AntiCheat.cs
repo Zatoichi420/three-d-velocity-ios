@@ -115,6 +115,27 @@ namespace TDVServer
 		};
 		private const byte guns = 0;
 
+		/// <summary>
+		/// How many more of a weapon the sender's own jet type carries than the original jet (0 for bots, which fly
+		/// the original jet, and for jets that carry fewer).
+		/// </summary>
+		private static int extraCarried(Player sender, string id, byte weapon)
+		{
+			if (sender == null || id != sender.tag)
+				return 0;
+			TDV.Jet jet = TDV.Jets.byId(sender.jetType), original = TDV.Jets.Original;
+			int extra = 0;
+			if (weapon == 1)
+				extra = jet.Missiles - original.Missiles;
+			else if (weapon == 2)
+				extra = jet.LaserCannon - original.LaserCannon;
+			else if (weapon == 3)
+				extra = jet.CruiseMissiles - original.CruiseMissiles;
+			else if (weapon == 7)
+				extra = jet.Interceptors - original.Interceptors;
+			return Math.Max(0, extra);
+		}
+
 		private sealed class Track
 		{
 			public bool hasPosition;
@@ -204,7 +225,7 @@ namespace TDVServer
 				t.fired.TryGetValue(weapon, out count);
 				t.fired[weapon] = ++count;
 				int limit;
-				if (carried.TryGetValue(weapon, out limit) && count > limit) {
+				if (carried.TryGetValue(weapon, out limit) && count > (limit += extraCarried(sender, u.Id, weapon))) {
 					report(sender, "fired weapon " + weapon + " " + count + " times, more than a plane carries (" + limit + ")");
 					drop = true;
 				}

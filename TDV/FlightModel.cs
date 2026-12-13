@@ -109,57 +109,62 @@ namespace TDV
 		/// <param name="engineSpeed">The throttle setting, expressed as the game's engine speed in mph (idle 30, full power 800).</param>
 		/// <param name="afterburnerSeconds">How long the afterburners have been lit, or 0 if they are off.</param>
 		/// <param name="enginesOff">True if the engines are off or out of fuel.</param>
-		public static float thrust(float engineSpeed, float afterburnerSeconds, bool enginesOff, float mph, float altitudeFeet)
+		public static float thrust(float engineSpeed, float afterburnerSeconds, bool enginesOff, float mph, float altitudeFeet, Airframe jet = null)
 		{
+			jet = jet ?? Airframe.Standard;
 			if (enginesOff)
 				return 0f;
 			float m = mach(mph, altitudeFeet);
 			float lapse = (float)Math.Pow(densityRatio(altitudeFeet), 0.7);
 			float frac = (engineSpeed - IdleEngineSpeed) / (MilitaryEngineSpeed - IdleEngineSpeed);
 			frac = Math.Min(1f, Math.Max(0f, frac));
-			float dry = MilitaryThrust * (0.05f + 0.95f * frac) * lapse * (1f + 0.15f * m);
+			float dry = jet.MilitaryThrust * (0.05f + 0.95f * frac) * lapse * (1f + 0.15f * m);
 			if (afterburnerSeconds <= 0f)
 				return dry;
 			float spool = Math.Min(1f, afterburnerSeconds / AfterburnerSpoolSeconds);
-			float wet = AfterburnerThrust * lapse * (1f + 0.25f * m);
+			float wet = jet.AfterburnerThrust * lapse * (1f + 0.25f * m);
 			return dry + (wet - dry) * spool;
 		}
 
 		/// <summary>The most g the wing can make at this speed before it stalls, before the pilot's 9 g limit.</summary>
-		public static float liftLimitG(float mph, float altitudeFeet, float weight, bool gearDown)
+		public static float liftLimitG(float mph, float altitudeFeet, float weight, bool gearDown, Airframe jet = null)
 		{
-			float clMax = gearDown ? MaxLiftGearDown : MaxLiftClean;
-			return clMax * dynamicPressure(mph, altitudeFeet) * WingArea / weight;
+			jet = jet ?? Airframe.Standard;
+			float clMax = gearDown ? jet.MaxLiftGearDown : jet.MaxLiftClean;
+			return clMax * dynamicPressure(mph, altitudeFeet) * jet.WingArea / weight;
 		}
 
 		/// <summary>The g the jet can actually pull: limited by the wing and by the 9 g limit.</summary>
-		public static float availableG(float mph, float altitudeFeet, float weight, bool gearDown)
+		public static float availableG(float mph, float altitudeFeet, float weight, bool gearDown, Airframe jet = null)
 		{
-			return Math.Min(MaxG, liftLimitG(mph, altitudeFeet, weight, gearDown));
+			jet = jet ?? Airframe.Standard;
+			return Math.Min(jet.MaxG, liftLimitG(mph, altitudeFeet, weight, gearDown, jet));
 		}
 
 		/// <summary>The slowest speed (mph) at which the wing can hold up the jet in level flight.</summary>
-		public static float stallSpeed(float altitudeFeet, float weight, bool gearDown)
+		public static float stallSpeed(float altitudeFeet, float weight, bool gearDown, Airframe jet = null)
 		{
-			float clMax = gearDown ? MaxLiftGearDown : MaxLiftClean;
-			double v = Math.Sqrt(2.0 * weight / (SeaLevelDensity * densityRatio(altitudeFeet) * WingArea * clMax));
+			jet = jet ?? Airframe.Standard;
+			float clMax = gearDown ? jet.MaxLiftGearDown : jet.MaxLiftClean;
+			double v = Math.Sqrt(2.0 * weight / (SeaLevelDensity * densityRatio(altitudeFeet) * jet.WingArea * clMax));
 			return (float)(v / MphToFps);
 		}
 
 		/// <summary>Total drag in pounds when pulling the given g.</summary>
-		public static float drag(float mph, float altitudeFeet, float weight, float g, bool gearDown, bool speedBrake)
+		public static float drag(float mph, float altitudeFeet, float weight, float g, bool gearDown, bool speedBrake, Airframe jet = null)
 		{
+			jet = jet ?? Airframe.Standard;
 			float q = dynamicPressure(mph, altitudeFeet);
 			if (q <= 0f)
 				return 0f;
 			float m = mach(mph, altitudeFeet);
-			float cl = g * weight / (q * WingArea);
+			float cl = g * weight / (q * jet.WingArea);
 			float cd = zeroLiftDrag(m) + inducedDragFactor(m) * cl * cl;
 			if (gearDown)
 				cd += GearDrag;
 			if (speedBrake)
 				cd += SpeedBrakeDrag;
-			return q * WingArea * cd;
+			return q * jet.WingArea * cd;
 		}
 
 		/// <summary>
@@ -168,10 +173,10 @@ namespace TDV
 		/// <param name="pitchDegrees">Nose angle: positive is climbing, negative is diving.</param>
 		/// <param name="g">The g being pulled (1 in level flight, more in a turn).</param>
 		public static float step(float mph, float altitudeFeet, float pitchDegrees, float weight, float g,
-			float thrustPounds, bool gearDown, bool speedBrake, float seconds)
+			float thrustPounds, bool gearDown, bool speedBrake, float seconds, Airframe jet = null)
 		{
 			float massSlugs = weight / Gravity;
-			float d = drag(mph, altitudeFeet, weight, g, gearDown, speedBrake);
+			float d = drag(mph, altitudeFeet, weight, g, gearDown, speedBrake, jet);
 			double pitch = pitchDegrees * Math.PI / 180.0;
 			float accelFps2 = (thrustPounds - d) / massSlugs - Gravity * (float)Math.Sin(pitch);
 			float newMph = mph + accelFps2 * seconds / MphToFps;
@@ -208,6 +213,36 @@ namespace TDV
 				g = 0.1f;
 			float v = Math.Max(mph, 50f) * MphToFps;
 			return (float)(Math.PI / 2.0 * v / (Gravity * g));
+		}
+	}
+	/// <summary>
+	/// The numbers that make one jet type fly differently from another under "Realistic flight": weight, wing,
+	/// lift, g limit and engine thrust. FlightModel's functions take one; leaving it out means Standard, the
+	/// original 3D Velocity jet, so everything that doesn't know about jet types flies exactly as before.
+	/// </summary>
+	public sealed class Airframe
+	{
+		/// <summary>Weight with no fuel or weapons, pounds.</summary>
+		public float EmptyWeight = FlightModel.EmptyWeight;
+		/// <summary>How much of the game's fuel and weapon weight this jet really carries, compared with the original jet.
+		/// The game counts fuel the same way for every jet, so a small jet scales it down for its weight.</summary>
+		public float LoadScale = 1f;
+		public float WingArea = FlightModel.WingArea;
+		public float MaxLiftClean = FlightModel.MaxLiftClean;
+		public float MaxLiftGearDown = FlightModel.MaxLiftGearDown;
+		public float MaxG = FlightModel.MaxG;
+		/// <summary>Full power without afterburner, sea level, pounds.</summary>
+		public float MilitaryThrust = FlightModel.MilitaryThrust;
+		/// <summary>Full afterburner, sea level, pounds. The same as MilitaryThrust for a jet without one.</summary>
+		public float AfterburnerThrust = FlightModel.AfterburnerThrust;
+
+		/// <summary>The original jet: FlightModel's own constants.</summary>
+		public static readonly Airframe Standard = new Airframe();
+
+		/// <summary>Total weight in pounds, from the game's fuel and weapon weight.</summary>
+		public float weight(float gameFuelAndWeapons)
+		{
+			return EmptyWeight + gameFuelAndWeapons * LoadScale;
 		}
 	}
 }

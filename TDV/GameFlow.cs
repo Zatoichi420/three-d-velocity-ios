@@ -264,8 +264,8 @@ namespace TDV
 					Options.mode = Options.Modes.deathMatch;
 				} //if we didn't get a specific action to perform
 			} else { //if not ACB
-				string[] m1 = Common.returnSvOrSr(() => new string[] { "mainmenu_1.wav", "mainmenu_7.wav", "mainmenu_2.wav", "mainmenu_3.wav", "mainmenu_5.wav", "@Tutorial and controls", "mainmenu_6.wav", "mainmenu_4.wav" },
-				() => new string[] { "Start a new game", "Load a saved game", "Mode selection", "Test speakers", "Settings", "Tutorial and controls", "Sound description", "Exit" }, Options.menuVoiceMode);
+				string[] m1 = Common.returnSvOrSr(() => new string[] { "mainmenu_1.wav", "mainmenu_7.wav", "mainmenu_2.wav", "mainmenu_3.wav", "mainmenu_5.wav", "@Tutorial and controls", "mainmenu_6.wav", "@Choose your jet", "mainmenu_4.wav" },
+				() => new string[] { "Start a new game", "Load a saved game", "Mode selection", "Test speakers", "Settings", "Tutorial and controls", "Sound description", "Choose your jet", "Exit" }, Options.menuVoiceMode);
 				bool exitMenu = false;
 				int index = 0;
 				// Yes to the tutorial at first start goes straight into it.
@@ -350,6 +350,9 @@ namespace TDV
 							break;
 						case 6: //sound desc
 							soundDescriptionMenu();
+							break;
+						case 7:
+							JetMenu.choose();
 							break;
 						case -1: //Exit
 						default: //exit
@@ -444,7 +447,7 @@ namespace TDV
 		}
 
 		/// <summary>Shows a menu read by speech in either voice mode ("@" items are spoken in self-voiced menus).</summary>
-		private static int spokenMenu(String intro, String[] items, int start)
+		internal static int spokenMenu(String intro, String[] items, int start)
 		{
 			String[] svItems = Array.ConvertAll(items, i => i.Length == 0 ? "" : "@" + i);
 			if (Options.menuVoiceMode != Options.VoiceModes.screenReader && intro != null)

@@ -430,11 +430,13 @@ namespace TDV
 
 		public void arm()
 		{
-			setAmmunitionFor(WeaponTypes.guns, 7000);
-			setAmmunitionFor(WeaponTypes.missile, 8);
-			setAmmunitionFor(WeaponTypes.laserCannonSystem, 20);
-			setAmmunitionFor(WeaponTypes.cruiseMissile, 4 + creator.extraCruiseMissiles);
-			setAmmunitionFor(WeaponTypes.missileInterceptor, 2 + creator.interceptors);
+			// The player's jet type sets what it carries; every other plane carries the original jet's load.
+			Jet jet = (creator is Aircraft) ? ((Aircraft)creator).jet : Jets.Original;
+			setAmmunitionFor(WeaponTypes.guns, jet.Guns);
+			setAmmunitionFor(WeaponTypes.missile, jet.Missiles);
+			setAmmunitionFor(WeaponTypes.laserCannonSystem, jet.LaserCannon);
+			setAmmunitionFor(WeaponTypes.cruiseMissile, jet.CruiseMissiles + creator.extraCruiseMissiles);
+			setAmmunitionFor(WeaponTypes.missileInterceptor, jet.Interceptors + creator.interceptors);
 			setAmmunitionFor(WeaponTypes.samMissile, 30);
 			setAmmunitionFor(WeaponTypes.explosiveMissile, 8);
 			setAmmunitionFor(WeaponTypes.tankMissile, 10);
