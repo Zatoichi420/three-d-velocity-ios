@@ -121,6 +121,19 @@ namespace TDVServer
 			referee = new RaceReferee(track.toSegments(), raceLaps);
 		}
 
+		/// <summary>How this death match is won: last jet standing (as before), timed or a kill target. The host sets it.</summary>
+		public readonly MatchScoring scoring = new MatchScoring();
+		// Said instead of "The game has ended" when the scoring ends the game (who won).
+		private String resultMessage;
+		// When a pilot last left to come back (shot down in a game with respawns), so the game waits for them.
+		private DateTime lastRespawnLeave = DateTime.MinValue;
+		// Since when at most one pilot has been in a game with respawns.
+		private DateTime aloneSince = DateTime.MinValue;
+		/// <summary>Seconds a shot-down pilot has to come back before the game stops waiting for them.</summary>
+		private const int RespawnWaitSeconds = 20;
+		/// <summary>Seconds a game with respawns goes on with one pilot left before it ends.</summary>
+		private const int AloneSeconds = 30;
+
 		public Game(String id, GameType type)
 		{
 			returnsLock = new Object();
@@ -225,7 +238,8 @@ namespace TDVServer
 					} //foreach connected player
 
 					foreach (BotInfo info in bots) {
-						if (info.creator == null) {
+						// A host coming back after being shot down flies their own bots again.
+						if (info.creator == null || info.creator == tag) {
 							info.creator = tag;
 							CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_createBot, info.id, info.name, (byte)info.objectType));
 							CSCommon.sendData(p.client, new MemoryStream(info.data));
@@ -233,14 +247,21 @@ namespace TDVServer
 						} else
 							CSCommon.sendData(p.client, buildBotAnnouncement(info.id, info.name, info.objectType));
 					}
+					if (scoring.respawns && p.entryMode != 1) {
+						CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_gameRules, (byte)scoring.rule, scoring.minutes,
+							scoring.target, scoring.secondsLeft(DateTime.UtcNow)));
+						if (gameStarted) // coming back after being shot down: straight into the fight
+							CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_startGame));
+					}
 					if (type == GameType.freeForAll) {
 						output(LoggingLevels.debug, "FFA, Starting local player...");
 						CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_startGame));
 					} //if FFA
 					clientList[tag] = p;
 					updatePlayerNames();
-					if (p.entryMode != 1 && !participants.Contains(p))
-						participants.Add(p);
+					lock (participants)
+						if (p.entryMode != 1 && !participants.Contains(p))
+							participants.Add(p);
 					p.location = (p.entryMode == 1 ? "watching " : "in ") + describeType();
 					if (type == GameType.teamDeath)
 						incrementTeam(tag, p.team);
@@ -313,12 +334,15 @@ namespace TDVServer
 					} //lock
 					if (!modifiedClientList)
 						Thread.Sleep(waitTime);
+					checkScoring();
 					if (isGameEnd()) {
 						output(LoggingLevels.debug, "Doing game ended routine");
 						if (!forceGameEnd) //don't give points if team death player disconnected
 							allocatePoints();
 						else {
-							if (reason == null)
+							if (resultMessage != null)
+								sendResult(resultMessage);
+							else if (reason == null)
 								sendMessage("The game has ended.", null);
 							else
 								sendMessage("The game has ended because " + reason, null);
@@ -432,6 +456,17 @@ namespace TDVServer
 									break;
 								}
 
+							case CSCommon.cmd_setGameRules: {
+									byte rule = rcvData.ReadByte();
+									int ruleMinutes = rcvData.ReadInt32();
+									int ruleTarget = rcvData.ReadInt32();
+									if (!clientList[tag].host || gameStarted || type != GameType.oneOnOne)
+										break;
+									scoring.set((ScoringRule)rule, ruleMinutes, ruleTarget);
+									sendMessage("Scoring: " + scoring.describe() + (scoring.respawns ? ". Shot-down pilots come back." : "."), null);
+									break;
+								}
+
 							case CSCommon.cmd_requestStartGame:
 								if (type == GameType.oneOnOne && (clientList.Count + bots.Count) > 1)
 									gameStarted = true;
@@ -447,6 +482,12 @@ namespace TDVServer
 								CSCommon.sendResponse(client, gameStarted);
 								if (gameStarted) {
 									propogate(CSCommon.buildCMDString(CSCommon.cmd_startGame), client);
+									if (scoring.startedAt == DateTime.MinValue) {
+										scoring.startedAt = DateTime.UtcNow;
+										if (scoring.respawns) // now with the time left
+											propogate(CSCommon.buildCMDString(CSCommon.cmd_gameRules, (byte)scoring.rule, scoring.minutes,
+												scoring.target, scoring.secondsLeft(DateTime.UtcNow)), null);
+									}
 								}
 								break;
 
@@ -459,6 +500,13 @@ namespace TDVServer
 								//The client sending this command is the loser.
 								int amount = recordWin(winner.tag, tag);
 								CSCommon.sendData(winner.client, CSCommon.buildCMDString(CSCommon.cmd_newval, amount));
+								if (scoring.respawns && gameStarted && !forceGameEnd) {
+									int k = scoring.addKill(winner.name);
+									sendMessage(winner.name + " has " + k + (k == 1 ? " kill" : " kills")
+										+ (scoring.rule == ScoringRule.killTarget ? " of " + scoring.target : "") + ".", null);
+									if (scoring.isOver(DateTime.UtcNow))
+										endWithResult();
+								}
 								break;
 
 							case CSCommon.cmd_startGame:
@@ -735,8 +783,14 @@ namespace TDVServer
 			Player leaving = clientList[tag];
 			if (referee != null)
 				referee.leave(tag);
+			// Shot down in a game with respawns: they'll be back, so the game goes on, even for the host.
+			bool comingBack = scoring.respawns && gameStarted && d == DisconnectMethod.gameEnded && keepOnServer && !forceGameEnd;
+			if (comingBack) {
+				leaving.respawnGame = this;
+				lastRespawnLeave = DateTime.UtcNow;
+			}
 			// In a race that has started, the host may finish and leave; the others race on.
-			if (leaving.host && !(type == GameType.race && gameStarted)) //If this is the game host,
+			if (leaving.host && !comingBack && !(type == GameType.race && gameStarted)) //If this is the game host,
 				forceGameEnd = true; //If they drop or disconnect, end the game.
 			Server.returnFromGame(tag, leaving, keepOnServer);
 			clientList.Remove(tag);
@@ -757,8 +811,15 @@ namespace TDVServer
 			//now game is unbalanced, so call it quit since players may cheat this way,
 			//by starting a team death, disconnecting, and the other team gets all the points.
 			//Or if there's a death match and only one player remains after this disconnect, just end the game since one player in a deth match is pointless!
-			if (type == GameType.teamDeath && d == DisconnectMethod.midGame || type == GameType.oneOnOne && clientList.Count == 1)
+			if (type == GameType.teamDeath && d == DisconnectMethod.midGame)
 				forceGameEnd = true;
+			else if (type == GameType.oneOnOne && clientList.Count == 1 && !scoring.respawns) {
+				// Last jet standing: say who it is.
+				Player last = clientList.Values.First();
+				if (!forceGameEnd && gameStarted && last.entryMode != 1 && participants.Count >= 2)
+					resultMessage = last.name + " is the last jet standing and wins!";
+				forceGameEnd = true;
+			}
 		}
 
 		/// <summary>
@@ -769,7 +830,7 @@ namespace TDVServer
 		{
 			String r = "";
 			if (type == GameType.oneOnOne)
-				r += "One-on-one death match with ";
+				r += "Death match, " + scoring.describe() + ", with ";
 			else if (type == GameType.race)
 				r += "Race on " + (raceTrack == null ? "a track" : raceTrack.summary(false)) + ", " + raceLaps + (raceLaps == 1 ? " lap" : " laps") + ", with ";
 			else
@@ -831,8 +892,12 @@ namespace TDVServer
 				return false;
 			if (type == GameType.freeForAll)
 				return false;
-			if (clientList.Count == 0)
+			if (clientList.Count == 0) {
+				// Everyone may just have been shot down at once; give them time to come back.
+				if (scoring.respawns && gameStarted && (DateTime.UtcNow - lastRespawnLeave).TotalSeconds < RespawnWaitSeconds)
+					return false;
 				return true;
+			}
 			if (type == GameType.race && referee != null && referee.over(DateTime.UtcNow)) {
 				sendRaceResults();
 				setForceGameEnd("the race is over.");
@@ -841,6 +906,76 @@ namespace TDVServer
 			if (type == GameType.teamDeath)
 				return bColor > 0 ^ gColor > 0 ^ rColor > 0 ^ yColor > 0;
 			return false;
+		}
+
+		/// <summary>
+		/// True if a pilot shot down in this game may come back into it (cmd_respawn). Called from the lobby thread.
+		/// </summary>
+		public bool canRespawn(String tag)
+		{
+			if (!scoring.respawns || !gameStarted || forceGameEnd || resultMessage != null)
+				return false;
+			lock (participants)
+				return participants.Any(p => p.tag == tag);
+		}
+
+		/// <summary>Ends a timed game whose time is up, and one that has been down to one pilot for a while.</summary>
+		private void checkScoring()
+		{
+			if (!scoring.respawns || !gameStarted || forceGameEnd)
+				return;
+			DateTime now = DateTime.UtcNow;
+			if (scoring.isOver(now)) {
+				endWithResult();
+				return;
+			}
+			int pilots = clientList.Values.Count(p => p.entryMode != 1);
+			bool someoneComingBack = (now - lastRespawnLeave).TotalSeconds < RespawnWaitSeconds;
+			if (pilots > 1 || someoneComingBack) {
+				aloneSince = DateTime.MinValue;
+				return;
+			}
+			if (aloneSince == DateTime.MinValue)
+				aloneSince = now;
+			else if ((now - aloneSince).TotalSeconds >= AloneSeconds) {
+				reason = null;
+				endWithResult("Everyone else has left. ");
+			}
+		}
+
+		/// <summary>Records who won a timed or kill target game and ends it, saying the result.</summary>
+		private void endWithResult(String prefix = "")
+		{
+			if (resultMessage != null)
+				return;
+			resultMessage = prefix + scoring.result(DateTime.UtcNow);
+			List<String> top = scoring.leaders();
+			lock (participants)
+				foreach (Player p in participants) {
+					bool won = top.Count == 1 && top[0] == p.name;
+					if (p.record != null)
+						Accounts.RecordMatch(p.record, won, won ? 10 : 0);
+				}
+			forceGameEnd = true;
+		}
+
+		/// <summary>
+		/// Says the result to everyone in the game, and to pilots who were shot down and are on their way back,
+		/// who are in the hangar for a moment.
+		/// </summary>
+		private void sendResult(String text)
+		{
+			sendMessage(text, null);
+			List<Player> away;
+			lock (participants)
+				away = participants.Where(p => !clientList.ContainsKey(p.tag) && p.respawnGame == this).ToList();
+			foreach (Player p in away) {
+				p.respawnGame = null;
+				try {
+					CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_serverMessage, text));
+				} catch (Exception) {
+				}
+			}
 		}
 
 		/// <summary>
@@ -1006,7 +1141,8 @@ namespace TDVServer
 			if (w.record == null || l.record == null)
 				return 0;
 			// In a one-on-one match, shooting down the other player wins the match.
-			int amount = Accounts.RecordKill(w.record, l.record, type == GameType.oneOnOne);
+			// With respawns, the match is decided at the end instead (endWithResult).
+			int amount = Accounts.RecordKill(w.record, l.record, type == GameType.oneOnOne && !scoring.respawns);
 			output(LoggingLevels.info, String.Format("{0} shot down {1} and got {2} points", w.name, l.name, amount));
 			return amount;
 		}

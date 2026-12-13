@@ -466,6 +466,8 @@ namespace TDV
 		public static void endGame()
 		{
 			System.Diagnostics.Trace.WriteLine("End game called.");
+			if (Options.isPlayingOnline && Options.mode == Options.Modes.oneOnOne)
+				OnlineRules.noteLocalGameOver(Mission.player != null && Mission.player.damage <= 0); // come back if shot down
 			//For racing and dm, no need to call terminated first since objects are terminated elsewhere
 			if (Options.mode == Options.Modes.racing)
 			{
@@ -599,7 +601,7 @@ namespace TDV
 			lock (deadArray)
 				deadIDs = obj.Select(p => p.id).ToList();
 			return MatchRules.deathMatchOver(Options.isPlayingOnline, obj.Contains(Mission.player), deadIDs, length,
-				Mission.player.cause == Cause.successfulLanding);
+				Mission.player.cause == Cause.successfulLanding, Options.isPlayingOnline && OnlineRules.respawns);
 		}
 
 		public static void startAllThreads()

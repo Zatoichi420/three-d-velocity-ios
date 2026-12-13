@@ -915,10 +915,19 @@ Range reachRange)
 
 		public int getWeight()
 		{
-			return ammunitionFor(WeaponTypes.guns) / 1000 * 100
-				+ ammunitionFor(WeaponTypes.missile) * 50
-				+ ammunitionFor(WeaponTypes.missileInterceptor) * 50
-				+ ammunitionFor(WeaponTypes.cruiseMissile) * 500;
+			// Planes with endless ammunition (AI fighters) weigh as much as a normal full load,
+			// rather than two billion rounds (which overflowed).
+			Jet jet = (creator is Aircraft) ? ((Aircraft)creator).jet : Jets.Original;
+			return loadFor(WeaponTypes.guns, jet.Guns) / 1000 * 100
+				+ loadFor(WeaponTypes.missile, jet.Missiles) * 50
+				+ loadFor(WeaponTypes.missileInterceptor, jet.Interceptors) * 50
+				+ loadFor(WeaponTypes.cruiseMissile, jet.CruiseMissiles) * 500;
+		}
+
+		private int loadFor(WeaponTypes w, int fullLoad)
+		{
+			int count = ammunitionFor(w);
+			return count == infiniteAmmunition ? fullLoad : count;
 		}
 
 	}

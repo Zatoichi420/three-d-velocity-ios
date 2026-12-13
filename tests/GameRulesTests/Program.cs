@@ -45,6 +45,42 @@ static class Program
 		check("Offline: a computer jet shot down with three left keeps going", false,
 			MatchRules.deathMatchOver(false, false, new[] { "x" }, 3, false));
 
+		// Online death matches where shot-down pilots come back (timed or kill target): only the player's own jet
+		// ends their game; the server ends it for everyone.
+		check("Respawns: another player shot down with two left keeps going", false,
+			MatchRules.deathMatchOver(true, false, deadPlayer, 2, false, true));
+		check("Respawns: the player shot down ends their game (they come back)", true,
+			MatchRules.deathMatchOver(true, true, deadPlayer, 2, false, true));
+		check("Respawns: landing ends it", true, MatchRules.deathMatchOver(true, false, none, 3, true, true));
+
+		// The server's scoring.
+		TDVServer.MatchScoring ms = new TDVServer.MatchScoring();
+		check("Last jet standing has no respawns", false, ms.respawns);
+		ms.set(TDVServer.ScoringRule.killTarget, 10, 3);
+		check("Kill target respawns", true, ms.respawns);
+		ms.addKill("Ann"); ms.addKill("Bob"); ms.addKill("Ann");
+		check("Two of three kills isn't over", false, ms.isOver(DateTime.UtcNow));
+		ms.addKill("Ann");
+		check("Three kills wins", true, ms.isOver(DateTime.UtcNow));
+		check("The result names the winner and the scores (" + ms.result(DateTime.UtcNow) + ")", true,
+			ms.result(DateTime.UtcNow) == "Ann wins with 3 kills. Ann 3, Bob 1.");
+		TDVServer.MatchScoring timed = new TDVServer.MatchScoring();
+		timed.set(TDVServer.ScoringRule.timed, 5, 99);
+		check("A timed game isn't over before it starts", false, timed.isOver(DateTime.UtcNow.AddHours(1)));
+		DateTime t0 = new DateTime(2026, 12, 13, 22, 0, 0, DateTimeKind.Utc);
+		timed.startedAt = t0;
+		check("Seconds left", true, timed.secondsLeft(t0.AddMinutes(4)) == 60);
+		check("Not over at 4 minutes", false, timed.isOver(t0.AddMinutes(4)));
+		check("Over at 5 minutes", true, timed.isOver(t0.AddMinutes(5)));
+		check("Nobody scored", true, timed.result(t0.AddMinutes(5)) == "Time's up! Nobody scored a kill.");
+		timed.addKill("Cy"); timed.addKill("Di");
+		check("A tie is said as a tie (" + timed.result(t0) + ")", true, timed.result(t0).StartsWith("Time's up! A tie between Cy and Di with 1 kill each."));
+		ms.set((TDVServer.ScoringRule)9, 500, -3);
+		check("Bad rule numbers are kept within limits", true, ms.rule == TDVServer.ScoringRule.lastStanding && ms.minutes == 60 && ms.target == 1);
+		check("Config names read", true, TDVServer.MatchScoring.parseRule("kill-target") == TDVServer.ScoringRule.killTarget
+			&& TDVServer.MatchScoring.parseRule("Timed") == TDVServer.ScoringRule.timed && TDVServer.MatchScoring.parseRule("last-standing") == TDVServer.ScoringRule.lastStanding);
+		check("Descriptions", true, new TDVServer.MatchScoring().describe() == "last jet standing");
+
 		check("Bot ids are recognised", true, MatchRules.isBotID("B-7UG69PQ"));
 		check("Player ids are not bots", false, MatchRules.isBotID("Darkinversion"));
 		check("No id is not a bot", false, MatchRules.isBotID(null));
