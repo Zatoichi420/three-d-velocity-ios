@@ -91,6 +91,9 @@ namespace TDV
 		// Private messages to anyone on the server (servers that set LoginMessages.messaging; no protocol change).
 		cmd_listPlayers = 47, // -> short count, then each player's tag, call sign, bool admin and where they are
 		cmd_privateMessage = 48, // string tag, string call sign (either may find them), string text; sent as cmd_chat privateMessage
+		// Jet types (servers that set LoginMessages.jetTypes; no protocol change). Game to server: byte jet id, the
+		// jet this player will fly. Server to game: string tag, byte jet id, what that player (or you) flies in this game.
+		cmd_jetType = 49,
 		// Online racing (servers that set LoginMessages.racing; no protocol change). 49-50 are jet types, 60-69 strike missions.
 		cmd_raceTracks = 51, // -> short count, then each track's name and spoken summary
 		cmd_raceTrack = 52, // server to player joining a race: string track text (TrackFile format, laps line set to the race's laps)

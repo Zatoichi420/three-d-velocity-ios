@@ -434,11 +434,13 @@ namespace TDV
 
 		public void arm()
 		{
-			setAmmunitionFor(WeaponTypes.guns, 7000);
-			setAmmunitionFor(WeaponTypes.missile, 8);
-			setAmmunitionFor(WeaponTypes.laserCannonSystem, 20);
-			setAmmunitionFor(WeaponTypes.cruiseMissile, 4 + creator.extraCruiseMissiles);
-			setAmmunitionFor(WeaponTypes.missileInterceptor, 2 + creator.interceptors);
+			// The player's jet type sets what it carries; every other plane carries the original jet's load.
+			Jet jet = (creator is Aircraft) ? ((Aircraft)creator).jet : Jets.Original;
+			setAmmunitionFor(WeaponTypes.guns, jet.Guns);
+			setAmmunitionFor(WeaponTypes.missile, jet.Missiles);
+			setAmmunitionFor(WeaponTypes.laserCannonSystem, jet.LaserCannon);
+			setAmmunitionFor(WeaponTypes.cruiseMissile, jet.CruiseMissiles + creator.extraCruiseMissiles);
+			setAmmunitionFor(WeaponTypes.missileInterceptor, jet.Interceptors + creator.interceptors);
 			setAmmunitionFor(WeaponTypes.samMissile, 30);
 			setAmmunitionFor(WeaponTypes.explosiveMissile, 8);
 			setAmmunitionFor(WeaponTypes.tankMissile, 10);
@@ -913,10 +915,19 @@ Range reachRange)
 
 		public int getWeight()
 		{
-			return ammunitionFor(WeaponTypes.guns) / 1000 * 100
-				+ ammunitionFor(WeaponTypes.missile) * 50
-				+ ammunitionFor(WeaponTypes.missileInterceptor) * 50
-				+ ammunitionFor(WeaponTypes.cruiseMissile) * 500;
+			// Planes with endless ammunition (AI fighters) weigh as much as a normal full load,
+			// rather than two billion rounds (which overflowed).
+			Jet jet = (creator is Aircraft) ? ((Aircraft)creator).jet : Jets.Original;
+			return loadFor(WeaponTypes.guns, jet.Guns) / 1000 * 100
+				+ loadFor(WeaponTypes.missile, jet.Missiles) * 50
+				+ loadFor(WeaponTypes.missileInterceptor, jet.Interceptors) * 50
+				+ loadFor(WeaponTypes.cruiseMissile, jet.CruiseMissiles) * 500;
+		}
+
+		private int loadFor(WeaponTypes w, int fullLoad)
+		{
+			int count = ammunitionFor(w);
+			return count == infiniteAmmunition ? fullLoad : count;
 		}
 
 	}

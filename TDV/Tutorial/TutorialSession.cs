@@ -136,6 +136,7 @@ namespace TDV.Tutorial
 					"Try your controls: press anything to hear what it does",
 					"List all controls",
 					"Online play basics",
+					"About the jets",
 					"Back"
 				};
 				index = Common.GenerateMenu("Tutorial and controls. The tutorial is a practice flight that talks you through flying and combat, step by step, with your "
@@ -162,6 +163,9 @@ namespace TDV.Tutorial
 						break;
 					case 5:
 						onlineBasics();
+						break;
+					case 6:
+						aboutJets();
 						break;
 					default:
 						return false;
@@ -194,6 +198,20 @@ namespace TDV.Tutorial
 			for (int i = 0; i < paragraphs.Length; i++)
 				paragraphs[i] = Controls.fill(paragraphs[i]);
 			Common.GenerateMenu(null, paragraphs, 0);
+		}
+
+		/// <summary>
+		/// Spoken only: the jet types, a paragraph each, from the same descriptions the jet menu uses.
+		/// </summary>
+		private static void aboutJets()
+		{
+			var paragraphs = new System.Collections.Generic.List<string>();
+			paragraphs.Add("About the jets. Use the arrows to read this a paragraph at a time, and Escape to go back.");
+			paragraphs.Add("Choose your jet from the main menu, or from the hangar when you're online. Your choice is saved, and it's used in every mode except the tutorial and training, which always use the original jet. Online, other players hear your jet's engine, and your jet's armor and weapons count there too.");
+			paragraphs.Add("Each jet has its own top speed, acceleration, armor and weapons, and its own handling when realistic flight is on. Every jet uses the same engine sound, pitched higher for small or slow jets and lower for big ones.");
+			foreach (TDV.Jet jet in TDV.Jets.All)
+				paragraphs.Add(jet.Name + ". " + jet.Description + " " + jet.statsText());
+			Common.GenerateMenu(null, paragraphs.ToArray(), 0);
 		}
 
 		/// <summary>

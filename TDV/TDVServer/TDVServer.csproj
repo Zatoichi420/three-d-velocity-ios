@@ -25,6 +25,9 @@
   <ItemGroup>
     <Compile Include="..\..\shared\GlobalAssemblyInfo.cs" Link="Properties\GlobalAssemblyInfo.cs" />
     <Compile Include="..\PacketConnection.cs" Link="PacketConnection.cs" />
+    <!-- Jet types: the server checks ids and how many weapons each jet carries (anti-cheat). Pure data and math. -->
+    <Compile Include="..\JetTypes.cs" Link="JetTypes.cs" />
+    <Compile Include="..\FlightModel.cs" Link="FlightModel.cs" />
     <!-- Race tracks: the same text format and built-in tracks as the game. -->
     <Compile Include="..\TrackFile.cs" Link="TrackFile.cs" />
     <EmbeddedResource Include="..\Tracks\*.track" LogicalName="tracks/%(Filename)%(Extension)" />

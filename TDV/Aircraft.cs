@@ -513,8 +513,10 @@ namespace TDV
 			{
 				if (isOnRunway)
 					return 200f;
-				else
+				else if (m_jet.isOriginal)
 					return ((!isLandingGearRetracted) ? (isRealisticFlight ? GearSpeedLimit : 530f) : base.maxSpeed) - getMaxSpeedPercentage();
+				else // another jet type: its own top speed, and never faster than that with the gear down either
+					return ((!isLandingGearRetracted) ? Math.Min(isRealisticFlight ? GearSpeedLimit : 530f, m_jet.TopSpeed) : m_jet.TopSpeed) - getMaxSpeedPercentage();
 			}
 			set { base.maxSpeed = value; }
 		}
@@ -593,6 +595,9 @@ namespace TDV
 			accelerationSpeed = 30;
 			decelerationSpeed = 20;
 			setWeight(71250, 27000, 37000);
+			// The player's chosen jet (computer jets, and every jet in training, fly the original jet).
+			if (!isAI && Options.mode != Options.Modes.training && !Common.ACBMode)
+				applyJet(Jets.forPlayer());
 			sectorX = -1;
 			sectorY = -1;
 			prevSector = "";
@@ -2119,7 +2124,7 @@ weapon.firingRange);
 		private float freqInterval()
 		{
 			float coef = 5 / base.maxSpeed; // one semitone per speed change, clamped at 5 semitones.
-			return coef * engineSpeed;
+			return coef * engineSpeed + m_jet.EngineSemitones; // each jet type pitches the shared engine sound up or down
 		}
 
 		private void level()
@@ -2695,6 +2700,11 @@ weapon.firingRange);
 				return;
 			if (enginesOff)
 				return;
+			if (!m_jet.HasAfterburner) {
+				if (!isAI)
+					SapiSpeech.speak("The " + m_jet.Name + " has no afterburner.", SapiSpeech.SpeakFlag.interruptable);
+				return;
+			}
 			if (DSound.isPlaying(afEnd))
 				afEnd.stop();
 			playSound(afStart, true, false);
@@ -2803,7 +2813,7 @@ weapon.firingRange);
 						rpm = throttlePosition * throttleSpan;
 				}
 			} //if enginesOff            
-			matchSpeed = engineSpeed;
+			matchSpeed = engineSpeed * m_jet.ClassicPower;
 			if (matchSpeed > maxSpeed) {
 				matchSpeed = maxSpeed;
 			}
@@ -3413,9 +3423,9 @@ weapon.firingRange);
 				return false;
 			if (isRealisticFlight) {
 				// Warn when close to the stall speed, or when the wing can't make enough lift to hold this bank level.
-				float lift = FlightModel.liftLimitG(speed, z, currentWeight(), !isLandingGearRetracted);
+				float lift = FlightModel.liftLimitG(speed, z, currentWeight(), !isLandingGearRetracted, airframe);
 				return speed < realisticStallSpeed() * 1.25f
-					|| (bankAngle != 0 && lift < Math.Min(FlightModel.gForBank(bankAngle), FlightModel.MaxG));
+					|| (bankAngle != 0 && lift < Math.Min(FlightModel.gForBank(bankAngle), airframe.MaxG));
 			}
 			//if climbing too steeply and too slowly which won't produce enough lift,
 			//or diving too steeply and too slowly which won't produce enough lift,
@@ -4439,18 +4449,68 @@ weapon.firingRange);
 			get { return !isOnRunway && Options.useRealisticFlight && !(this is Chopper) && !isReceiver(); }
 		}
 
+		private Jet m_jet = Jets.Original;
+
+		/// <summary>This jet's type. Computer jets are always the original jet; the player's comes from the jet menu,
+		/// and another player's online copy from what the server says they fly.</summary>
+		public Jet jet
+		{
+			get { return m_jet; }
+		}
+
+		/// <summary>The realistic flight numbers for this jet type.</summary>
+		private Airframe airframe
+		{
+			get { return m_jet.Airframe; }
+		}
+
+		/// <summary>
+		/// Makes this jet a given type: toughness, acceleration and engine pitch at once, and weapons from the next rearm
+		/// (createWeaponInstance or landing). Damage taken so far is kept in proportion.
+		/// </summary>
+		public void applyJet(Jet j)
+		{
+			if (j == null)
+				j = Jets.Original;
+			Jet old = m_jet;
+			m_jet = j;
+			if (old == j)
+			{
+				if (j.isOriginal)
+					return;
+			}
+			else
+			{
+				int max = (int)Math.Round(maxDamagePoints / old.Toughness * j.Toughness);
+				if (max < 1)
+					max = 1;
+				if (damage >= maxDamagePoints)
+					setDamagePoints(max);
+				else
+				{
+					damage = (int)Math.Round((double)damage * max / Math.Max(1, maxDamagePoints));
+					maxDamagePoints = max;
+				}
+			}
+			accelerationSpeed = j.ClassicAcceleration;
+			if (!j.HasAfterburner && afterburnersActive)
+				deactivateAfterburners();
+			if (engine != null)
+				engine.setFrequency(freqInterval());
+		}
+
 		/// <summary>The fastest the landing gear may be lowered or flown with realistic flight, in mph (about 300 knots).</summary>
 		public const float GearSpeedLimit = 345f;
 
 		/// <summary>The jet's weight right now: empty jet, fuel and weapons, in pounds.</summary>
 		private float currentWeight()
 		{
-			return FlightModel.EmptyWeight + getFuelWeight() + getWeight();
+			return airframe.weight(getFuelWeight() + getWeight());
 		}
 
 		private float realisticStallSpeed()
 		{
-			return FlightModel.stallSpeed(z, currentWeight(), !isLandingGearRetracted);
+			return FlightModel.stallSpeed(z, currentWeight(), !isLandingGearRetracted, airframe);
 		}
 
 		/// <summary>
@@ -4461,13 +4521,13 @@ weapon.firingRange);
 			bool gearDown = !isLandingGearRetracted;
 			float weight = currentWeight();
 			afterburnerSeconds = afterburnersActive ? afterburnerSeconds + Common.interval : 0f;
-			float available = FlightModel.availableG(speed, z, weight, gearDown);
+			float available = FlightModel.availableG(speed, z, weight, gearDown, airframe);
 			float g = 1f;
 			if (bankAngle != 0)
 				g = Math.Min(FlightModel.gForBank(bankAngle), available);
 			if (rollState == RollState.loop)
 				g = available;
-			float thrust = FlightModel.thrust(engineSpeed, afterburnerSeconds, enginesOff || outOfFuel(), speed, z);
+			float thrust = FlightModel.thrust(engineSpeed, afterburnerSeconds, enginesOff || outOfFuel(), speed, z, airframe);
 			float pitch = virtualNoseAngle;
 			if (isAI) {
 				// Computer jets change altitude directly, so work out their climb angle from how far they rose this tick.
@@ -4476,7 +4536,7 @@ weapon.firingRange);
 				pitch = forward > 1f ? (float)(Math.Atan2(dz, forward) * 180.0 / Math.PI) : 0f;
 			}
 			lastRealisticZ = z;
-			speed = FlightModel.step(speed, z, pitch, weight, Math.Max(g, 0f), thrust, gearDown, speedBrakeTicks > 0, Common.interval);
+			speed = FlightModel.step(speed, z, pitch, weight, Math.Max(g, 0f), thrust, gearDown, speedBrakeTicks > 0, Common.interval, airframe);
 			if (speed > maxSpeed)
 				speed = maxSpeed;
 			if (speedBrakeTicks > 0)
@@ -4550,7 +4610,7 @@ weapon.firingRange);
 		{
 			if (!isRealisticFlight || rollState != RollState.loop)
 				return 1000;
-			float g = FlightModel.availableG(speed, z, currentWeight(), !isLandingGearRetracted) - 1f; // gravity works against the pull-out
+			float g = FlightModel.availableG(speed, z, currentWeight(), !isLandingGearRetracted, airframe) - 1f; // gravity works against the pull-out
 			return (int)(FlightModel.quarterLoopSeconds(speed, g) * 1000f);
 		}
 
@@ -5167,7 +5227,7 @@ weapon.firingRange);
 				// The bank angle sets the turn rate as before, but the jet can't pull more g than the wing
 				// can make at this speed, or more than the 9 g limit.
 				float hSpeed = getHorizontalSpeed();
-				float limit = FlightModel.maxTurnRate(hSpeed, FlightModel.availableG(speed, z, currentWeight(), !isLandingGearRetracted));
+				float limit = FlightModel.maxTurnRate(hSpeed, FlightModel.availableG(speed, z, currentWeight(), !isLandingGearRetracted, airframe));
 				if (Math.Abs(turnRate) > limit)
 					turnRate = Math.Sign(turnRate) * limit;
 			}
