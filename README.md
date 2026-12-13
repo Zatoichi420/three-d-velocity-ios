@@ -104,6 +104,13 @@ The first release of this version is v1.1.0. Each release's notes are on the [Re
 * Headphone 3D audio (HRTF): with headphones, sounds above, below and behind you are easier to place. Turn it on in Settings.
 * Pick which speakers or headphones and which microphone the game uses.
 * Xbox, PlayStation, Switch Pro and most other gamepads, with rumble, and the buttons spoken by name.
+* Settings profiles: save your controls (key map, gamepad or joystick buttons, keyboard or controller) under a name, and switch setups in one step from Settings.
+
+**Learning and help**
+
+* Practice range (under Mode selection): three slow target jets fly the circuit and never fire back, so you can practise locking on and shooting before facing real computer pilots. At the end the game tells you how many you hit and how long it took.
+* Key help: press H in flight to hear what the last few keys you pressed do, such as "Space: fire the selected weapon".
+* What just happened: press Backspace in flight to hear the last announcement again. Keep pressing to go further back.
 
 **Online**
 
@@ -197,7 +204,7 @@ When the game first starts, it asks whether menus and status messages should use
 
 Menus use the arrow keys, Enter to choose, and Escape to back out. Home and End jump to the top and bottom. Menus wrap around. F6 and F7 lower and raise the music, Shift+F6 and Shift+F7 the game sounds, and Alt+F6 and Alt+F7 voice chat.
 
-The main menu has Start a new game, Load a saved game, Mode selection, Test speakers, Settings, Tutorial and controls, Sound description, and Exit. Under Mode selection you'll find Racing mode, Death match mode, Training mode, Mission mode (the story), Autoplay mode, and Multiplayer mode.
+The main menu has Start a new game, Load a saved game, Mode selection, Test speakers, Settings, Tutorial and controls, Sound description, and Exit. Under Mode selection you'll find Racing mode, Death match mode, Training mode, Mission mode (the story), Autoplay mode, Multiplayer mode, and the Practice range.
 
 **Tutorial and controls** is the best place to start. The game offers it once when it first starts. It has:
 
@@ -206,6 +213,8 @@ The main menu has Start a new game, Load a saved game, Mode selection, Test spea
 * **List all controls**, and **Online play basics**.
 
 Training mode, under Mode selection, is the original game's recorded training, which names keyboard keys.
+
+After the tutorial, try the **Practice range** under Mode selection: three slow target jets fly the circuit without firing back, so you can practise locking on and shooting before a death match.
 
 To take off: throttle up with Up Arrow, and once you pass 150 mph (press F2 to hear your speed), hold Page Down to climb. Raise the landing gear with G once you are above 1,000 feet, and press Home to level off.
 
@@ -288,6 +297,8 @@ Pressing Tab twice announces your locked target's name; then H reads its integri
 | Pause or resume | P |
 | In-flight options (announcements, realistic flight, save and load) | O |
 | Stop the current speech | Q |
+| Key help: say what your last few keys did | H |
+| Repeat the last announcement; press again to go further back | Backspace |
 | Switch point of view | V |
 | Music quieter | F6 |
 | Music louder | F7 |
@@ -330,6 +341,7 @@ Xbox, PlayStation, Switch Pro and most other gamepads work on Windows, Mac and L
 * Left bumper or L1: brake. Right bumper or R1: afterburners.
 * Left stick click or L3: landing gear. Right stick click or R3: stop speech.
 * Menu or Options: pause. View or Create: options menu. Touchpad (PlayStation): autopilot to a sector.
+* Share (Xbox Series) or Mute (PlayStation 5), where the pad has one: repeat the last announcement.
 * D-pad: moves through menus. In flight, up and down change the music volume, and left and right switch the point of view.
 
 Everything else stays on the keyboard. To change a button, go to Settings, Map keys, and choose Gamepad. Each action is read with its current button, and the new button is spoken when you press it. The gamepad rumbles for the afterburners, g-forces, firing, hits and explosions.
@@ -356,6 +368,10 @@ The stick banks and pitches the jet, the rudder (or a twist of the stick) turns,
 
 Flight sticks with force feedback get it on Windows. Gamepads and flight sticks keep separate button maps (gpkeymap.tdv and jskeymap.tdv in the data folder; the keyboard's is keymap.tdv). "Restore default keymap" in the Map keys menu puts the defaults back.
 
+### Settings profiles
+
+Settings, Settings profiles saves your current controls under a name you type: the keyboard key map, the gamepad and joystick button maps, and whether you play with the keyboard or a game controller. Choose a saved profile to use it, replace it with your current controls, or delete it. Using a game controller profile picks up a controller you have set up before; if none is connected, the keyboard works until you connect it. Profiles are kept in the "profiles" folder in the data folder.
+
 ## Settings
 
 Settings, in the main menu, has:
@@ -366,6 +382,7 @@ Settings, in the main menu, has:
 * **Select screen reader**: "Auto detect" speaks through your screen reader (NVDA or JAWS on Windows, VoiceOver on Mac, Speech Dispatcher on Linux). "Microsoft SAPI" uses the system voice (on Mac and Linux, the system's own speech).
 * **Headphone 3D audio**: on or off. Best with headphones.
 * **Audio devices**: choose your speakers or headphones (takes effect when you restart the game), your microphone, and turn voice chat on or off.
+* **Settings profiles**: save your controls under a name and switch between setups, such as keyboard and gamepad (see [Settings profiles](#settings-profiles)).
 
 In flight, the options menu (O) has the announcement settings, Realistic flight on or off, and in Mission mode, Save game and Load game.
 

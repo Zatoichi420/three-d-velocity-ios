@@ -1165,29 +1165,35 @@ namespace TDV
 
 		public static void prevMessage()
 		{
-			lock (chatLocker)
-			{
-				if (chatMessages.Count == 0)
-					return;
-				SapiSpeech.speak(chatMessages[(chatPointer == 0) ? 0 : --chatPointer], SapiSpeech.SpeakFlag.interruptableButStop);
+			using (AnnouncementLog.quiet()) { // repeating a chat message isn't a new announcement
+				lock (chatLocker)
+				{
+					if (chatMessages.Count == 0)
+						return;
+					SapiSpeech.speak(chatMessages[(chatPointer == 0) ? 0 : --chatPointer], SapiSpeech.SpeakFlag.interruptableButStop);
+				}
 			}
 		}
 		public static void nextMessage()
 		{
-			lock (chatLocker)
-			{
-				if (chatMessages.Count == 0)
-					return;
-				SapiSpeech.speak(chatMessages[(chatPointer == chatMessages.Count - 1) ? chatPointer : ++chatPointer], SapiSpeech.SpeakFlag.interruptableButStop);
+			using (AnnouncementLog.quiet()) { // repeating a chat message isn't a new announcement
+				lock (chatLocker)
+				{
+					if (chatMessages.Count == 0)
+						return;
+					SapiSpeech.speak(chatMessages[(chatPointer == chatMessages.Count - 1) ? chatPointer : ++chatPointer], SapiSpeech.SpeakFlag.interruptableButStop);
+				}
 			}
 		}
 
 		public static void copyMessage()
 		{
-			if (chatMessages.Count == 0)
-				return;
-			Common.mainGUI.copyMessage();
-			SapiSpeech.speak("Copied message " + chatMessages[chatPointer], SapiSpeech.SpeakFlag.interruptableButStop);
+			using (AnnouncementLog.quiet()) { // repeating a chat message isn't a new announcement
+				if (chatMessages.Count == 0)
+					return;
+				Common.mainGUI.copyMessage();
+				SapiSpeech.speak("Copied message " + chatMessages[chatPointer], SapiSpeech.SpeakFlag.interruptableButStop);
+			}
 		}
 
 		public static String getCurrentMessage()

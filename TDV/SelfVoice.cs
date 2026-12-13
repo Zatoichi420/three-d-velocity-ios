@@ -25,6 +25,7 @@ namespace TDV
 		public static long CurrentFreq = 44100;
 		private static string gSFilename;
 		private static bool gNWait;
+		private static bool gQuiet;
 		private static float gNumber;
 		private static Thread numThread = null;
 		private static StringBuilder files;
@@ -233,6 +234,7 @@ namespace TDV
 
 				//Now we have all the files to play.
 				String[] finalFiles = files.ToString().Split(new char[] { '&' }, StringSplitOptions.RemoveEmptyEntries);
+				AnnouncementLog.addFiles(String.Join("&", finalFiles)); // for the "what just happened" key
 				soundFiles = new ExtendedAudioBuffer[finalFiles.Length];
 				bool firstLoop = true;
 				for (globalCounter = 0; globalCounter < soundFiles.Length; globalCounter++)
@@ -299,6 +301,7 @@ namespace TDV
 				//nls thread method.
 				gSFilename = sFilename;
 				gNWait = NWait;
+				gQuiet = AnnouncementLog.isQuietOnThisThread; // a menu's items aren't announcements
 
 				//now start new thread,
 				//and nls()will read parameters from global values.
@@ -320,7 +323,11 @@ namespace TDV
 		//this method is called.
 		private static void NLS()
 		{
-			NLS(gSFilename, gNWait);
+			if (gQuiet) {
+				using (AnnouncementLog.quiet())
+					NLS(gSFilename, gNWait);
+			} else
+				NLS(gSFilename, gNWait);
 			purge();
 			threadRunning = false;
 		}

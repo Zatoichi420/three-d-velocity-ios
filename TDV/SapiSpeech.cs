@@ -115,6 +115,7 @@ namespace TDV
 			if (flag == SpeakFlag.interruptableButStop || flag == SpeakFlag.noInterruptButStop) {
 				purge();
 			}
+			AnnouncementLog.addText(sayString); // kept for the "what just happened" key while flying
 			sayString = processText(sayString);
 			lastSpokenString = sayString;
 			if (source == SpeechSource.auto) {

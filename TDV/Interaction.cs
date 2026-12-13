@@ -475,7 +475,9 @@ namespace TDV
 				System.Diagnostics.Trace.WriteLine(Options.mode + " is complete.");
 				waitForAllProjectors(); //block until player lands
 				System.Diagnostics.Trace.WriteLine("Waited for all projectors.");
-				if (!Options.abortGame)
+				if (Options.isPracticeRange)
+					announcePracticeRangeEnd();
+				else if (!Options.abortGame)
 					announceMissionDMStatus();
 			}
 
@@ -889,6 +891,24 @@ namespace TDV
 					playNextMissionObjective();
 				} //if juliusAircraft
 			} //if mode is mission
+		}
+
+		/// <summary>Says how the practice range went: targets hit and the time taken.</summary>
+		private static void announcePracticeRangeEnd()
+		{
+			List<Projector> dead = getDeadObjects();
+			int hit = 0;
+			bool playerDown = false;
+			if (dead != null) {
+				foreach (Projector p in dead) {
+					if (p.Equals(Mission.player))
+						playerDown = true;
+					else if (p is Aircraft)
+						hit++;
+				}
+			}
+			TimeSpan elapsed = TimeSpan.FromMilliseconds(Math.Max(0, Environment.TickCount64 - PracticeRange.startedAtMs));
+			SapiSpeech.speak(PracticeRange.summary(hit, elapsed, playerDown), SapiSpeech.SpeakFlag.interruptable);
 		}
 
 		private static void announceMissionDMStatus()

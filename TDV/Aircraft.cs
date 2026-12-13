@@ -164,7 +164,9 @@ namespace TDV
 			increaseSoundVolume,
 			decreaseSoundVolume,
 			increaseVoiceVolume,
-			decreaseVoiceVolume
+			decreaseVoiceVolume,
+			keyHelp,
+			repeatAnnouncement
 		}
 
 
@@ -1001,6 +1003,10 @@ namespace TDV
 				if (cause == Interaction.Cause.quitGame)
 					return;
 			} //if autoplay and pressed escape
+			if (Options.isPracticeRange && !autoPlayTarget) {
+				getPracticeTargetActions();
+				return;
+			}
 			if (maxThrottlePosition - throttlePosition > 1)
 				actionsArray.Add(Action.throttleUp);
 			if (conditionForAfterburners())
@@ -1117,6 +1123,56 @@ namespace TDV
 		}
 
 		/// <summary>
+		/// What a practice range target does: holds a slow cruise, follows the circuit, climbs to just above the
+		/// hard deck and stays there. It never locks on, fires, uses afterburners or rolls, so it is easy to chase.
+		/// </summary>
+		private int practiceThrottleWait;
+		private float practiceEngineTarget = PracticeRange.CruiseSpeed;
+
+		private void getPracticeTargetActions()
+		{
+			// Classic flight goes to the speed the throttle asks for, so steer that. With realistic flight the speed
+			// follows the throttle slowly, so the throttle setting aimed for is nudged once a second by how far the
+			// speed is from the cruise speed, or it would swing from idle to full and back. Near a stall, full power.
+			int t = 0;
+			if (isOnRunway)
+				t = 1;
+			else if (!isRealisticFlight)
+				t = PracticeRange.throttleChange(engineSpeed);
+			else if (speed < realisticStallSpeed() * 1.5f) {
+				t = 1;
+				practiceEngineTarget = Math.Max(practiceEngineTarget, engineSpeed);
+			} else {
+				if (++practiceThrottleWait >= 10) {
+					practiceThrottleWait = 0;
+					practiceEngineTarget = Math.Clamp(practiceEngineTarget + 40f * PracticeRange.throttleChange(speed), 100f, 800f);
+				}
+				if (engineSpeed < practiceEngineTarget - 10f)
+					t = 1;
+				else if (engineSpeed > practiceEngineTarget + 10f)
+					t = -1;
+			}
+			if (t > 0)
+				actionsArray.Add(Action.throttleUp);
+			else if (t < 0)
+				actionsArray.Add(Action.throttleDown);
+			if (isInTurn && !inSplitS) {
+				Degrees.Rotation r = Degrees.getShortestRotation(direction, currentStraightaway.direction);
+				if (r == Degrees.Rotation.clockwise)
+					actionsArray.Add(Action.turnRight);
+				else if (r == Degrees.Rotation.counterClockwise)
+					actionsArray.Add(Action.turnLeft);
+			}
+			// With realistic flight, wait for a safe speed before lifting off or climbing, as a pilot would.
+			bool climb = PracticeRange.shouldClimb(z, minAltitude)
+				&& !(Options.useRealisticFlight && speed < realisticStallSpeed() * 1.3f);
+			if (climb)
+				actionsArray.Add(facingState == FacingState.inverted ? Action.descend : Action.ascend);
+			if (!isLandingGearRetracted)
+				actionsArray.Add(Action.retractLandingGear);
+		}
+
+		/// <summary>
 		/// Checks to see if the action passed can be performed.
 		/// This method assumes the state of the primary input device has been updated outside this method.
 		/// </summary>
@@ -1125,11 +1181,14 @@ namespace TDV
 		/// <returns>True if the action passed, false otherwise.</returns>
 		private bool checkCommand(Action theAction, bool keyOnce)
 		{
+			lastCheckWasAxis = false;
 			if (DXInput.isJSEnabled()) {
 				long[] jsAssignment = KeyMap.getKey(theAction, true);
 				if (jsAssignment != null) {
-					if (jsAssignment[1] == -1)
+					if (jsAssignment[1] == -1) {
+						lastCheckWasAxis = true;
 						return JSCheck(theAction);
+					}
 
 					if (keyOnce && DXInput.isFirstPressJSB((int)jsAssignment[1]))
 						return true;
@@ -1176,9 +1235,66 @@ namespace TDV
 		{
 			if (checkCommand(theAction, keyOnce)) {
 				actionsArray.Add(theAction);
+				// Stick, trigger and hat movements aren't key presses, so key help leaves them out.
+				if (!lastCheckWasAxis && theAction != Action.keyHelp && theAction != Action.repeatAnnouncement)
+					KeyHelp.record(theAction.ToString(), () => describeKeyForHelp(theAction));
 				return true;
 			}
 			return false;
+		}
+
+		/// <summary>True if the last checkCommand was answered by a stick, trigger or hat rather than a key or button.</summary>
+		private bool lastCheckWasAxis;
+
+		/// <summary>
+		/// What key help says for an action, such as "Space: fire the selected weapon", with the controller button
+		/// too when a game controller is in use.
+		/// </summary>
+		private static String describeKeyForHelp(Action a)
+		{
+			long[] k = KeyMap.getKey(a);
+			String keys = k == null ? null : KeyHelp.assignmentName(k[0], k[1]);
+			if (DXInput.isJSEnabled()) {
+				long[] js = KeyMap.getKey(a, true);
+				if (js != null && js[1] >= 0) {
+					String button = DXInput.getJSButtonName((int)js[1]);
+					keys = keys == null ? button : keys + " or " + button;
+				}
+			}
+			return (keys ?? "Your controller") + ": " + KeyHelp.meaningOf(a.ToString());
+		}
+
+		/// <summary>Says what the last few keys pressed do (the key help key, H by default).</summary>
+		private static void speakKeyHelp()
+		{
+			using (AnnouncementLog.quiet()) {
+				SapiSpeech.purge();
+				SapiSpeech.speak(KeyHelp.describe());
+			}
+		}
+
+		/// <summary>
+		/// Says the newest announcement again (Backspace by default); pressing again soon after goes further back.
+		/// </summary>
+		private static void repeatAnnouncement()
+		{
+			int position;
+			bool reachedOldest;
+			AnnouncementLog.Entry e = AnnouncementLog.stepBack(Environment.TickCount64, out position, out reachedOldest);
+			using (AnnouncementLog.quiet()) {
+				if (e == null) {
+					SapiSpeech.purge();
+					SapiSpeech.speak(reachedOldest ? "No older announcements. Press again to start from the newest." : "Nothing has been announced yet this flight.");
+					return;
+				}
+				if (e.Text != null) {
+					SapiSpeech.purge();
+					SapiSpeech.speak(e.Text);
+				} else {
+					AnnouncementLog.markReplaying(e.Files);
+					SelfVoice.NLS(e.Files, true, true, true);
+				}
+			}
 		}
 
 		private bool check(Action theAction)
@@ -3647,6 +3763,8 @@ weapon.firingRange);
 		private void processInput()
 		{
 			actionsThreadRunning = true;
+			KeyHelp.clear();
+			AnnouncementLog.begin();
 			while (!stopInput) {
 				//Can't use isTerminate dhere since this projector will only terminate
 				//after this thread stops receiving input.
@@ -3736,11 +3854,14 @@ weapon.firingRange);
 				} //if !paused
 				check(Action.pauseGame, true);
 				check(Action.stopSAPI, true);
+				check(Action.keyHelp, true);
+				check(Action.repeatAnnouncement, true);
 				readingInput = false;
 				Thread.Sleep(50);
 			} //while
 			readingInput = false;
 			actionsThreadRunning = false;
+			AnnouncementLog.end();
 		}
 
 		private void iterateActions()
@@ -3936,6 +4057,12 @@ weapon.firingRange);
 						break;
 					case Action.stopSAPI:
 						stopSAPI();
+						break;
+					case Action.keyHelp:
+						speakKeyHelp();
+						break;
+					case Action.repeatAnnouncement:
+						repeatAnnouncement();
 						break;
 					case Action.decreaseMusicVolume:
 						Common.decreaseMusicVolume();
@@ -4607,6 +4734,13 @@ weapon.firingRange);
 			} //if have projectiles
 		}
 
+		/// <summary>Runs a status key (F1 to F5, with or without Shift or Alt) and notes it for key help.</summary>
+		private bool statusKey(String keyName, String what, Status s)
+		{
+			KeyHelp.record("status " + keyName, () => keyName + ": say the " + what);
+			return statusMode(s, SapiSpeech.SpeakFlag.none);
+		}
+
 		private void executeStatusCommand()
 		{
 			if (waitingForHost())
@@ -4616,35 +4750,35 @@ weapon.firingRange);
 			// This is necessary for us to enter the code to mute the game, where we end up waiting ourselves until the screen-reader finishes.
 			if (DXInput.IsShift()) {
 				if (DXInput.isFirstPress(Key.F1, false))
-					e = statusMode(Status.sector, SapiSpeech.SpeakFlag.none);
+					e = statusKey("Shift+F1", "sector", Status.sector);
 				else if (DXInput.isFirstPress(Key.F2, false))
-					e = statusMode(Status.lap, SapiSpeech.SpeakFlag.none);
+					e = statusKey("Shift+F2", "race lap", Status.lap);
 				else if (DXInput.isFirstPress(Key.F3, false))
-					e = statusMode(Status.distance, SapiSpeech.SpeakFlag.none);
+					e = statusKey("Shift+F3", "distance", Status.distance);
 				else if (DXInput.isFirstPress(Key.F4, false))
-					e = statusMode(Status.course, SapiSpeech.SpeakFlag.none);
+					e = statusKey("Shift+F4", "heading", Status.course);
 				else if (DXInput.isFirstPress(Key.F5, false))
-					e = statusMode(Status.targetIntegrity, SapiSpeech.SpeakFlag.none);
+					e = statusKey("Shift+F5", "locked target's health", Status.targetIntegrity);
 			} else if (DXInput.IsAlt()) {
 				if (DXInput.isFirstPress(Key.F1, false))
-					e = statusMode(Status.fuel, SapiSpeech.SpeakFlag.none);
+					e = statusKey("Alt+F1", "fuel", Status.fuel);
 				else if (DXInput.isFirstPress(Key.F2, false))
-					e = statusMode(Status.ammunition, SapiSpeech.SpeakFlag.none);
+					e = statusKey("Alt+F2", "ammunition", Status.ammunition);
 				else if (DXInput.isFirstPress(Key.F3, false))
-					e = statusMode(Status.rank, SapiSpeech.SpeakFlag.none);
+					e = statusKey("Alt+F3", "race position", Status.rank);
 				else if (DXInput.isFirstPress(Key.F5, false))
-					e = statusMode(Status.engineIntegrity, SapiSpeech.SpeakFlag.none);
+					e = statusKey("Alt+F5", "engine health", Status.engineIntegrity);
 			} else {
 				if (DXInput.isFirstPress(Key.F1, false))
-					e = statusMode(Status.target, SapiSpeech.SpeakFlag.none);
+					e = statusKey("F1", "locked target's position", Status.target);
 				else if (DXInput.isFirstPress(Key.F2, false))
-					e = statusMode(Status.speedometer, SapiSpeech.SpeakFlag.none);
+					e = statusKey("F2", "speed", Status.speedometer);
 				else if (DXInput.isFirstPress(Key.F3, false))
-					e = statusMode(Status.altimeter, SapiSpeech.SpeakFlag.none);
+					e = statusKey("F3", "altitude", Status.altimeter);
 				else if (DXInput.isFirstPress(Key.F4, false))
-					e = statusMode(Status.angleOfAttack, SapiSpeech.SpeakFlag.none);
+					e = statusKey("F4", "angle of attack", Status.angleOfAttack);
 				else if (DXInput.isFirstPress(Key.F5, false))
-					e = statusMode(Status.integrity, SapiSpeech.SpeakFlag.none);
+					e = statusKey("F5", "health of your jet", Status.integrity);
 				else if (DXInput.isKeyHeldDown(Key.Tab, false)) {
 					t = executeTABStatusCommand();
 					if (!t) {
