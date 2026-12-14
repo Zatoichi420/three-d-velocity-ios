@@ -1020,6 +1020,10 @@ namespace TDV
 				getPracticeTargetActions();
 				return;
 			}
+			if (usesRealisticPilot()) {
+				getRealisticActions();
+				return;
+			}
 			if (maxThrottlePosition - throttlePosition > 1)
 				actionsArray.Add(Action.throttleUp);
 			if (conditionForAfterburners())
@@ -1073,17 +1077,7 @@ namespace TDV
 						} //if racing
 					} //if z > minAltitude
 
-					if (gunFireCount != 0
-		||
-		 Common.getRandom(1, 100) <= maxProbability
-						&& ((!Options.groundAttackRules
-						&& z > minAltitude
-						&& weapon.isValidLock()
-						&& weapon.getLockedTarget().z > minAltitude)
-						||
-						(Options.groundAttackRules
-						&& weapon.isValidLock())
-						))
+					if (wantsToFire())
 						actionsArray.Add(Action.fireWeapon);
 				} //if !onRunway
 
@@ -1131,6 +1125,112 @@ namespace TDV
 				actionsArray.Add(Action.registerLock);
 
 			//See iterateActions and switchWeapon method for complete implementation of condition below.
+			if (gunFireCount == 0 && Common.getRandom(100) <= 5)
+				actionsArray.Add(Action.switchWeapon);
+		}
+
+		/// <summary>
+		/// True if the computer pilot fires this tick: it is in the middle of a burst of gunfire, or it has a target
+		/// it may shoot at and the dice say so. In a death match nobody fights below the hard deck.
+		/// </summary>
+		private bool wantsToFire()
+		{
+			return gunFireCount != 0
+				|| Common.getRandom(1, 100) <= maxProbability
+				&& ((!Options.groundAttackRules
+				&& z > minAltitude
+				&& weapon.isValidLock()
+				&& weapon.getLockedTarget().z > minAltitude)
+				||
+				(Options.groundAttackRules
+				&& weapon.isValidLock()));
+		}
+
+		/// <summary>
+		/// True if ComputerPilot flies this computer jet: "Realistic flight" is on and this is a fight, not a race.
+		/// Choppers and other players' jets don't use the realistic flight model, so they keep the original rules.
+		/// </summary>
+		private bool usesRealisticPilot()
+		{
+			return Options.useRealisticFlight && !Options.isRacing && !(this is Chopper) && !isReceiver();
+		}
+
+		/// <summary>The realistic flight pilot's choice about the afterburner, made in getRealisticActions.</summary>
+		private bool pilotWantsAfterburner;
+
+		/// <summary>
+		/// What a computer pilot does in combat with realistic flight. Whom it locks onto, when it fires and which
+		/// weapon it picks are as they always were; how it turns, climbs and uses its speed comes from ComputerPilot.
+		/// </summary>
+		private void getRealisticActions()
+		{
+			if (maxThrottlePosition - throttlePosition > 1)
+				actionsArray.Add(Action.throttleUp);
+			if (inSplitS)
+				pilotWantsAfterburner = false; // it is diving; the jet does the rest of the manoeuvre itself
+			else {
+				bool hasTarget = !isOnRunway && weapon.isValidLock();
+				ComputerPilot.Situation s = new ComputerPilot.Situation();
+				s.speed = speed;
+				s.stallSpeed = realisticStallSpeed();
+				s.availableG = FlightModel.availableG(speed, z, currentWeight(), !isLandingGearRetracted, airframe);
+				s.altitude = z;
+				s.hardDeck = minAltitude;
+				s.onRunway = isOnRunway;
+				s.groundAttackRules = Options.groundAttackRules;
+				s.followsAnyHeight = this is JuliusAircraft;
+				s.hasAfterburner = m_jet.HasAfterburner && !enginesOff;
+				s.afterburnerOn = afterburnersActive;
+				s.fuelFraction = getMaxFuelWeight() > 0f ? getFuelWeight() / getMaxFuelWeight() : 1f;
+				s.bank = bankAngle;
+				s.hasTarget = hasTarget;
+				if (hasTarget) {
+					Projector target = weapon.getLockedTarget();
+					RelativePosition p = getPosition(target);
+					Degrees.Rotation r = Degrees.getShortestRotation(direction, p.degrees);
+					s.targetAltitude = target.z;
+					s.targetDistance = p.distance;
+					s.angleOff = p.degreesDifference;
+					s.turnDirection = r == Degrees.Rotation.clockwise ? 1 : r == Degrees.Rotation.counterClockwise ? -1 : 0;
+					s.targetBehind = p.isBehind;
+				}
+				// Julius is slower on the stick and keener on the split-S than the other pilots, as before.
+				s.reacts = Common.getRandom(1, 100) <= (this is JuliusAircraft ? 20 : 80);
+				s.considersSplitS = Common.getRandom(100) <= (this is JuliusAircraft ? 30 : 10);
+
+				ComputerPilot.Decision d = ComputerPilot.decide(s);
+				pilotWantsAfterburner = d.afterburner;
+				if (!isOnRunway) {
+					if (d.splitS)
+						actionsArray.Add(Action.splitS);
+					else {
+						bankAngle = d.bank;
+						if (d.brake)
+							actionsArray.Add(Action.brake);
+						if (d.rudder > 0)
+							actionsArray.Add(Action.turnRight);
+						else if (d.rudder < 0)
+							actionsArray.Add(Action.turnLeft);
+					}
+					if (wantsToFire())
+						actionsArray.Add(Action.fireWeapon);
+				}
+				if (!d.splitS) {
+					if (d.climb > 0)
+						actionsArray.Add(facingState == FacingState.inverted ? Action.descend : Action.ascend);
+					else if (d.climb < 0)
+						actionsArray.Add(facingState == FacingState.inverted ? Action.ascend : Action.descend);
+				}
+				if (z > minAltitude + 2000.0 && noseAngle > 0 && !isLeveling)
+					actionsArray.Add(Action.level);
+			}
+			if (pilotWantsAfterburner)
+				actionsArray.Add(Action.activateAfterburners);
+
+			if (!isLandingGearRetracted)
+				actionsArray.Add(Action.retractLandingGear);
+			if (!weapon.isTargetInRange())
+				actionsArray.Add(Action.registerLock);
 			if (gunFireCount == 0 && Common.getRandom(100) <= 5)
 				actionsArray.Add(Action.switchWeapon);
 		}
@@ -4387,6 +4487,8 @@ weapon.firingRange);
 		//Checks whether AI should turn on its afterburners
 		private bool conditionForAfterburners()
 		{
+			if (usesRealisticPilot() && !(Options.isPracticeRange && !autoPlayTarget))
+				return pilotWantsAfterburner;
 			if (!weapon.isValidLock()
 				|| this is Chopper) //Choppers dont' have afterburners
 				return false;

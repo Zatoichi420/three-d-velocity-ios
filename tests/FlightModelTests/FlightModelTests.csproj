@@ -2,7 +2,8 @@
 
   <!--
     Checks the "Realistic flight" math (TDV/FlightModel.cs) against real-world fighter figures:
-    stall speeds, top speeds at sea level and at altitude, climb and turn behavior.
+    stall speeds, top speeds at sea level and at altitude, climb and turn behavior. Also flies the
+    realistic flight computer pilot (TDV/ComputerPilot.cs) against a target.
     Run: dotnet run -c Release      Exits with 1 if anything fails.
   -->
   <PropertyGroup>
@@ -15,6 +16,7 @@
 
   <ItemGroup>
     <Compile Include="..\..\TDV\FlightModel.cs" Link="FlightModel.cs" />
+    <Compile Include="..\..\TDV\ComputerPilot.cs" Link="ComputerPilot.cs" />
     <Compile Include="..\..\TDV\JetTypes.cs" Link="JetTypes.cs" />
     <Compile Include="..\..\TDV\JetUnlocks.cs" Link="JetUnlocks.cs" />
   </ItemGroup>
