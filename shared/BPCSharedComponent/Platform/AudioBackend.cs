@@ -146,4 +146,40 @@ namespace BPCSharedComponent.Platform
 		/// </summary>
 		void StopAndFlush();
 	}
+
+	/// <summary>
+	/// Tells the game when the sound device stops working (the PC slept, the monitor or TV with the speakers turned off,
+	/// headphones were unplugged) and when the backend has it playing again. Raised on an audio thread.
+	/// </summary>
+	public static class AudioDeviceEvents
+	{
+		/// <summary>Sound stopped because the output device went away. The backend keeps trying to reopen it.</summary>
+		public static event Action Lost;
+
+		/// <summary>Sound is playing again, on the same device or the system default.</summary>
+		public static event Action Restored;
+
+		public static void RaiseLost()
+		{
+			raise(Lost);
+		}
+
+		public static void RaiseRestored()
+		{
+			raise(Restored);
+		}
+
+		private static void raise(Action handlers)
+		{
+			if (handlers == null)
+				return;
+			foreach (Action a in handlers.GetInvocationList()) {
+				try {
+					a();
+				} catch (Exception e) {
+					System.Diagnostics.Trace.WriteLine("Sound device event handler failed: " + e.Message);
+				}
+			}
+		}
+	}
 }
