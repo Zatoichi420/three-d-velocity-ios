@@ -7,6 +7,8 @@
 *
 * Changes (2026): New file. A list of saved multiplayer servers to pick from, instead of typing the address
 * every time. Servers are saved automatically after a successful connection and can be renamed or removed.
+* Changes (2026): every call sign used on a server keeps its own saved password (SavedLogins.cs), so switching
+* between two accounts on one server no longer forgets the other one's password.
 */
 using System;
 using System.Collections.Generic;
@@ -16,17 +18,6 @@ using System.Text.Json;
 
 namespace TDV
 {
-	public sealed class SavedServer
-	{
-		public String Name { get; set; }
-		public String Address { get; set; }
-		/// <summary>The call sign last used on this server.</summary>
-		public String CallSign { get; set; }
-		/// <summary>The password last used on this server, so the player only has to press Enter.</summary>
-		public String Password { get; set; }
-		public DateTime LastUsed { get; set; }
-	}
-
 	public static class SavedServers
 	{
 		private static List<SavedServer> servers;
@@ -85,11 +76,27 @@ namespace TDV
 			return s != null && !String.IsNullOrWhiteSpace(s.CallSign) ? s.CallSign : Options.callSign;
 		}
 
-		/// <summary>The password last used on this server, or the last password used anywhere.</summary>
-		public static String passwordFor(String address)
+		/// <summary>The call signs used on this server, most recent first.</summary>
+		public static List<String> callSignsFor(String address)
 		{
 			SavedServer s = find(address);
-			return s != null && s.Password != null ? s.Password : (Options.onlinePassword ?? "");
+			return s == null ? new List<String>() : s.CallSigns();
+		}
+
+		/// <summary>
+		/// The password saved for this call sign on this server. Blank if this call sign has none saved here,
+		/// rather than another account's password.
+		/// </summary>
+		public static String passwordFor(String address, String callSign)
+		{
+			SavedServer s = find(address);
+			String saved = s?.PasswordFor(callSign);
+			if (saved != null)
+				return saved;
+			// A server not in the list yet: the last password used anywhere, if it was for this call sign.
+			if (s == null && String.Equals(Options.callSign?.Trim(), callSign?.Trim(), StringComparison.OrdinalIgnoreCase))
+				return Options.onlinePassword ?? "";
+			return "";
 		}
 
 		/// <summary>
@@ -102,9 +109,7 @@ namespace TDV
 				s = new SavedServer { Name = address, Address = address };
 				list.Add(s);
 			}
-			s.CallSign = callSign;
-			s.Password = password ?? "";
-			s.LastUsed = DateTime.UtcNow;
+			s.Remember(callSign, password, DateTime.UtcNow);
 			save();
 		}
 
