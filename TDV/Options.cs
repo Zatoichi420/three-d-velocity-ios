@@ -8,6 +8,8 @@
 * Changes (2026): the online password is saved with the settings (onlinePassword), and the chosen jet type (jetType).
 * Changes (2026, race tracks): currentTrack holds a TrackLibrary reference; Modes.onlineRace and isRacing for online races.
 * Changes (2026, co-op strike): Modes.onlineStrike (13); isStrikeMission is also true in a co-op strike.
+* Changes (2026, start-up crash): settings.tdv is opened read-only and shared, a file that cannot be opened no longer
+* crashes the game at start-up, and saving goes through a temporary file and never stops the game.
 */
 using System;
 using System.IO;
@@ -389,7 +391,38 @@ namespace TDV
 
 		public static void writeToFile()
 		{
-			BinaryWriter s = new BinaryWriter(new FileStream(Addendums.File.appPath + "/settings.tdv", FileMode.Create));
+			// Written to a temporary file and moved into place, and never fatal: if settings.tdv can't be written
+			// (read-only, or held open by another copy of the game), the game carries on with its settings in memory.
+			String path = Addendums.File.appPath + "/settings.tdv";
+			String temp = path + ".tmp";
+			try
+			{
+				writeSettings(temp);
+				File.Move(temp, path, true);
+			}
+			catch (Exception e)
+			{
+				System.Diagnostics.Trace.WriteLine("Could not save settings.tdv: " + e.Message);
+				try
+				{
+					File.Delete(temp);
+				}
+				catch (Exception)
+				{
+				}
+			}
+		}
+
+		private static void writeSettings(String path)
+		{
+			using (BinaryWriter s = new BinaryWriter(new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None)))
+			{
+				writeSettings(s);
+			}
+		}
+
+		private static void writeSettings(BinaryWriter s)
+		{
 			s.Write(Common.musicVolume);
 			s.Write(Common.cutSceneVolume);
 			s.Write(announceCourseChange);
@@ -412,7 +445,6 @@ namespace TDV
 			s.Write(onlinePassword ?? "");
 			s.Write(jetType);
 			s.Flush();
-			s.Close();
 		}
 		public static void readFromFile()
 		{
@@ -422,7 +454,8 @@ namespace TDV
 			BinaryReader s = null;
 			try
 			{
-				s = new BinaryReader(new FileStream(Addendums.File.appPath + "/settings.tdv", FileMode.Open));
+				// Read-only and shared, so a read-only file or another copy of the game having it open can't stop the game starting.
+				s = new BinaryReader(new FileStream(Addendums.File.appPath + "/settings.tdv", FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
 				//dump file data into dummy vars so if there's an error, the game options won't contain strange data
 				//caused by the stream erroring out unexpectedly.
 				//if player is running outdated config, don't error out, just ignore the rest
@@ -472,11 +505,12 @@ namespace TDV
 			}
 			catch (Exception e)
 			{
-				//Ignore the error
+				// Settings that can't be read are left at their defaults; the game still starts.
+				System.Diagnostics.Trace.WriteLine("Could not read settings.tdv: " + e.Message);
 			}
 			finally
 			{
-				s.Close();
+				s?.Close();
 			}
 		}
 
