@@ -156,6 +156,9 @@ namespace TDV
 			serverName = 1 << 24
 		}
 
+		/// <summary>True if the last connection attempt reached the server but it didn't answer the log on in time.</summary>
+		public static bool loginTimedOut { get; private set; }
+
 		/// <summary>The name the server gave itself at log on, or null if it's too old to say.</summary>
 		public static String serverName { get; private set; }
 
@@ -361,6 +364,7 @@ namespace TDV
 		public static bool connect(String host, String callSign, String password, int port)
 		{
 			m_messages = LoginMessages.none;
+			loginTimedOut = false;
 			Messaging.reset();
 				  ports = new int[]{4444, 4445, 4567, 6969, 32000 };
 			if (dataLocker == null)
@@ -424,7 +428,9 @@ namespace TDV
 				String messageOfTheDay = "", accountNote = "";
 				voiceToken = 0;
 				serverName = null;
-				using (BinaryReader reader = new BinaryReader(CSCommon.getData(client, 5000)))
+				// A server that has just started can take a few seconds over its first log on (setting up encryption and
+				// checking the password), so this waits as long as other replies do rather than giving up after 5 seconds.
+				using (BinaryReader reader = new BinaryReader(CSCommon.getData(client, responseTimeoutMs)))
 				{
 					resp = (LoginMessages)reader.ReadInt32();
 					m_messages = resp;
@@ -496,9 +502,20 @@ namespace TDV
 			catch (TimeoutException)
 			{
 				error = true;
+				loginTimedOut = true;
 			}
 			if (error)
+			{
+				// Don't leave a half-logged-on connection behind: the server would count it as this player still being on.
+				try
+				{
+					client.Close();
+				}
+				catch (Exception)
+				{
+				}
 				return false;
+			}
 
 			if (log)
 				theFile = new StreamWriter(Addendums.File.appPath + "/server_output.log");

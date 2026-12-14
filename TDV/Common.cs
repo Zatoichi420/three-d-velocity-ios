@@ -815,7 +815,9 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 					// Already explained, and the player chose not to connect.
 				} else if (!connected) {
 					// The server already said why if it answered.
-					if ((Client.getMessages() & (Client.LoginMessages.wrongCredentials | Client.LoginMessages.loginRefused | Client.LoginMessages.badVersion)) == 0)
+					if (Client.loginTimedOut)
+						SapiSpeech.speak("The server didn't answer your log on in time. It may be busy or restarting. Try again in a moment.", SapiSpeech.SpeakFlag.noInterrupt);
+					else if ((Client.getMessages() & (Client.LoginMessages.wrongCredentials | Client.LoginMessages.loginRefused | Client.LoginMessages.badVersion)) == 0)
 						SapiSpeech.playOrSpeakMenu(DSound.NSoundPath + "/c2.wav", "Could not connect. Check your connection and try again. If you are running a firewall, make sure it allows all connection attempts for Three-D Velocity.");
 				} else { //connected
 					SavedServers.remember(ip, callSign, password, Client.serverName);
