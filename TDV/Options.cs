@@ -10,6 +10,7 @@
 * Changes (2026, co-op strike): Modes.onlineStrike (13); isStrikeMission is also true in a co-op strike.
 * Changes (2026, start-up crash): settings.tdv is opened read-only and shared, a file that cannot be opened no longer
 * crashes the game at start-up, and saving goes through a temporary file and never stops the game.
+* Changes (2026, training flight): training and the tutorial can use realistic flight (trainingRealisticFlight).
 */
 using System;
 using System.IO;
@@ -148,12 +149,24 @@ namespace TDV
 
 		/// <summary>
 		/// True if jets should use the realistic flight model right now. Online it follows the game's setting, so every
-		/// player flies by the same rules. Training always uses classic handling so the lessons work as recorded.
+		/// player flies by the same rules. Training and the tutorial follow the choice made as they start.
 		/// </summary>
 		public static bool useRealisticFlight
 		{
-			get { return (isPlayingOnline ? onlineRealisticFlight : realisticFlight) && mode != Modes.training; }
+			get
+			{
+				if (isPlayingOnline)
+					return onlineRealisticFlight;
+				return mode == Modes.training ? trainingRealisticFlight : realisticFlight;
+			}
 		}
+
+		/// <summary>
+		/// How training and the tutorial fly: picked each time one starts (GameFlow.chooseTrainingFlight), and
+		/// switched from the in-flight options menu during training. Not saved; the choice starts on the player's
+		/// "Realistic flight" setting.
+		/// </summary>
+		public static bool trainingRealisticFlight;
 		public static String ipOrDomain
 		{
 			get { return m_ipOrDomain; }

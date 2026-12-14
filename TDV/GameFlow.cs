@@ -6,6 +6,7 @@
 * Copyright (C) Munawar Bijani
 * Changes (2026, race tracks): Racing mode has a track menu, the main menu has the race track editor (TrackEditor.cs), and the story campaign races only on the original tracks.
 * GameFlow was split out of GUI.cs for the cross-platform port (2026).
+* Changes (2026, training flight): training and the tutorial ask whether to fly with realistic or classic flight.
 */
 using System;
 using System.IO;
@@ -272,8 +273,10 @@ namespace TDV
 				// Yes to the tutorial at first start goes straight into it.
 				if (TDV.Tutorial.TutorialSession.startRequested) {
 					TDV.Tutorial.TutorialSession.startRequested = false;
-					TDV.Tutorial.TutorialSession.beginFlight();
-					exitMenu = true;
+					if (chooseTrainingFlight()) {
+						TDV.Tutorial.TutorialSession.beginFlight();
+						exitMenu = true;
+					}
 				}
 				// Back from a track editor test flight: the editor opens again on the same track.
 				if (!exitMenu && TrackEditor.afterGame())
@@ -294,7 +297,7 @@ namespace TDV
 								exitMenu = true;
 							if (Options.mode == Options.Modes.mission)
 								exitMenu = true;
-							if (Options.mode == Options.Modes.training)
+							if (Options.mode == Options.Modes.training && chooseTrainingFlight())
 								exitMenu = true;
 							if (Options.mode == Options.Modes.multiplayer)
 								exitMenu = true;
@@ -347,7 +350,7 @@ namespace TDV
 							}
 							break;
 						case 5:
-							if (TDV.Tutorial.TutorialSession.menu()) {
+							if (TDV.Tutorial.TutorialSession.menu() && chooseTrainingFlight()) {
 								TDV.Tutorial.TutorialSession.beginFlight();
 								exitMenu = true;
 							}
@@ -1043,6 +1046,25 @@ namespace TDV
 				if (!Common.ACBMode)
 					Common.playUntilKeyPress(DSound.NSoundPath + "/reg1.ogg");
 			}
+		}
+
+		/// <summary>
+		/// Asks how training or the tutorial should fly: with realistic flight, as the rest of the game does, or with
+		/// the classic handling the training was first made for. The player's "Realistic flight" setting is picked to
+		/// start with. Returns false if the player pressed Escape.
+		/// </summary>
+		private static bool chooseTrainingFlight()
+		{
+			const string question = "How should your jet fly in training?";
+			string realistic = "Realistic flight, like the rest of the game: speed builds and bleeds off like a real jet, it can stall, and a split-S costs thousands of feet";
+			string classic = "Classic flight, the simpler original handling the training was first made for";
+			// Neither choice has a recording, so both voice modes speak this menu.
+			string[] items = { realistic, classic };
+			int index = Common.GenerateMenu(question, items, Options.realisticFlight ? 0 : 1);
+			if (index == -1)
+				return false;
+			Options.trainingRealisticFlight = index == 0;
+			return true;
 		}
 
 		private static bool selectMode(bool resetMode)

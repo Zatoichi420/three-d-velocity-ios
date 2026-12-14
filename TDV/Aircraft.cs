@@ -6,6 +6,7 @@
 * Copyright (C) Munawar Bijani
 * Changes (2026, race tracks): a track may set its laps; in an online race the jet flies on after the last lap and the server decides the finish.
 * Changes (2026, co-op strike): mission-fighter rules apply online only to the mission's own enemy jets, not other players' jets.
+* Changes (2026, training flight): training can fly with realistic flight; its stages and spoken notes allow for it.
 */
 using BPCSharedComponent;
 using BPCSharedComponent.ExtendedAudio;
@@ -3331,10 +3332,16 @@ weapon.firingRange);
 						break;
 
 					case 4: // Toggle realistic flight
-						Options.realisticFlight = !Options.realisticFlight;
-						string realisticStatus = "Realistic flight " + (Options.realisticFlight ? "on" : "off")
-							+ (Options.isPlayingOnline ? ". In online games the host's setting applies, so this takes effect in your offline games and the games you host." : "")
-							+ (Options.realisticFlight && Options.mode == Options.Modes.training ? ". Training always uses classic flight." : "");
+						string realisticStatus;
+						if (Options.mode == Options.Modes.training && !Options.isPlayingOnline) {
+							// In training this switches only this training flight; the saved setting is left alone.
+							Options.trainingRealisticFlight = !Options.trainingRealisticFlight;
+							realisticStatus = (Options.trainingRealisticFlight ? "Realistic" : "Classic") + " flight for this training.";
+						} else {
+							Options.realisticFlight = !Options.realisticFlight;
+							realisticStatus = "Realistic flight " + (Options.realisticFlight ? "on" : "off")
+								+ (Options.isPlayingOnline ? ". In online games the host's setting applies, so this takes effect in your offline games and the games you host." : "");
+						}
 						SapiSpeech.speak(realisticStatus, SapiSpeech.SpeakFlag.interruptable);
 						break;
 
@@ -4544,13 +4551,14 @@ weapon.firingRange);
 		}
 
 		/// <summary>
-		/// True if this jet is in the air and flying by the realistic flight model ("Realistic flight" is on and this
-		/// is not training). The player's jet and computer jets both use it, but not choppers. Online, each player's
-		/// own game flies their jet, so a copy of someone else's jet here (a receiver) is never simulated.
+		/// True if this jet is in the air and flying by the realistic flight model ("Realistic flight" is on, or was
+		/// picked for this training). The player's jet and computer jets both use it, but not choppers. Online, each
+		/// player's own game flies their jet, so a copy of someone else's jet here (a receiver) is never simulated.
+		/// The first two training jets are moved into place by the lesson rather than flown, so they don't use it.
 		/// </summary>
 		private bool isRealisticFlight
 		{
-			get { return !isOnRunway && Options.useRealisticFlight && !(this is Chopper) && !isReceiver(); }
+			get { return !isOnRunway && Options.useRealisticFlight && !(this is Chopper) && !isReceiver() && !trainer1 && !trainer2; }
 		}
 
 		private Jet m_jet = Jets.Original;
@@ -5419,8 +5427,65 @@ weapon.firingRange);
 			inBarrelRoll = true;
 		}
 
+		/// <summary>Training: the airspeed on the last training tick, to tell when the jet has stopped speeding up.</summary>
+		private float trainingLastSpeed;
+		/// <summary>Training: how much the airspeed changed since the last training tick, in mph.</summary>
+		private float trainingSpeedChange;
+
+		/// <summary>Training: the stage being timed, and how many seconds the player has been on it.</summary>
+		private TrainingStages trainingTimedStage;
+		private float trainingStageSeconds;
+
+		/// <summary>
+		/// Training with realistic flight: true once the jet has nearly stopped speeding up, or after the given wait.
+		/// Thrust and drag never settle on one exact number the way classic flight's target speed does, and a real
+		/// jet takes a minute or more to reach the last few miles an hour, so "steady" is under 5 mph a second.
+		/// </summary>
+		private bool realisticSpeedSettled(float maxSeconds)
+		{
+			return Math.Abs(trainingSpeedChange) < 5f * Common.interval || trainingStageSeconds >= maxSeconds;
+		}
+
+		/// <summary>The speed to slow to before landing: realistic flight lands much slower (see successfulLanding).</summary>
+		private float trainingApproachSpeed
+		{
+			get { return isRealisticFlight ? 250f : 300f; }
+		}
+
+		/// <summary>
+		/// The recorded training was made for classic flight. With realistic flight, a few stages get a spoken note
+		/// after the recording, where the numbers or the danger are different.
+		/// </summary>
+		private void speakRealisticTrainingNote()
+		{
+			if (TDV.Tutorial.TutorialSession.active || !isRealisticFlight)
+				return;
+			string note = null;
+			switch (currentStage) {
+				case TrainingStages.splitS:
+				case TrainingStages.splitS2:
+					note = "With realistic flight, a split-S costs thousands of feet, more the faster you go. Below 15,000 feet, slow to about 400 first.";
+					break;
+				case TrainingStages.slowToStallWarning:
+					note = "With realistic flight, slow to 250 or less.";
+					break;
+				case TrainingStages.land:
+					note = "With realistic flight, touch down at 250 or less, with the nose no more than 10 degrees down.";
+					break;
+			}
+			if (note != null)
+				SapiSpeech.speak(note, SapiSpeech.SpeakFlag.none); // the recording has finished playing by now
+		}
+
 		private void doTraining()
 		{
+			trainingSpeedChange = speed - trainingLastSpeed;
+			trainingLastSpeed = speed;
+			if (trainingTimedStage != currentStage) {
+				trainingTimedStage = currentStage;
+				trainingStageSeconds = 0f;
+			} else
+				trainingStageSeconds += Common.interval;
 			// The spoken tutorial runs these same stages, with its own steps and hints (AircraftTutorial.cs).
 			if (TDV.Tutorial.TutorialSession.active && !isAI && tutorialTick())
 				return;
@@ -5453,7 +5518,7 @@ weapon.firingRange);
 			}
 
 			if (currentStage == TrainingStages.stopAccelerating) {
-				completedTrainingStage = speed == matchSpeed;
+				completedTrainingStage = speed == matchSpeed || isRealisticFlight && realisticSpeedSettled(20f);
 			}
 
 			if (currentStage == TrainingStages.putInGear) {
@@ -5480,7 +5545,8 @@ weapon.firingRange);
 			}
 
 			if (currentStage == TrainingStages.throttleBackUp) {
-				completedTrainingStage = DSound.isPlaying(afFlame) && speed == maxSpeed;
+				completedTrainingStage = DSound.isPlaying(afFlame)
+					&& (speed == maxSpeed || isRealisticFlight && trainingSpeedChange >= 0f && realisticSpeedSettled(30f));
 			}
 
 			if (currentStage == TrainingStages.checkSpeed) {
@@ -5664,7 +5730,7 @@ weapon.firingRange);
 			}
 
 			if (currentStage == TrainingStages.slowToStallWarning) {
-				completedTrainingStage = speed <= 300f;
+				completedTrainingStage = speed <= trainingApproachSpeed;
 			}
 
 			if (currentStage == TrainingStages.descendTo1000) {
@@ -5693,8 +5759,12 @@ weapon.firingRange);
 			}
 
 			if (!completedTrainingStage) {
-				if (currentStage != TrainingStages.loop) //loop only plays if js active
+				if (currentStage != TrainingStages.loop) { //loop only plays if js active
+					bool firstTime = !saidInstructions;
 					playTrainingMessage();
+					if (firstTime)
+						speakRealisticTrainingNote();
+				}
 				if (!saidInstructions && currentStage == TrainingStages.lockOnFighter1)
 					Mission.createNewTrainer(Mission.trainer = new Aircraft(0, 1000, "f1", true, false, false));
 				if (!saidInstructions && currentStage == TrainingStages.lockOnFighter2)
