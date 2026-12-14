@@ -12,7 +12,7 @@ namespace TDV.Tutorial
 {
 	/// <summary>
 	/// The "Tutorial and controls" menu, and the state of a spoken tutorial flight.
-	/// The lessons run in training mode (one jet, can't be shot down, classic flight), spoken with the player's
+	/// The lessons run in training mode (one jet, can't be shot down, realistic or classic flight as the player picks), spoken with the player's
 	/// speech settings instead of the old recorded training messages, and naming the player's own controls.
 	/// The flight itself is driven by Aircraft (AircraftTutorial.cs).
 	/// </summary>
