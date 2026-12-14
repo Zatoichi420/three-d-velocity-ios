@@ -2407,9 +2407,14 @@ namespace TDVServer
 		private static void saveSettings()
 		{
 			try {
-				using (BinaryWriter s = new BinaryWriter(new FileStream(settingsPath, FileMode.Create))) {
-					s.Write(dayMsg);
+				using (MemoryStream m = new MemoryStream())
+				using (BinaryWriter s = new BinaryWriter(m)) {
+					s.Write(dayMsg ?? "");
 					s.Write(CSCommon.secondsTimeout);
+					s.Flush();
+					// Written to a temporary file and moved into place, so a crash or a server stopped mid-save
+					// can't leave a cut-off settings file behind.
+					Accounts.writeAtomically(settingsPath, m.ToArray());
 				}
 			}
 			catch (Exception e) {
@@ -2419,16 +2424,35 @@ namespace TDVServer
 
 		private static void loadSettings()
 		{
-			if (!File.Exists(settingsPath))
+			String path = settingsPath;
+			if (!File.Exists(path) && File.Exists(path + ".bak"))
+				path += ".bak";
+			if (!File.Exists(path))
 				return;
+			String message = null;
+			int? timeout = null;
 			try {
-				using (BinaryReader s = new BinaryReader(new FileStream(settingsPath, FileMode.Open, FileAccess.Read))) {
-					setMessage(s.ReadString());
-					CSCommon.initialize(s.ReadInt32());
+				using (BinaryReader s = new BinaryReader(new FileStream(path, FileMode.Open, FileAccess.Read))) {
+					// Read as much as is there: a file cut short (for example by a crash while saving, before saves
+					// were made safe) keeps the message of the day if it got that far.
+					if (s.BaseStream.Length > 0)
+						message = s.ReadString();
+					if (s.BaseStream.Length - s.BaseStream.Position >= 4)
+						timeout = s.ReadInt32();
 				}
 			}
-			catch (Exception e) {
-				output(LoggingLevels.error, "Could not read settings from " + settingsPath + ": " + e.Message);
+			catch (Exception e) when (e is EndOfStreamException || e is IOException || e is FormatException) {
+				message = null;
+			}
+			if (message != null)
+				setMessage(message);
+			if (timeout.HasValue && timeout.Value > 0)
+				CSCommon.initialize(timeout.Value);
+			if (message == null || !timeout.HasValue) {
+				output(LoggingLevels.indiscriminate, "The settings file " + settingsPath + " was incomplete, so "
+					+ (message == null ? "there is no message of the day and " : "the message of the day was kept and ")
+					+ "the connection timeout is " + CSCommon.secondsTimeout + " seconds. It has been saved again in full.");
+				saveSettings();
 			}
 		}
 

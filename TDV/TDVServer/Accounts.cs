@@ -245,8 +245,13 @@ namespace TDVServer
 		/// </summary>
 		internal static void writeAtomically(string path, string text)
 		{
+			writeAtomically(path, new UTF8Encoding(false).GetBytes(text));
+		}
+
+		/// <summary>The same for a file that isn't text, such as the server's settings file.</summary>
+		internal static void writeAtomically(string path, byte[] bytes)
+		{
 			string temp = path + ".tmp";
-			byte[] bytes = new UTF8Encoding(false).GetBytes(text);
 			using (FileStream stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None)) {
 				stream.Write(bytes, 0, bytes.Length);
 				stream.Flush(true); // Make sure it is on the disk, not just in the system's write cache.
