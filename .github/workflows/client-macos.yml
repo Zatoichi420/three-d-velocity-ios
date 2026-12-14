@@ -93,10 +93,12 @@ jobs:
   mac:
     name: ${{ matrix.rid }}
     # Both apps are built on one kind of Mac runner; .NET cross-builds the other architecture fine.
-    # Dec 2026: GitHub's Intel Mac runners (macos-15-intel) stopped being handed out for hours, so
-    # this moved to Apple Silicon (macos-15). If those become hard to get, switch back to
-    # macos-15-intel and launch-check osx-x64 instead.
-    runs-on: macos-15
+    # Pull requests and pushes always use GitHub's own Mac (macos-15), so nobody else's code ever runs
+    # on the maintainer's computer. Releases use the maintainer's own Mac, registered as a self-hosted
+    # runner with the label tdv-mac, because GitHub's hosted Macs were unavailable for a whole day in
+    # Dec 2026. A release waits until that runner is started. To release on GitHub's Mac instead, set
+    # the repository variable MAC_RELEASE_RUNNER to hosted (Settings > Secrets and variables > Actions).
+    runs-on: ${{ (inputs.release-tag != '' && vars.MAC_RELEASE_RUNNER != 'hosted') && fromJSON('["self-hosted","tdv-mac"]') || 'macos-15' }}
     strategy:
       fail-fast: false
       matrix:
@@ -146,7 +148,9 @@ jobs:
       # The Apple Silicon app can be started here. It is opened through Finder's route (LaunchServices, with
       # `open`), not by running the program directly, so problems with the app bundle itself show up.
       - name: Launch check
-        if: matrix.rid == 'osx-arm64'
+        # Only on GitHub's own Macs: the check opens the game and deletes its settings folder first,
+        # which must never happen on the maintainer's own Mac.
+        if: matrix.rid == 'osx-arm64' && runner.environment == 'github-hosted'
         run: .github/scripts/mac-launch-check.sh "out/$NAME/Three-D Velocity.app"
 
       # ditto keeps the app's symlinks, permissions and signature intact, unlike plain zip.
