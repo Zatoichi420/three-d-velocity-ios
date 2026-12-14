@@ -27,6 +27,8 @@ using System.Text;
 using System.Threading;
 using System.Net;
 using System.Net.Sockets;
+using System.Linq;
+using System.Threading.Tasks;
 using System.Net.Security;
 using System.IO;
 using BPCSharedComponent.ExtendedAudio;
@@ -385,31 +387,32 @@ namespace TDV
 			waitingForResponse = new AutoResetEvent(false);
 			isConnected = false; error = false;
 			live = false;
-			client = new TcpClient();
-			int i = (port != 0) ? Array.IndexOf(ports, port) : 0;
-			int time = 0;
-
+			client = null;
+			int i = (port != 0) ? Math.Max(0, Array.IndexOf(ports, port)) : 0;
+			// Look the name up once, with plenty of time: a name the computer hasn't looked up before (such as a
+			// dynamic DNS name like tdvserver.duckdns.org) can take several seconds, which used to eat into the
+			// few seconds each port gets and make the first try fail.
+			IPAddress[] addresses = resolve(host);
+			if (addresses == null || addresses.Length == 0)
+				return false;
 			while (i < ports.Length)
 			{
-				error = false;
-				time = 0;
-				client.BeginConnect(host, port = ports[i++],
-					new AsyncCallback(connectedEvent), null);
-				while (!isConnected && !error)
+				// A fresh connection for each port, so an attempt that is still pending can't get in the way of the next.
+				TcpClient attempt = new TcpClient(addresses[0].AddressFamily);
+				int tryPort = ports[i++];
+				Task connecting = attempt.ConnectAsync(addresses, tryPort);
+				if (waitWhilePumping(connecting, 3000) && connecting.Status == TaskStatus.RanToCompletion)
 				{
-					PlatformServices.Desktop.ProcessEvents();
-					if (time >= 3000)
-					{
-						endConnect(); //stop trying to connect on this port
-						break;
-					}
-					time += 100;
-					Thread.Sleep(100);
-				}
-				if (isConnected)
+					client = attempt;
+					port = tryPort;
+					isConnected = true;
 					break;
+				}
+				// Observe any failure so it isn't reported later as unobserved, then give up on this port.
+				connecting.ContinueWith(t => { var ignored = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
+				attempt.Dispose();
 			} //search ports
-			if (!isConnected || error)
+			if (!isConnected)
 				return false;
 			if (!secure(host, port))
 				return false;
@@ -593,16 +596,42 @@ namespace TDV
 			}
 		}
 
-		private static void connectedEvent(IAsyncResult result)
+		/// <summary>Waits up to ms milliseconds for the task, keeping the window responsive. True if it finished.</summary>
+		private static bool waitWhilePumping(Task task, int ms)
 		{
+			DateTime deadline = DateTime.UtcNow.AddMilliseconds(ms);
+			while (!task.IsCompleted && DateTime.UtcNow < deadline)
+			{
+				PlatformServices.Desktop.ProcessEvents();
+				task.Wait(50);
+			}
+			return task.IsCompleted;
+		}
+
+		/// <summary>The server's addresses (IPv4 first), or null if the name can't be found within 15 seconds.</summary>
+		private static IPAddress[] resolve(String host)
+		{
+			IPAddress literal;
+			if (IPAddress.TryParse(host, out literal))
+				return new IPAddress[] { literal };
 			try
 			{
-				client.EndConnect(result);
-				isConnected = true;
+				Task<IPAddress[]> lookup = Dns.GetHostAddressesAsync(host);
+				if (!waitWhilePumping(lookup, 15000) || lookup.Status != TaskStatus.RanToCompletion)
+				{
+					lookup.ContinueWith(t => { var ignored = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
+					return null;
+				}
+				IPAddress[] found = lookup.Result
+					.Where(a => a.AddressFamily == AddressFamily.InterNetwork || a.AddressFamily == AddressFamily.InterNetworkV6)
+					.OrderBy(a => a.AddressFamily == AddressFamily.InterNetwork ? 0 : 1).ToArray();
+				// One address family per connection; IPv4 first, as the server listens on IPv4.
+				return found.Where(a => a.AddressFamily == found.FirstOrDefault()?.AddressFamily).ToArray();
 			}
-			catch (SocketException)
+			catch (Exception e)
 			{
-				error = true;
+				System.Diagnostics.Trace.WriteLine("Could not look up " + host + ": " + e.Message);
+				return null;
 			}
 		}
 
@@ -1174,17 +1203,6 @@ namespace TDV
 			return tryGetResponse(new MemoryStream(Encoding.ASCII.GetBytes(cmd)), out reader);
 		}
 
-
-		private static void endConnect()
-		{
-			try
-			{
-				client.EndConnect(null);
-			}
-			catch
-			{
-			}
-		}
 
 		/// <summary>
 		/// Signals whether or not a new player has joined this game. This flag can be used to determine
