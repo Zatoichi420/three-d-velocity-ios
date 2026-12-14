@@ -183,6 +183,8 @@ static class Program
 
 		JetChecks();
 
+		ComputerPilotTests.Run(Check);
+
 		Console.WriteLine(failures == 0 ? "All flight model checks passed." : $"{failures} flight model check(s) failed.");
 		return failures == 0 ? 0 : 1;
 	}
