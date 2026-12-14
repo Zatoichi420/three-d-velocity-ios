@@ -32,9 +32,15 @@ not in Applications). The second one starts the game directly and prints any err
 
 Speech
 ------
-With VoiceOver on, the game speaks through VoiceOver. With VoiceOver off, it uses the system
-voice set in System Settings > Accessibility > Spoken Content. In the game's speech source
-menu, "Microsoft SAPI" means the system voice and "Auto detect" means VoiceOver.
+With VoiceOver on, the game speaks with VoiceOver's voice and speed, and waits for each line to
+finish, so long text such as jet descriptions isn't cut off. With VoiceOver off, it uses the
+system voice. Options > Speech > Speak with has these choices:
+  VoiceOver: always VoiceOver's voice and speed.
+  Auto detect: VoiceOver when it's on, otherwise the system voice (the default).
+  System voice: the Mac's text-to-speech voice, with the voice and speed chosen under
+    Options > Speech (or the ones in System Settings > Accessibility > Spoken Content).
+  VoiceOver announcements: the older way. Use it only if the VoiceOver choice is silent;
+    a long line can be cut off by the next one.
 
 Typing (names, server addresses, chat): when a text field opens, the game says what is already
 in it (or "blank"), then says each character as you type it.

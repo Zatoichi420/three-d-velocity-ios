@@ -94,6 +94,35 @@ namespace BPCSharedComponent.Platform
 			set { values["voicevolume"] = Math.Max(0, Math.Min(MaxVoiceVolume, value)).ToString(System.Globalization.CultureInfo.InvariantCulture); }
 		}
 
+		/// <summary>
+		/// The text-to-speech voice the game uses when it speaks with the system voice (not a screen reader),
+		/// by name as the system lists it, or null for the system's default voice.
+		/// </summary>
+		public string SpeechVoice
+		{
+			get { return get("speechvoice"); }
+			set { set("speechvoice", value); }
+		}
+
+		/// <summary>The slowest and fastest <see cref="SpeechRate"/>.</summary>
+		public const int MinSpeechRate = -10, MaxSpeechRate = 10;
+
+		/// <summary>
+		/// How fast the system voice talks, from -10 (slowest) to 10 (fastest). 0, the default, leaves the
+		/// system's own speed. Screen readers keep their own speed.
+		/// </summary>
+		public int SpeechRate
+		{
+			get
+			{
+				if (values.TryGetValue("speechrate", out string v)
+					&& int.TryParse(v, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int n))
+					return Math.Max(MinSpeechRate, Math.Min(MaxSpeechRate, n));
+				return 0;
+			}
+			set { values["speechrate"] = Math.Max(MinSpeechRate, Math.Min(MaxSpeechRate, value)).ToString(System.Globalization.CultureInfo.InvariantCulture); }
+		}
+
 		private int percent(string key, int fallback, int max)
 		{
 			if (values.TryGetValue(key, out string v)

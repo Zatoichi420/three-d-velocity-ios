@@ -55,8 +55,37 @@ namespace TDV
 		{
 			notSet,
 			SAPI,
-			auto
+			auto,
+			/// <summary>Mac: always VoiceOver's voice and speed, through Apple's speech synthesizer.</summary>
+			screenReader,
+			/// <summary>Mac: VoiceOver announcements, the way the game spoke before 2026's fix; they can be cut off.</summary>
+			announcements
 		}
+
+		/// <summary>The highest SpeechSource value this version knows; settings files with more fall back to auto.</summary>
+		public const int lastSource = (int)SpeechSource.announcements;
+
+		/// <summary>True for every choice that speaks through a screen reader rather than the system voice.</summary>
+		public static bool usesScreenReader(SpeechSource s)
+		{
+			return s == SpeechSource.auto || s == SpeechSource.screenReader || s == SpeechSource.announcements;
+		}
+
+		/// <summary>How the platform should send screen reader speech for a choice (only the Mac has more than one way).</summary>
+		public static ScreenReaderOutput outputFor(SpeechSource s)
+		{
+			switch (s) {
+				case SpeechSource.screenReader:
+					return ScreenReaderOutput.ScreenReader;
+				case SpeechSource.announcements:
+					return ScreenReaderOutput.Announcements;
+				default:
+					return ScreenReaderOutput.AutoDetect;
+			}
+		}
+
+		// True while the platform reports when screen reader speech ends (Mac), so no estimate is needed.
+		private static volatile bool screenReaderTracked;
 		private static Stopwatch watch = new Stopwatch();
 		public static float screenReaderRate = 0f; // How many ms to speak one word.
 		private static long timeRequiredToSpeak = 0; // How many ms will be required to speak the current string of text?
@@ -80,6 +109,7 @@ namespace TDV
 		{
 			m_source = source;
 			System.Diagnostics.Trace.WriteLine("Set speech source to " + source);
+			backend.ScreenReaderOutput = outputFor(source);
 			if (source != SpeechSource.SAPI)
 				backend.InitializeScreenReaders();
 		}
@@ -118,11 +148,26 @@ namespace TDV
 			AnnouncementLog.addText(sayString); // kept for the "what just happened" key while flying
 			sayString = processText(sayString);
 			lastSpokenString = sayString;
-			if (source == SpeechSource.auto) {
+			if (usesScreenReader(source)) {
 				if (backend.SpeakThroughScreenReader(sayString, flag == SpeakFlag.interruptableButStop || flag == SpeakFlag.noInterruptButStop)) {
-					startSpeakTimerOn(sayString);
+					if (backend.IsScreenReaderSpeaking.HasValue) {
+						// The platform says when it's done (the Mac's speech synthesizer), so wait for that instead of
+						// guessing from the reading speed. The guess was short, and the next line cut this one off.
+						watch.Reset();
+						timeRequiredToSpeak = 0;
+						screenReaderTracked = true;
+						if (flag != SpeakFlag.none) {
+							Stopwatch startWait = Stopwatch.StartNew();
+							while (!isSpeaking() && startWait.ElapsedMilliseconds < 1000)
+								Thread.Sleep(5);
+						}
+					} else {
+						screenReaderTracked = false;
+						startSpeakTimerOn(sayString);
+					}
 				}
 			} else {
+				screenReaderTracked = false;
 				// if we got down here, none of the other screen readers are loaded or source is SAPI
 				backend.SpeakWithVoice(sayString);
 				// Wait for SAPI to actually begin speaking, otherwise we'll get a race condition where a query to isSpeaking will return false if
@@ -167,6 +212,8 @@ namespace TDV
 		{
 			if (watch.IsRunning)
 				return watch.ElapsedMilliseconds < timeRequiredToSpeak;
+			if (screenReaderTracked)
+				return backend.IsScreenReaderSpeaking == true;
 			return backend.IsVoiceSpeaking;
 		}
 
@@ -177,6 +224,7 @@ namespace TDV
 		{
 			watch.Reset();
 			timeRequiredToSpeak = 0;
+			screenReaderTracked = false;
 			backend.StopVoice();
 			// Block here so we don't get a race condition while canceling the voice.
 			while (isSpeaking())

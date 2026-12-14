@@ -38,6 +38,7 @@ internal static partial class Program
 		voice();
 		gamepads();
 		chatPanel();
+		speechVoices();
 		if (args.Length > 0)
 			soundFiles(args[0]);
 		Console.WriteLine(failures == 0 ? "All checks passed." : failures + " check(s) failed.");
@@ -541,5 +542,61 @@ internal static partial class Program
 		failures += bad;
 		check(count + " wave files loaded, " + bad + " failed", bad == 0 && count > 0);
 		b.Dispose();
+	}
+
+	/// <summary>
+	/// The system voice's voice and speed: settings, the voice lists of "say" and "spd-say", and the arguments given to them.
+	/// </summary>
+	private static void speechVoices()
+	{
+		Console.WriteLine("Speech voice and speed:");
+		string folder = Path.Combine(Path.GetTempPath(), "tdv-speech-test-" + Environment.ProcessId);
+		try {
+			AudioSettings a = AudioSettings.Load(folder);
+			check("defaults: system voice and normal speed", a.SpeechVoice == null && a.SpeechRate == 0);
+			a.SpeechVoice = "Eddy (English (US))";
+			a.SpeechRate = 25;
+			a.Save();
+			AudioSettings b = AudioSettings.Load(folder);
+			check("saved voice", b.SpeechVoice == "Eddy (English (US))");
+			check("speed is kept within -10 to 10", b.SpeechRate == AudioSettings.MaxSpeechRate);
+			b.SpeechRate = -3;
+			b.SpeechVoice = null;
+			b.Save();
+			AudioSettings c = AudioSettings.Load(folder);
+			check("saved slower speed and default voice", c.SpeechRate == -3 && c.SpeechVoice == null);
+		} finally {
+			try { Directory.Delete(folder, true); } catch (IOException) { }
+		}
+
+		string sayOutput = "Albert              en_US    # Hello! My name is Albert.\n"
+			+ "Bad News            en_US    # Hello! My name is Bad News.\n"
+			+ "Eddy (English (US)) en_US    # Hello! My name is Eddy.\n"
+			+ "Fiona (Enhanced)    en_GB-u-sd-gbsct # Hello! My name is Fiona.\n"
+			+ "Ting-Ting           zh_CN    # 你好！我叫婷婷。\n"
+			+ "\n";
+		string[] say = VoiceLists.ParseSayVoices(sayOutput);
+		check("say voices: " + string.Join(" | ", say), say.Length == 5 && say[1] == "Bad News" && say[2] == "Eddy (English (US))"
+			&& say[3] == "Fiona (Enhanced)" && say[4] == "Ting-Ting");
+
+		string spdOutput = "                NAME     LANGUAGE  VARIANT\n"
+			+ "           afrikaans          af             none\n"
+			+ "    English (America)      en-US             none\n"
+			+ "\n";
+		string[] spd = VoiceLists.ParseSpdVoices(spdOutput);
+		check("spd-say voices: " + string.Join(" | ", spd), spd.Length == 2 && spd[0] == "afrikaans" && spd[1] == "English (America)");
+
+		check("say speed 0 is 175 words a minute", VoiceLists.SayWordsPerMinute(0) == 175);
+		check("say speed rises with the setting", VoiceLists.SayWordsPerMinute(5) > 175 && VoiceLists.SayWordsPerMinute(-5) < 175);
+		check("say speed stays sensible", VoiceLists.SayWordsPerMinute(-10) >= 60 && VoiceLists.SayWordsPerMinute(10) <= 500);
+		check("spd-say speed", VoiceLists.SpdRate(-10) == -100 && VoiceLists.SpdRate(4) == 40);
+
+		string[] plain = MacSpeech.VoiceArguments(true, null, 0);
+		check("say with no choices keeps the system settings", plain.Length == 1 && plain[0] == "--");
+		string[] chosen = MacSpeech.VoiceArguments(true, "Bad News", 2);
+		check("say with a voice and speed: " + string.Join(" ", chosen),
+			string.Join(" ", chosen) == "-v Bad News -r " + VoiceLists.SayWordsPerMinute(2) + " --" && chosen.Length == 5);
+		string[] linux = MacSpeech.VoiceArguments(false, "afrikaans", -1);
+		check("spd-say with a voice and speed", string.Join("|", linux) == "--wait|-y|afrikaans|-r|-10|--");
 	}
 }

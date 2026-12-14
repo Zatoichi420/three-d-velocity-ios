@@ -34,8 +34,9 @@ have it. If the game is silent, install it:
     sudo dnf install speech-dispatcher      (Fedora)
     sudo pacman -S speech-dispatcher        (Arch)
 
-In the game's speech source menu, "Auto detect" speaks straight through Speech Dispatcher, like a
-screen reader, and "Microsoft SAPI" uses the spd-say command and waits for each line to finish.
+In Options > Speech > Speak with, "Auto detect" speaks straight through Speech Dispatcher, like a
+screen reader, and "System voice" uses the spd-say command and waits for each line to finish.
+The system voice's voice and speed can be chosen under Options > Speech.
 You can keep Orca running: while the game window has the focus, Orca only keeps its own
 modifier key (Insert or Caps Lock), so the game's keys work as normal.
 

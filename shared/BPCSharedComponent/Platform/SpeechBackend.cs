@@ -49,6 +49,30 @@ namespace BPCSharedComponent.Platform
 		void StopVoice();
 
 		/// <summary>
+		/// Whether the screen reader speech this program started is still being spoken, or null if the
+		/// platform can't tell (Windows screen readers, VoiceOver announcements), in which case the game
+		/// estimates it from the reading speed measured at first start.
+		/// </summary>
+		bool? IsScreenReaderSpeaking { get; }
+
+		/// <summary>
+		/// How screen reader speech is sent. Only the Mac has a choice; other platforms ignore it.
+		/// </summary>
+		ScreenReaderOutput ScreenReaderOutput { get; set; }
+
+		/// <summary>
+		/// The names of the installed text-to-speech voices, for the system voice. Empty if they can't be listed.
+		/// </summary>
+		string[] ListVoices();
+
+		/// <summary>
+		/// Sets the voice and speed of the system voice (not the screen reader).
+		/// </summary>
+		/// <param name="voice">A name from <see cref="ListVoices"/>, or null for the system's default voice.</param>
+		/// <param name="rate">-10 (slowest) to 10 (fastest); 0 keeps the system's own speed.</param>
+		void SetVoiceOptions(string voice, int rate);
+
+		/// <summary>
 		/// Lets the screen reader handle keys again (when the game loses the focus or quits).
 		/// </summary>
 		void EnableScreenReaderKeys();
@@ -57,5 +81,18 @@ namespace BPCSharedComponent.Platform
 		/// Stops the screen reader from taking the game's keys while the game has the focus.
 		/// </summary>
 		void DisableScreenReaderKeys();
+	}
+
+	/// <summary>
+	/// How screen reader speech is sent on the Mac.
+	/// </summary>
+	public enum ScreenReaderOutput
+	{
+		/// <summary>The screen reader if it is running, otherwise the system voice.</summary>
+		AutoDetect,
+		/// <summary>Always the screen reader's own voice and speed, even if the screen reader is off.</summary>
+		ScreenReader,
+		/// <summary>Mac only: VoiceOver announcements, the way the game spoke before; they can be cut off.</summary>
+		Announcements
 	}
 }

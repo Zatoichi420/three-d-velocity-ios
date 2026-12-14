@@ -310,7 +310,7 @@ namespace TDV
 							Common.playUntilKeyPress(DSound.SoundPath + "/speakertest.ogg");
 							break;
 						case 4: //options
-							string[] oArray = Common.returnSvOrSr(() => new string[] { "mainmenu_5_1.wav", "mainmenu_5_2.wav", "mainmenu_5_3.wav", "mainmenu_5_4.wav", "@Headphone 3D audio", "@Audio devices", "@Settings profiles" }, () => new string[] { "Map keys", "Change input device", "Change performance options", "Select screen reader", "Headphone 3D audio", "Audio devices", "Settings profiles" }, Options.menuVoiceMode);
+							string[] oArray = Common.returnSvOrSr(() => new string[] { "mainmenu_5_1.wav", "mainmenu_5_2.wav", "mainmenu_5_3.wav", "mainmenu_5_4.wav", "@Headphone 3D audio", "@Audio devices", "@Settings profiles" }, () => new string[] { "Map keys", "Change input device", "Change performance options", "Speech", "Headphone 3D audio", "Audio devices", "Settings profiles" }, Options.menuVoiceMode);
 
 							int oIndex = 0;
 							while (oIndex != -1) {
@@ -374,20 +374,88 @@ namespace TDV
 				Common.fadeMusic();
 		}
 
+		/// <summary>
+		/// The Speech options: what speaks (screen reader or the system voice), and the system voice's voice and speed.
+		/// </summary>
 		private static void switchScreenReader()
 		{
-			int choice = Common.returnSvOrSr(() => Common.sVGenerateMenu("mainmenu_5_4_i.wav", new String[] { "mainmenu_5_4_1.wav", "mainmenu_5_4_2.wav" }, (int)(SapiSpeech.source - 1), Common.getIncDecVol()), () => Common.GenerateMenu("Select a speech output source to use.", new String[] { "Microsoft SAPI", "Auto detect" }, (int)(SapiSpeech.source - 1), Common.getIncDecVol()), Options.menuVoiceMode);
+			AudioSettings settings = AudioSettings.Current ?? AudioSettings.Load(Addendums.File.appPath);
+			int index = 0;
+			while (true) {
+				string[] items = {
+					"Speak with: " + SpeechChoices.nameOf(SapiSpeech.source),
+					"System voice: " + (settings.SpeechVoice ?? "System default"),
+					"System voice speed: " + SpeechChoices.rateName(settings.SpeechRate)
+				};
+				string[] svItems = Array.ConvertAll(items, i => "@" + i);
+				index = Common.returnSvOrSr(() => Common.sVGenerateMenu(null, svItems, index, Common.getIncDecVol()), () => Common.GenerateMenu("Speech options. VoiceOver, NVDA and JAWS keep their own voice and speed.", items, index, Common.getIncDecVol()), Options.menuVoiceMode);
+				if (index == -1)
+					return;
+				if (index == 0)
+					chooseSpeechSource();
+				else if (index == 1)
+					chooseSystemVoice(settings);
+				else
+					chooseSpeechRate(settings);
+			}
+		}
+
+		private static void chooseSpeechSource()
+		{
+			SpeechChoices.Choice[] choices = SpeechChoices.forThisComputer();
+			string[] names = Array.ConvertAll(choices, c => c.name);
+			int current = Math.Max(0, Array.FindIndex(choices, c => c.source == SapiSpeech.source));
+			int choice = spokenMenu("Select a speech output source to use.", names, current);
 			if (choice == -1)
 				return;
-			switch (choice) {
-				case 0:
-					SapiSpeech.setSource(SapiSpeech.SpeechSource.SAPI);
-					break;
-				default:
-					SapiSpeech.setSource(SapiSpeech.SpeechSource.auto);
-					break;
-			}
+			SapiSpeech.setSource(choices[choice].source);
 			Options.writeToFile();
+			SapiSpeech.speak(choices[choice].name, SapiSpeech.SpeakFlag.interruptableButStop);
+		}
+
+		private static void chooseSystemVoice(AudioSettings settings)
+		{
+			string[] voices = PlatformServices.Speech.ListVoices();
+			if (voices.Length == 0) {
+				SapiSpeech.speak("The game couldn't get the list of voices on this computer.", SapiSpeech.SpeakFlag.interruptableButStop);
+				return;
+			}
+			string[] items = new string[voices.Length + 1];
+			items[0] = "System default";
+			Array.Copy(voices, 0, items, 1, voices.Length);
+			int current = settings.SpeechVoice == null ? 0 : Math.Max(0, Array.IndexOf(items, settings.SpeechVoice));
+			int choice = spokenMenu("Choose the voice for the system voice.", items, current);
+			if (choice == -1)
+				return;
+			settings.SpeechVoice = choice == 0 ? null : items[choice];
+			applyVoiceSettings(settings);
+		}
+
+		private static void chooseSpeechRate(AudioSettings settings)
+		{
+			int count = AudioSettings.MaxSpeechRate - AudioSettings.MinSpeechRate + 1;
+			string[] items = new string[count];
+			for (int i = 0; i < count; i++)
+				items[i] = SpeechChoices.rateName(AudioSettings.MinSpeechRate + i);
+			int choice = spokenMenu("Choose how fast the system voice talks.", items, settings.SpeechRate - AudioSettings.MinSpeechRate);
+			if (choice == -1)
+				return;
+			settings.SpeechRate = AudioSettings.MinSpeechRate + choice;
+			applyVoiceSettings(settings);
+		}
+
+		/// <summary>
+		/// Saves the system voice settings, uses them from now on, and says a sample with the system voice so it can be heard.
+		/// </summary>
+		private static void applyVoiceSettings(AudioSettings settings)
+		{
+			settings.Save();
+			PlatformServices.Speech.SetVoiceOptions(settings.SpeechVoice, settings.SpeechRate);
+			SapiSpeech.purge();
+			string sample = "This is the system voice" + (settings.SpeechVoice != null ? ", " + settings.SpeechVoice : "") + ", at " + SpeechChoices.rateName(settings.SpeechRate) + ".";
+			if (SapiSpeech.usesScreenReader(SapiSpeech.source))
+				sample += " The game is set to speak with your screen reader, so you'll hear this voice only if you choose the system voice under Speak with.";
+			PlatformServices.Speech.SpeakWithVoice(sample);
 		}
 
 		/// <summary>
