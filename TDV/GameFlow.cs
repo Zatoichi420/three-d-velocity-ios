@@ -382,29 +382,70 @@ namespace TDV
 			AudioSettings settings = AudioSettings.Current ?? AudioSettings.Load(Addendums.File.appPath);
 			int index = 0;
 			while (true) {
+				// The voice and speed items are for what speaks now: Apple speech on the Mac, otherwise the system voice.
+				bool engine = usesEngineVoice();
 				string[] items = {
 					"Speak with: " + SpeechChoices.nameOf(SapiSpeech.source),
-					"System voice: " + (settings.SpeechVoice ?? "System default"),
-					"System voice speed: " + SpeechChoices.rateName(settings.SpeechRate)
+					engine ? "Apple speech voice: " + appleVoiceName(settings.AppleVoice) : "System voice: " + (settings.SpeechVoice ?? "System default"),
+					(engine ? "Apple speech speed: " : "System voice speed: ") + SpeechChoices.rateName(settings.SpeechRate)
 				};
 				string[] svItems = Array.ConvertAll(items, i => "@" + i);
-				index = Common.returnSvOrSr(() => Common.sVGenerateMenu(null, svItems, index, Common.getIncDecVol()), () => Common.GenerateMenu("Speech options. VoiceOver, NVDA and JAWS keep their own voice and speed.", items, index, Common.getIncDecVol()), Options.menuVoiceMode);
+				string intro = engine ? "Speech options." : "Speech options. VoiceOver, NVDA and JAWS keep their own voice and speed.";
+				index = Common.returnSvOrSr(() => Common.sVGenerateMenu(null, svItems, index, Common.getIncDecVol()), () => Common.GenerateMenu(intro, items, index, Common.getIncDecVol()), Options.menuVoiceMode);
 				if (index == -1)
 					return;
 				if (index == 0)
 					chooseSpeechSource();
-				else if (index == 1)
-					chooseSystemVoice(settings);
-				else
+				else if (index == 1) {
+					if (engine)
+						chooseAppleVoice(settings);
+					else
+						chooseSystemVoice(settings);
+				} else
 					chooseSpeechRate(settings);
 			}
+		}
+
+		private static bool usesEngineVoice()
+		{
+			return SapiSpeech.usesScreenReader(SapiSpeech.source) && PlatformServices.Speech.UsesEngineVoice;
+		}
+
+		private static string appleVoiceName(string id)
+		{
+			if (id == null)
+				return "Default";
+			foreach (EngineVoice v in PlatformServices.Speech.ListEngineVoices()) {
+				if (v.Id == id)
+					return v.SpokenName;
+			}
+			return "Default";
+		}
+
+		private static void chooseAppleVoice(AudioSettings settings)
+		{
+			EngineVoice[] voices = PlatformServices.Speech.ListEngineVoices();
+			if (voices.Length == 0) {
+				SapiSpeech.speak("The game couldn't get the list of voices on this computer.", SapiSpeech.SpeakFlag.interruptableButStop);
+				return;
+			}
+			string[] items = new string[voices.Length + 1];
+			items[0] = "Default";
+			for (int i = 0; i < voices.Length; i++)
+				items[i + 1] = voices[i].SpokenName;
+			int current = settings.AppleVoice == null ? 0 : Array.FindIndex(voices, v => v.Id == settings.AppleVoice) + 1;
+			int choice = spokenMenu("Choose the voice for Apple speech. More voices can be downloaded in System Settings, Accessibility, Spoken Content, System voice, Manage voices.", items, current);
+			if (choice == -1)
+				return;
+			settings.AppleVoice = choice == 0 ? null : voices[choice - 1].Id;
+			applyVoiceSettings(settings);
 		}
 
 		private static void chooseSpeechSource()
 		{
 			SpeechChoices.Choice[] choices = SpeechChoices.forThisComputer();
 			string[] names = Array.ConvertAll(choices, c => c.name);
-			int current = Math.Max(0, Array.FindIndex(choices, c => c.source == SapiSpeech.source));
+			int current = SpeechChoices.indexOf(SapiSpeech.source);
 			int choice = spokenMenu("Select a speech output source to use.", names, current);
 			if (choice == -1)
 				return;
@@ -437,7 +478,7 @@ namespace TDV
 			string[] items = new string[count];
 			for (int i = 0; i < count; i++)
 				items[i] = SpeechChoices.rateName(AudioSettings.MinSpeechRate + i);
-			int choice = spokenMenu("Choose how fast the system voice talks.", items, settings.SpeechRate - AudioSettings.MinSpeechRate);
+			int choice = spokenMenu(usesEngineVoice() ? "Choose how fast Apple speech talks." : "Choose how fast the system voice talks.", items, settings.SpeechRate - AudioSettings.MinSpeechRate);
 			if (choice == -1)
 				return;
 			settings.SpeechRate = AudioSettings.MinSpeechRate + choice;
@@ -451,12 +492,18 @@ namespace TDV
 		{
 			settings.Save();
 			PlatformServices.Speech.SetVoiceOptions(settings.SpeechVoice, settings.SpeechRate);
+			PlatformServices.Speech.SetEngineVoice(settings.AppleVoice, settings.SpeechRate);
 			SapiSpeech.purge();
+			if (usesEngineVoice()) {
+				SapiSpeech.speak("This is Apple speech, " + appleVoiceName(settings.AppleVoice) + ", at " + SpeechChoices.rateName(settings.SpeechRate) + ".", SapiSpeech.SpeakFlag.interruptableButStop);
+				return;
+			}
 			string sample = "This is the system voice" + (settings.SpeechVoice != null ? ", " + settings.SpeechVoice : "") + ", at " + SpeechChoices.rateName(settings.SpeechRate) + ".";
 			if (SapiSpeech.usesScreenReader(SapiSpeech.source))
 				sample += " The game is set to speak with your screen reader, so you'll hear this voice only if you choose the system voice under Speak with.";
 			PlatformServices.Speech.SpeakWithVoice(sample);
 		}
+
 
 		/// <summary>
 		/// Turns the "Headphone 3D audio" (HRTF) option on or off. The sound device opens once at start-up,

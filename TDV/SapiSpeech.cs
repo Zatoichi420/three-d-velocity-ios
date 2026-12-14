@@ -56,7 +56,7 @@ namespace TDV
 			notSet,
 			SAPI,
 			auto,
-			/// <summary>Mac: always VoiceOver's voice and speed, through Apple's speech synthesizer.</summary>
+			/// <summary>Mac: Apple speech, the built-in speech engine with the game's own voice and speed choice. Elsewhere like auto.</summary>
 			screenReader,
 			/// <summary>Mac: VoiceOver announcements, the way the game spoke before 2026's fix; they can be cut off.</summary>
 			announcements

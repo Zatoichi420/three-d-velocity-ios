@@ -243,8 +243,12 @@ static class Program
 
 			SpeechChoices.Choice[] mac = SpeechChoices.forPlatform(SpeechChoices.Platform.mac);
 			Check("Mac choices don't mention Microsoft SAPI", Array.TrueForAll(mac, c => !c.name.Contains("SAPI")));
-			Check("Mac has a VoiceOver choice", Array.Exists(mac, c => c.name == "VoiceOver" && c.source == SapiSpeech.SpeechSource.screenReader));
-			Check("Mac has a system voice choice", Array.Exists(mac, c => c.name == "System voice" && c.source == SapiSpeech.SpeechSource.SAPI));
+			Check("Apple speech is the Mac's first choice", mac[0].name.StartsWith("Apple speech") && mac[0].source == SapiSpeech.SpeechSource.screenReader);
+			Check("Mac keeps the system voice and VoiceOver announcements as backups", mac.Length == 3
+				&& Array.Exists(mac, c => c.name.StartsWith("System voice") && c.source == SapiSpeech.SpeechSource.SAPI)
+				&& Array.Exists(mac, c => c.name.StartsWith("VoiceOver announcements") && c.source == SapiSpeech.SpeechSource.announcements));
+			Check("on the Mac, auto detect (the first-start default) is listed as Apple speech",
+				SpeechChoices.nameOf(SapiSpeech.SpeechSource.auto, SpeechChoices.Platform.mac) == mac[0].name);
 			SpeechChoices.Choice[] windows = SpeechChoices.forPlatform(SpeechChoices.Platform.windows);
 			Check("Windows keeps its two choices", windows.Length == 2 && windows[0].name == "Microsoft SAPI" && windows[1].source == SapiSpeech.SpeechSource.auto);
 			Check("a Mac-only choice reads as auto detect on Windows", SpeechChoices.nameOf(SapiSpeech.SpeechSource.announcements, SpeechChoices.Platform.windows) == "Auto detect");
@@ -684,6 +688,9 @@ class TimedSpeech : ISpeechBackend
 	public void StopVoice() { }
 	public string[] ListVoices() { return new string[0]; }
 	public void SetVoiceOptions(string voice, int rate) { }
+	public bool UsesEngineVoice { get { return false; } }
+	public EngineVoice[] ListEngineVoices() { return new EngineVoice[0]; }
+	public void SetEngineVoice(string id, int rate) { }
 	public void EnableScreenReaderKeys() { }
 	public void DisableScreenReaderKeys() { }
 }

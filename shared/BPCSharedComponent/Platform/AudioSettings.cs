@@ -104,12 +104,22 @@ namespace BPCSharedComponent.Platform
 			set { set("speechvoice", value); }
 		}
 
+		/// <summary>
+		/// Mac: the voice for Apple speech, by its identifier (such as com.apple.voice.compact.en-US.Samantha),
+		/// or null for the default. Kept apart from <see cref="SpeechVoice"/>, which names a "say" voice.
+		/// </summary>
+		public string AppleVoice
+		{
+			get { return get("applevoice"); }
+			set { set("applevoice", value); }
+		}
+
 		/// <summary>The slowest and fastest <see cref="SpeechRate"/>.</summary>
 		public const int MinSpeechRate = -10, MaxSpeechRate = 10;
 
 		/// <summary>
-		/// How fast the system voice talks, from -10 (slowest) to 10 (fastest). 0, the default, leaves the
-		/// system's own speed. Screen readers keep their own speed.
+		/// How fast the system voice and Apple speech talk, from -10 (slowest) to 10 (fastest). 0, the default,
+		/// leaves the normal speed. Screen readers keep their own speed.
 		/// </summary>
 		public int SpeechRate
 		{

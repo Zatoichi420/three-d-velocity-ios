@@ -565,6 +565,10 @@ internal static partial class Program
 			b.Save();
 			AudioSettings c = AudioSettings.Load(folder);
 			check("saved slower speed and default voice", c.SpeechRate == -3 && c.SpeechVoice == null);
+			check("Apple speech voice defaults to none", c.AppleVoice == null);
+			c.AppleVoice = "com.apple.voice.premium.en-US.Zoe";
+			c.Save();
+			check("Apple speech voice is saved apart from the say voice", AudioSettings.Load(folder).AppleVoice == "com.apple.voice.premium.en-US.Zoe" && AudioSettings.Load(folder).SpeechVoice == null);
 		} finally {
 			try { Directory.Delete(folder, true); } catch (IOException) { }
 		}
@@ -590,6 +594,19 @@ internal static partial class Program
 		check("say speed rises with the setting", VoiceLists.SayWordsPerMinute(5) > 175 && VoiceLists.SayWordsPerMinute(-5) < 175);
 		check("say speed stays sensible", VoiceLists.SayWordsPerMinute(-10) >= 60 && VoiceLists.SayWordsPerMinute(10) <= 500);
 		check("spd-say speed", VoiceLists.SpdRate(-10) == -100 && VoiceLists.SpdRate(4) == 40);
+
+		check("Apple speech speed 0 is Apple's normal 0.5", VoiceLists.AppleRate(0) == 0.5f);
+		check("Apple speech speed range", VoiceLists.AppleRate(-10) == 0f && VoiceLists.AppleRate(10) == 1f && VoiceLists.AppleRate(4) > 0.5f);
+		EngineVoice[] apple = VoiceLists.SortEngineVoices(new[] {
+			new EngineVoice("com.apple.voice.compact.fr-FR.Thomas", "Thomas", "fr-FR"),
+			new EngineVoice("com.apple.voice.enhanced.en-GB.Daniel", "Daniel", "en-GB"),
+			new EngineVoice("com.apple.voice.premium.en-US.Zoe", "Zoe", "en-US"),
+			new EngineVoice("com.apple.voice.compact.en-US.Samantha", "Samantha", "en-US"),
+		}, "en-US");
+		check("Apple voices: own language first, then same language, then others: " + string.Join(" | ", Array.ConvertAll(apple, v => v.SpokenName)),
+			apple[0].Name == "Samantha" && apple[1].Name == "Zoe" && apple[2].Name == "Daniel" && apple[3].Name == "Thomas");
+		check("Apple voice names say premium and enhanced", apple[1].SpokenName == "Zoe, en-US, premium" && apple[2].SpokenName == "Daniel, en-GB, enhanced"
+			&& apple[0].SpokenName == "Samantha, en-US");
 
 		string[] plain = MacSpeech.VoiceArguments(true, null, 0);
 		check("say with no choices keeps the system settings", plain.Length == 1 && plain[0] == "--");
