@@ -25,6 +25,7 @@ namespace TDV
 		{
 			AudioSettings.Current = AudioSettings.Load(Addendums.File.appPath);
 			WindowsPlatform.Install(AudioSettings.Current);
+			SoundDeviceNotice.Hook();
 		}
 
 		/// <summary>

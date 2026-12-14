@@ -9,6 +9,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using SharpDX;
 using SharpDX.Multimedia;
 using SharpDX.X3DAudio;
@@ -53,6 +54,26 @@ namespace BPCSharedComponent.Platform.Windows
 		private readonly string outputDevice;
 		private string outputDeviceId;
 
+		// Guards the engines and mastering voices, which are replaced when the sound device is lost (see recover).
+		// Always taken before a voice's own lock, never after it.
+		internal readonly object sync = new object();
+		// Every sound and stream that is loaded, so they can be moved to new engines when the device comes back.
+		private readonly HashSet<XAudio2SoundVoice> sounds = new HashSet<XAudio2SoundVoice>();
+		private readonly HashSet<XAudio2StreamVoice> streams = new HashSet<XAudio2StreamVoice>();
+		// The channel volumes the game set, put back on new mastering voices.
+		private readonly float[] channelVolumes = { 1f, 1f, 1f, 1f };
+		// True while the engines are dead: XAudio2 stops for good when its device goes away (the PC sleeps, a monitor
+		// or TV with the speakers turns off, headphones are unplugged, a Bluetooth headset drops). Everything goes
+		// silent until the engines are made again, so a watcher thread does that.
+		private volatile bool lost;
+		private readonly AutoResetEvent lostSignal = new AutoResetEvent(false);
+		private Thread recoveryThread;
+
+		/// <summary>
+		/// How long to wait between tries to reopen a lost sound device.
+		/// </summary>
+		private const int retryMilliseconds = 3000;
+
 		/// <summary>
 		/// Plays through the system's default output device.
 		/// </summary>
@@ -70,17 +91,160 @@ namespace BPCSharedComponent.Platform.Windows
 
 		public void Initialize()
 		{
-			outputDeviceId = WindowsAudioDevices.OutputId(outputDevice);
-			mainSoundDevice = new XAudio2();
-			mainMasteringVoice = master(mainSoundDevice);
-			x3DAudio = new X3DAudio((Speakers)mainMasteringVoice.ChannelMask);
-			musicDevice = new XAudio2();
-			musicMasteringVoice = master(musicDevice);
-			alwaysLoudDevice = new XAudio2();
-			alwaysLoudMasteringVoice = master(alwaysLoudDevice);
-			cutScenesDevice = new XAudio2();
-			cutScenesMasteringVoice = master(cutScenesDevice);
-			ResetListener();
+			lock (sync) {
+				outputDeviceId = WindowsAudioDevices.OutputId(outputDevice);
+				createEngines();
+				ResetListener();
+			}
+			recoveryThread = new Thread(watchForLostDevice) { IsBackground = true, Name = "Sound device watcher" };
+			recoveryThread.Start();
+		}
+
+		/// <summary>
+		/// True while the sound device is lost and the game is waiting for it to come back.
+		/// </summary>
+		public bool DeviceLost
+		{
+			get { return lost; }
+		}
+
+		/// <summary>
+		/// Makes the four engines and their mastering voices. Throws if no output device can be opened;
+		/// anything made before that is freed again.
+		/// </summary>
+		private void createEngines()
+		{
+			try {
+				mainSoundDevice = newEngine();
+				mainMasteringVoice = master(mainSoundDevice);
+				x3DAudio = new X3DAudio((Speakers)mainMasteringVoice.ChannelMask);
+				musicDevice = newEngine();
+				musicMasteringVoice = master(musicDevice);
+				alwaysLoudDevice = newEngine();
+				alwaysLoudMasteringVoice = master(alwaysLoudDevice);
+				cutScenesDevice = newEngine();
+				cutScenesMasteringVoice = master(cutScenesDevice);
+			} catch (Exception) {
+				freeEngines();
+				throw;
+			}
+			for (int i = 0; i < channelVolumes.Length; i++)
+				masteringVoice((AudioChannel)i).SetVolume(channelVolumes[i]);
+		}
+
+		private XAudio2 newEngine()
+		{
+			XAudio2 engine = new XAudio2();
+			engine.CriticalError += onCriticalError;
+			return engine;
+		}
+
+		/// <summary>
+		/// Frees the engines and mastering voices, ignoring errors from ones whose device is already gone.
+		/// </summary>
+		private void freeEngines()
+		{
+			foreach (IDisposable d in new IDisposable[] { mainMasteringVoice, musicMasteringVoice, alwaysLoudMasteringVoice, cutScenesMasteringVoice }) {
+				try {
+					d?.Dispose();
+				} catch (Exception) {
+				}
+			}
+			foreach (XAudio2 engine in new[] { mainSoundDevice, musicDevice, alwaysLoudDevice, cutScenesDevice }) {
+				if (engine == null)
+					continue;
+				try {
+					engine.CriticalError -= onCriticalError;
+					engine.StopEngine();
+					engine.Dispose();
+				} catch (Exception) {
+				}
+			}
+			mainMasteringVoice = musicMasteringVoice = alwaysLoudMasteringVoice = cutScenesMasteringVoice = null;
+			mainSoundDevice = musicDevice = alwaysLoudDevice = cutScenesDevice = null;
+		}
+
+		/// <summary>
+		/// XAudio2 calls this on its own thread when the device is lost. The engine can't be freed from here,
+		/// so the watcher thread does the work.
+		/// </summary>
+		private void onCriticalError(object sender, SharpDX.XAudio2.ErrorEventArgs e)
+		{
+			if (disposed)
+				return;
+			System.Diagnostics.Trace.WriteLine("Sound device lost (XAudio2 critical error " + e.ErrorCode + "). Reopening it.");
+			lost = true;
+			lostSignal.Set();
+		}
+
+		/// <summary>
+		/// Waits for the device to be lost, then makes new engines and moves every sound onto them. If no device can
+		/// be opened yet (the monitor with the speakers is still asleep), tries again every few seconds.
+		/// </summary>
+		private void watchForLostDevice()
+		{
+			bool announced = false;
+			while (!disposed) {
+				lostSignal.WaitOne(lost ? retryMilliseconds : Timeout.Infinite);
+				if (disposed || !lost)
+					continue;
+				if (!announced) {
+					announced = true;
+					AudioDeviceEvents.RaiseLost();
+				}
+				if (recover()) {
+					announced = false;
+					AudioDeviceEvents.RaiseRestored();
+				}
+			}
+		}
+
+		/// <summary>
+		/// Replaces the engines and gives every loaded sound a new voice on them. Returns false if no output device
+		/// could be opened yet.
+		/// </summary>
+		private bool recover()
+		{
+			List<XAudio2SoundVoice> ended = new List<XAudio2SoundVoice>();
+			lock (sync) {
+				if (disposed)
+					return false;
+				foreach (XAudio2SoundVoice s in sounds)
+					s.Detach();
+				foreach (XAudio2StreamVoice s in streams)
+					s.Detach();
+				freeEngines();
+				// The chosen device may have been unplugged for good; then the default one is used.
+				outputDeviceId = WindowsAudioDevices.OutputId(outputDevice);
+				try {
+					createEngines();
+				} catch (Exception e) {
+					System.Diagnostics.Trace.WriteLine("Sound device still unavailable: " + e.Message);
+					return false;
+				}
+				lost = false;
+				int speakerChannels = mainMasteringVoice.VoiceDetails.InputChannelCount;
+				foreach (XAudio2SoundVoice s in sounds) {
+					try {
+						if (s.Attach(device(s.Channel), speakerChannels))
+							ended.Add(s);
+					} catch (Exception e) {
+						System.Diagnostics.Trace.WriteLine("Could not move a sound to the new sound device: " + e.Message);
+					}
+				}
+				foreach (XAudio2StreamVoice s in streams) {
+					try {
+						s.Attach(device(s.Channel));
+					} catch (Exception e) {
+						System.Diagnostics.Trace.WriteLine("Could not move a stream to the new sound device: " + e.Message);
+					}
+				}
+				System.Diagnostics.Trace.WriteLine("Sound device reopened; " + sounds.Count + " sounds and " + streams.Count + " streams moved to it.");
+			}
+			// Sounds cut off part way would never report their end, and the game may be waiting for that.
+			foreach (XAudio2SoundVoice s in ended)
+				s.RaiseStreamEnd();
+			return true;
 		}
 
 		/// <summary>
@@ -142,14 +306,38 @@ namespace BPCSharedComponent.Platform.Windows
 			AudioBuffer buffer = new AudioBuffer { Stream = stream.ToDataStream(), AudioBytes = (int)stream.Length, Flags = SharpDX.XAudio2.BufferFlags.EndOfStream };
 			// We can now safely close the stream.
 			stream.Close();
-			SourceVoice sv = new SourceVoice(device(channel), format, VoiceFlags.None, 5.0f, notificationsSupport);
-			return new XAudio2SoundVoice(buffer, sv);
+			lock (sync) {
+				XAudio2SoundVoice v = new XAudio2SoundVoice(this, buffer, format, channel, notificationsSupport);
+				// While the device is lost there is no engine to play on; the sound gets its voice when it comes back.
+				if (!lost)
+					v.Attach(device(channel), mainMasteringVoice.VoiceDetails.InputChannelCount);
+				sounds.Add(v);
+				return v;
+			}
 		}
 
 		public IStreamVoice CreateStream(AudioChannel channel, int sampleRate, int channels)
 		{
 			WaveFormat waveFormat = new WaveFormat(sampleRate, 16, channels);
-			return new XAudio2StreamVoice(new SourceVoice(device(channel), waveFormat, false));
+			lock (sync) {
+				XAudio2StreamVoice s = new XAudio2StreamVoice(this, waveFormat, channel);
+				if (!lost)
+					s.Attach(device(channel));
+				streams.Add(s);
+				return s;
+			}
+		}
+
+		internal void Release(XAudio2SoundVoice v)
+		{
+			lock (sync)
+				sounds.Remove(v);
+		}
+
+		internal void Release(XAudio2StreamVoice s)
+		{
+			lock (sync)
+				streams.Remove(s);
 		}
 
 		public void ResetListener()
@@ -181,7 +369,7 @@ namespace BPCSharedComponent.Platform.Windows
 
 		public void Apply3D(ISoundVoice sound, float x, float y, float z, float vx, float vy, float vz, Sound3DFlags flags)
 		{
-			SourceVoice voice = ((XAudio2SoundVoice)sound).voice;
+			XAudio2SoundVoice v = (XAudio2SoundVoice)sound;
 			CalculateFlags calculateFlags = 0;
 			if ((flags & Sound3DFlags.volume) == Sound3DFlags.volume)
 				calculateFlags |= CalculateFlags.Matrix;
@@ -195,13 +383,27 @@ namespace BPCSharedComponent.Platform.Windows
 				Position = new Vector3(x, y, z),
 				Velocity = new Vector3(vx, vy, vz)
 			};
-			int sourceChannels = voice.VoiceDetails.InputChannelCount;
-			int destinationChannels = mainMasteringVoice.VoiceDetails.InputChannelCount;
-			DspSettings dspSettings = x3DAudio.Calculate(listener, emitter, calculateFlags, sourceChannels, destinationChannels);
-			voice.SetOutputMatrix(sourceChannels, destinationChannels, dspSettings.MatrixCoefficients);
-			if ((calculateFlags & CalculateFlags.Doppler) == CalculateFlags.Doppler) {
-				voice.GetFrequencyRatio(out float freq);
-				voice.SetFrequencyRatio(dspSettings.DopplerFactor * freq);
+			lock (sync) {
+				if (lost || disposed)
+					return;
+				lock (v.sync) {
+					SourceVoice voice = v.voice;
+					if (voice == null)
+						return;
+					try {
+						int sourceChannels = voice.VoiceDetails.InputChannelCount;
+						int destinationChannels = mainMasteringVoice.VoiceDetails.InputChannelCount;
+						DspSettings dspSettings = x3DAudio.Calculate(listener, emitter, calculateFlags, sourceChannels, destinationChannels);
+						voice.SetOutputMatrix(sourceChannels, destinationChannels, dspSettings.MatrixCoefficients);
+						v.SaveOutputMatrix(sourceChannels, destinationChannels, dspSettings.MatrixCoefficients);
+						if ((calculateFlags & CalculateFlags.Doppler) == CalculateFlags.Doppler) {
+							voice.GetFrequencyRatio(out float freq);
+							voice.SetFrequencyRatio(dspSettings.DopplerFactor * freq);
+						}
+					} catch (SharpDXException) {
+						// The device went away between the check and the call; the watcher is already on it.
+					}
+				}
 			}
 		}
 
@@ -210,7 +412,24 @@ namespace BPCSharedComponent.Platform.Windows
 		/// </summary>
 		public void SetPan(ISoundVoice sound, float pan)
 		{
-			SourceVoice voice = ((XAudio2SoundVoice)sound).voice;
+			XAudio2SoundVoice v = (XAudio2SoundVoice)sound;
+			lock (sync) {
+				if (lost || disposed)
+					return;
+				lock (v.sync) {
+					if (v.voice == null)
+						return;
+					try {
+						setPan(v, pan);
+					} catch (SharpDXException) {
+					}
+				}
+			}
+		}
+
+		private void setPan(XAudio2SoundVoice v, float pan)
+		{
+			SourceVoice voice = v.voice;
 			SpeakerConfiguration mask = (SpeakerConfiguration)mainMasteringVoice.ChannelMask;
 			float[] outputMatrix = new float[8];
 			float left = 0.5f - pan / 2;
@@ -247,21 +466,32 @@ namespace BPCSharedComponent.Platform.Windows
 			VoiceDetails soundDetails = voice.VoiceDetails;
 			VoiceDetails masteringDetails = mainMasteringVoice.VoiceDetails;
 			voice.SetOutputMatrix(soundDetails.InputChannelCount, masteringDetails.InputChannelCount, outputMatrix);
+			v.SaveOutputMatrix(soundDetails.InputChannelCount, masteringDetails.InputChannelCount, outputMatrix);
 		}
 
 		public void SetVolume(AudioChannel channel, float volume)
 		{
-			if (disposed)
-				return;
-			masteringVoice(channel).SetVolume(volume);
+			lock (sync) {
+				if (disposed)
+					return;
+				channelVolumes[(int)channel] = volume;
+				if (lost)
+					return;
+				try {
+					masteringVoice(channel).SetVolume(volume);
+				} catch (SharpDXException) {
+				}
+			}
 		}
 
 		public float GetVolume(AudioChannel channel)
 		{
-			if (disposed)
-				return 0f;
-			masteringVoice(channel).GetVolume(out float v);
-			return v;
+			lock (sync) {
+				if (disposed)
+					return 0f;
+				// The volume the game set, which is what the mastering voice holds while the device works.
+				return channelVolumes[(int)channel];
+			}
 		}
 
 		/// <summary>
@@ -269,140 +499,403 @@ namespace BPCSharedComponent.Platform.Windows
 		/// </summary>
 		public void Dispose()
 		{
-			if (disposed)
-				return;
-			disposed = true;
-			musicMasteringVoice.Dispose();
-			musicDevice.Dispose();
-			mainMasteringVoice.Dispose();
-			mainSoundDevice.Dispose();
+			lock (sync) {
+				if (disposed)
+					return;
+				disposed = true;
+				lostSignal.Set();
+				try {
+					musicMasteringVoice?.Dispose();
+					musicDevice?.Dispose();
+					mainMasteringVoice?.Dispose();
+					mainSoundDevice?.Dispose();
+				} catch (SharpDXException) {
+				}
+			}
 		}
 	}
 
+
+
 	/// <summary>
-	/// A wave file loaded into an XAudio2 source voice.
+	/// A wave file loaded into an XAudio2 source voice. The source voice is replaced when the sound device is lost
+	/// and comes back (see <see cref="XAudio2Backend"/>); until then the sound is silent.
 	/// </summary>
 	internal sealed class XAudio2SoundVoice : ISoundVoice
 	{
+		private readonly XAudio2Backend backend;
 		private AudioBuffer buffer;
-		internal readonly SourceVoice voice;
-		private bool disposed;
+		private readonly WaveFormat format;
+		private readonly bool notificationsSupport;
+		internal readonly object sync = new object();
+		// Null while the device is lost.
+		internal SourceVoice voice;
+		// The data is on the current voice; false after a new voice is made, so the next play starts it again.
+		private bool submitted;
+		private bool looping, playing, disposed;
+		private float volume = 1f, frequencyRatio = 1f;
+		private float[] outputMatrix;
+		private int matrixSource, matrixDestination;
 
 		public event Action StreamEnd;
 
-		public XAudio2SoundVoice(AudioBuffer buffer, SourceVoice voice)
+		public XAudio2SoundVoice(XAudio2Backend backend, AudioBuffer buffer, WaveFormat format, AudioChannel channel, bool notificationsSupport)
 		{
+			this.backend = backend;
 			this.buffer = buffer;
-			this.voice = voice;
-			// Will only fire if callback support is enabled.
-			voice.StreamEnd += () => StreamEnd?.Invoke();
+			this.format = format;
+			Channel = channel;
+			this.notificationsSupport = notificationsSupport;
+		}
+
+		public AudioChannel Channel { get; }
+
+		/// <summary>
+		/// Gives the sound a voice on a (new) engine, with its volume, pitch and speaker levels, and starts it again
+		/// if it is a looping sound that was playing.
+		/// </summary>
+		/// <param name="speakerChannels">The new mastering voice's channel count; old speaker levels only fit if it is the same.</param>
+		/// <returns>True if it is a non-looping sound that was cut off part way and should report its end.</returns>
+		internal bool Attach(XAudio2 engine, int speakerChannels)
+		{
+			lock (sync) {
+				if (disposed)
+					return false;
+				SourceVoice v = new SourceVoice(engine, format, VoiceFlags.None, 5.0f, notificationsSupport);
+				// Will only fire if callback support is enabled.
+				v.StreamEnd += () => StreamEnd?.Invoke();
+				v.SetVolume(volume);
+				v.SetFrequencyRatio(frequencyRatio);
+				if (outputMatrix != null && matrixDestination == speakerChannels)
+					v.SetOutputMatrix(matrixSource, matrixDestination, outputMatrix);
+				voice = v;
+				submitted = false;
+				bool cutOff = false;
+				if (playing) {
+					if (looping) {
+						submit();
+						voice.Start();
+					} else {
+						playing = false;
+						cutOff = notificationsSupport;
+					}
+				}
+				return cutOff;
+			}
+		}
+
+		/// <summary>
+		/// Frees the voice on the dead engine, keeping what is needed to make a new one.
+		/// </summary>
+		internal void Detach()
+		{
+			lock (sync) {
+				if (voice == null)
+					return;
+				try {
+					voice.GetVolume(out volume);
+					voice.GetFrequencyRatio(out frequencyRatio);
+					if (!looping && playing && voice.State.BuffersQueued == 0)
+						playing = false; // It had finished anyway.
+				} catch (Exception) {
+				}
+				try {
+					voice.Dispose();
+				} catch (Exception) {
+				}
+				voice = null;
+				submitted = false;
+			}
+		}
+
+		internal void RaiseStreamEnd()
+		{
+			StreamEnd?.Invoke();
+		}
+
+		/// <summary>
+		/// Remembers the speaker levels last set, to put them on a new voice.
+		/// </summary>
+		internal void SaveOutputMatrix(int sourceChannels, int destinationChannels, float[] matrix)
+		{
+			matrixSource = sourceChannels;
+			matrixDestination = destinationChannels;
+			outputMatrix = (float[])matrix.Clone();
+		}
+
+		private void submit()
+		{
+			voice.Stop();
+			voice.FlushSourceBuffers();
+			buffer.Stream.Position = 0;
+			voice.SubmitSourceBuffer(buffer, null);
+			submitted = true;
 		}
 
 		public void Play(bool restart, bool loop)
 		{
-			if (loop) {
-				buffer.LoopCount = AudioBuffer.LoopInfinite;
+			bool endNow = false;
+			lock (sync) {
+				if (disposed)
+					return;
+				if (loop) {
+					buffer.LoopCount = AudioBuffer.LoopInfinite;
+					looping = true;
+				}
+				playing = true;
+				if (voice == null) {
+					// The device is lost. A looping sound starts when it comes back; a one-shot is simply missed.
+					if (!looping) {
+						playing = false;
+						endNow = notificationsSupport;
+					}
+				} else {
+					try {
+						if (restart || !submitted)
+							submit();
+						voice.Start();
+					} catch (SharpDXException) {
+						// The device went away just now; the backend is already making a new one.
+					}
+				}
 			}
-			if (restart) {
-				voice.Stop();
-				voice.FlushSourceBuffers();
-				buffer.Stream.Position = 0;
-				voice.SubmitSourceBuffer(buffer, null);
-			}
-			voice.Start();
+			if (endNow)
+				StreamEnd?.Invoke();
 		}
 
 		public void Stop()
 		{
-			voice.Stop();
+			lock (sync) {
+				playing = false;
+				try {
+					voice?.Stop();
+				} catch (SharpDXException) {
+				}
+			}
 		}
 
 		public int BuffersQueued
 		{
-			get { return voice.State.BuffersQueued; }
+			get
+			{
+				lock (sync) {
+					if (voice == null)
+						return 0;
+					try {
+						return voice.State.BuffersQueued;
+					} catch (SharpDXException) {
+						return 0;
+					}
+				}
+			}
 		}
 
 		public float FrequencyRatio
 		{
 			get
 			{
-				voice.GetFrequencyRatio(out float freq);
-				return freq;
+				lock (sync) {
+					if (voice != null) {
+						try {
+							voice.GetFrequencyRatio(out float freq);
+							return freq;
+						} catch (SharpDXException) {
+						}
+					}
+					return frequencyRatio;
+				}
 			}
-			set { voice.SetFrequencyRatio(value); }
+			set
+			{
+				lock (sync) {
+					frequencyRatio = value;
+					try {
+						voice?.SetFrequencyRatio(value);
+					} catch (SharpDXException) {
+					}
+				}
+			}
 		}
 
 		public float Volume
 		{
 			get
 			{
-				voice.GetVolume(out float volume);
-				return volume;
+				lock (sync) {
+					if (voice != null) {
+						try {
+							voice.GetVolume(out float v);
+							return v;
+						} catch (SharpDXException) {
+						}
+					}
+					return volume;
+				}
 			}
-			set { voice.SetVolume(value); }
+			set
+			{
+				lock (sync) {
+					volume = value;
+					try {
+						voice?.SetVolume(value);
+					} catch (SharpDXException) {
+					}
+				}
+			}
 		}
 
 		public void Dispose()
 		{
-			if (disposed)
-				return;
-			voice.Dispose();
-			buffer.Stream.Dispose();
-			disposed = true;
+			backend.Release(this);
+			lock (sync) {
+				if (disposed)
+					return;
+				disposed = true;
+				try {
+					voice?.Dispose();
+				} catch (SharpDXException) {
+				}
+				voice = null;
+				buffer.Stream.Dispose();
+			}
 		}
 	}
 
 	/// <summary>
-	/// An XAudio2 source voice fed decoded PCM data in pieces.
+	/// An XAudio2 source voice fed decoded PCM data in pieces. Like <see cref="XAudio2SoundVoice"/>, it gets a new
+	/// source voice when the sound device comes back; the music player and voice chat then simply refill it.
 	/// </summary>
 	internal sealed class XAudio2StreamVoice : IStreamVoice
 	{
-		private readonly SourceVoice sourceVoice;
+		private readonly XAudio2Backend backend;
+		private readonly WaveFormat format;
+		private readonly object sync = new object();
+		// Null while the device is lost.
+		private SourceVoice sourceVoice;
+		private bool started, disposed;
 		// Holds the AudioBuffers until XAudio2 is done playing them.
 		private readonly List<AudioBuffer> memories = new List<AudioBuffer>();
 
-		public XAudio2StreamVoice(SourceVoice sourceVoice)
+		public XAudio2StreamVoice(XAudio2Backend backend, WaveFormat format, AudioChannel channel)
 		{
-			this.sourceVoice = sourceVoice;
+			this.backend = backend;
+			this.format = format;
+			Channel = channel;
 		}
 
-		public int BuffersQueued
-		{
-			get { return sourceVoice.State.BuffersQueued; }
-		}
+		public AudioChannel Channel { get; }
 
-		public void Submit(IList<byte[]> buffers)
+		internal void Attach(XAudio2 engine)
 		{
-			// The buffers that are already played can now be removed.
-			int played = memories.Count - BuffersQueued;
-			for (int i = 0; i < played; i++)
-				memories[i].Stream.Close();
-			memories.RemoveRange(0, played);
-			foreach (byte[] data in buffers) {
-				DataStream s = DataStream.Create<byte>(data, true, false);
-				AudioBuffer a = new AudioBuffer { Stream = s, Flags = BufferFlags.None, AudioBytes = (int)s.Length };
-				memories.Add(a);
-				sourceVoice.SubmitSourceBuffer(a, null);
+			lock (sync) {
+				if (disposed)
+					return;
+				sourceVoice = new SourceVoice(engine, format, false);
+				if (started)
+					sourceVoice.Start();
 			}
 		}
 
-		public void Start()
+		internal void Detach()
 		{
-			sourceVoice.Start();
+			lock (sync) {
+				freeMemories();
+				if (sourceVoice == null)
+					return;
+				try {
+					sourceVoice.Dispose();
+				} catch (Exception) {
+				}
+				sourceVoice = null;
+			}
 		}
 
-		public void StopAndFlush()
+		private void freeMemories()
 		{
-			sourceVoice.Stop();
-			sourceVoice.FlushSourceBuffers();
 			for (int i = 0; i < memories.Count; i++)
 				memories[i].Stream.Close();
 			memories.Clear();
 		}
 
+		public int BuffersQueued
+		{
+			get
+			{
+				lock (sync) {
+					if (sourceVoice == null)
+						return 0;
+					try {
+						return sourceVoice.State.BuffersQueued;
+					} catch (SharpDXException) {
+						return 0;
+					}
+				}
+			}
+		}
+
+		public void Submit(IList<byte[]> buffers)
+		{
+			lock (sync) {
+				if (sourceVoice == null)
+					return; // The device is lost: the data is dropped, as if it had played.
+				try {
+					// The buffers that are already played can now be removed.
+					int played = memories.Count - sourceVoice.State.BuffersQueued;
+					for (int i = 0; i < played; i++)
+						memories[i].Stream.Close();
+					memories.RemoveRange(0, played);
+					foreach (byte[] data in buffers) {
+						DataStream s = DataStream.Create<byte>(data, true, false);
+						AudioBuffer a = new AudioBuffer { Stream = s, Flags = BufferFlags.None, AudioBytes = (int)s.Length };
+						memories.Add(a);
+						sourceVoice.SubmitSourceBuffer(a, null);
+					}
+				} catch (SharpDXException) {
+				}
+			}
+		}
+
+		public void Start()
+		{
+			lock (sync) {
+				started = true;
+				try {
+					sourceVoice?.Start();
+				} catch (SharpDXException) {
+				}
+			}
+		}
+
+		public void StopAndFlush()
+		{
+			lock (sync) {
+				started = false;
+				if (sourceVoice != null) {
+					try {
+						sourceVoice.Stop();
+						sourceVoice.FlushSourceBuffers();
+					} catch (SharpDXException) {
+					}
+				}
+				freeMemories();
+			}
+		}
+
 		public void Dispose()
 		{
-			StopAndFlush();
+			backend.Release(this);
+			lock (sync) {
+				if (disposed)
+					return;
+				StopAndFlush();
+				disposed = true;
+				// The voice used to be left behind here, one for every piece of music and every voice chat talker.
+				try {
+					sourceVoice?.Dispose();
+				} catch (SharpDXException) {
+				}
+				sourceVoice = null;
+			}
 		}
 	}
 }

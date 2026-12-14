@@ -74,6 +74,7 @@ namespace BPCSharedComponent.Platform.Sdl
 		public const int ALC_ALL_DEVICES_SPECIFIER = 0x1013;
 		public const int ALC_CAPTURE_DEVICE_SPECIFIER = 0x310;
 		public const int ALC_CAPTURE_SAMPLES = 0x312;
+		public const int ALC_CONNECTED = 0x313; // ALC_EXT_disconnect: 0 once the output device has gone away.
 
 		[DllImport(lib)] public static extern IntPtr alcOpenDevice(byte* deviceName);
 		[DllImport(lib)] public static extern byte alcCloseDevice(IntPtr device);
@@ -85,6 +86,7 @@ namespace BPCSharedComponent.Platform.Sdl
 		[DllImport(lib)] public static extern void alcRenderSamplesSOFT(IntPtr device, void* buffer, int samples);
 		[DllImport(lib)] public static extern void alcGetIntegerv(IntPtr device, int param, int size, int* values);
 		[DllImport(lib)] public static extern IntPtr alcGetString(IntPtr device, int param);
+		[DllImport(lib)] public static extern IntPtr alcGetProcAddress(IntPtr device, byte* funcName);
 		[DllImport(lib)] public static extern IntPtr alcCaptureOpenDevice(byte* deviceName, uint frequency, int format, int bufferSize);
 		[DllImport(lib)] public static extern byte alcCaptureCloseDevice(IntPtr device);
 		[DllImport(lib)] public static extern void alcCaptureStart(IntPtr device);

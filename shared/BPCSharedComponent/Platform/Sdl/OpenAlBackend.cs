@@ -47,6 +47,10 @@ namespace BPCSharedComponent.Platform.Sdl
 		private Vector3 listenerFront, listenerTop, listenerPosition;
 		private Thread watcher;
 		private volatile bool disposed;
+		// The output device went away (ALC_EXT_disconnect) and hasn't been reopened yet.
+		private volatile bool deviceLost;
+		private long nextDeviceCheck;
+		private const int deviceCheckMilliseconds = 1000, reopenRetryMilliseconds = 3000;
 
 		/// <summary>
 		/// How loud a sound positioned with HRTF plays, relative to the distance level X3DAudio gives it.
@@ -321,6 +325,10 @@ namespace BPCSharedComponent.Platform.Sdl
 		{
 			List<OpenAlSoundVoice> ended = new List<OpenAlSoundVoice>();
 			while (!disposed) {
+				if (!loopback && Environment.TickCount64 >= nextDeviceCheck) {
+					nextDeviceCheck = Environment.TickCount64 + (deviceLost ? reopenRetryMilliseconds : deviceCheckMilliseconds);
+					checkDevice();
+				}
 				lock (sync) {
 					foreach (OpenAlSoundVoice v in voices)
 						if (v.CheckEnded())
@@ -332,6 +340,83 @@ namespace BPCSharedComponent.Platform.Sdl
 					v.RaiseStreamEnd();
 				ended.Clear();
 				Thread.Sleep(5);
+			}
+		}
+
+		/// <summary>
+		/// True while the output device is gone and the backend is waiting to reopen it.
+		/// </summary>
+		public bool DeviceLost
+		{
+			get { return deviceLost; }
+		}
+
+		/// <summary>
+		/// Notices when the output device goes away (the PC slept, the monitor with the speakers turned off,
+		/// headphones were unplugged) and reopens it, or the default device, without losing any sounds.
+		/// OpenAL Soft stops every source when its device disconnects; the looping ones are started again.
+		/// </summary>
+		private void checkDevice()
+		{
+			int connected = 1;
+			lock (sync) {
+				if (disposed || device == IntPtr.Zero)
+					return;
+				AL.alcGetIntegerv(device, AL.ALC_CONNECTED, 1, &connected);
+			}
+			if (connected != 0)
+				return;
+			if (!deviceLost) {
+				deviceLost = true;
+				System.Diagnostics.Trace.WriteLine("Sound device lost (OpenAL disconnect). Reopening it.");
+				AudioDeviceEvents.RaiseLost();
+			}
+			if (!reopen())
+				return;
+			lock (sync) {
+				foreach (OpenAlSoundVoice v in voices)
+					v.ResumeAfterReopen();
+				foreach (OpenAlStreamVoice s in streams)
+					s.Service();
+			}
+			deviceLost = false;
+			System.Diagnostics.Trace.WriteLine("Sound device reopened.");
+			AudioDeviceEvents.RaiseRestored();
+		}
+
+		/// <summary>
+		/// Moves the context to the chosen device, or the default one, with alcReopenDeviceSOFT
+		/// (ALC_SOFT_reopen_device, OpenAL Soft 1.22 and later). Sources and buffers are kept.
+		/// </summary>
+		private bool reopen()
+		{
+			lock (sync) {
+				if (disposed || device == IntPtr.Zero)
+					return false;
+				IntPtr proc;
+				fixed (byte* n = System.Text.Encoding.ASCII.GetBytes("alcReopenDeviceSOFT\0"))
+					proc = AL.alcGetProcAddress(device, n);
+				if (proc == IntPtr.Zero) {
+					System.Diagnostics.Trace.WriteLine("This OpenAL can't reopen a lost sound device.");
+					return false;
+				}
+				delegate* unmanaged[Cdecl]<IntPtr, byte*, int*, byte> reopenDevice = (delegate* unmanaged[Cdecl]<IntPtr, byte*, int*, byte>)proc;
+				int* attributes = stackalloc int[] {
+					AL.ALC_HRTF_SOFT, headphone3D ? 1 : 0,
+					AL.ALC_OUTPUT_MODE_SOFT, headphone3D ? AL.ALC_STEREO_HRTF_SOFT : AL.ALC_STEREO_BASIC_SOFT,
+					AL.ALC_MONO_SOURCES, maxSources,
+					AL.ALC_STEREO_SOURCES, 0,
+					0
+				};
+				string specifier = OpenAlDevices.OutputSpecifier(outputDevice);
+				if (specifier != null) {
+					fixed (byte* n = System.Text.Encoding.UTF8.GetBytes(specifier + "\0")) {
+						if (reopenDevice(device, n, attributes) != 0)
+							return true;
+					}
+				}
+				// The chosen device is gone (or none was chosen): the system default.
+				return reopenDevice(device, null, attributes) != 0;
 			}
 		}
 
@@ -541,7 +626,13 @@ namespace BPCSharedComponent.Platform.Sdl
 						AL.alSourceRewindv(sources.Length, s);
 						hasBuffer = true;
 					} else if (state == AL.STOPPED) {
-						hasBuffer = false; // Played out: XAudio2 would have nothing left to play.
+						if (looping) {
+							// A looping sound only stops when the sound device disconnects (Stop pauses): start it again.
+							AL.alSourceRewindv(sources.Length, s);
+							hasBuffer = true;
+						} else {
+							hasBuffer = false; // Played out: XAudio2 would have nothing left to play.
+						}
 					}
 					// alSourcePlay restarts a source that is already playing, but XAudio2's Start leaves a
 					// playing voice alone. The game calls play on its engine sounds every frame, so only
@@ -604,7 +695,8 @@ namespace BPCSharedComponent.Platform.Sdl
 		/// </summary>
 		public bool CheckEnded()
 		{
-			if (!wasPlaying)
+			// A looping sound never plays out; if it is stopped, the device disconnected and it resumes on reopen.
+			if (!wasPlaying || looping)
 				return false;
 			if (state != AL.STOPPED)
 				return false;
@@ -616,6 +708,21 @@ namespace BPCSharedComponent.Platform.Sdl
 		public void RaiseStreamEnd()
 		{
 			StreamEnd?.Invoke();
+		}
+
+		/// <summary>
+		/// Starts a looping sound again after the device was reopened; OpenAL Soft stopped it when the device went away.
+		/// Called by the backend with the lock held.
+		/// </summary>
+		public void ResumeAfterReopen()
+		{
+			if (disposed || !looping || !wasPlaying || state != AL.STOPPED)
+				return;
+			fixed (uint* s = sources) {
+				AL.alSourceRewindv(sources.Length, s);
+				AL.alSourcePlayv(sources.Length, s);
+			}
+			hasBuffer = true;
 		}
 
 		public void Dispose()
