@@ -223,7 +223,7 @@ After the tutorial, try the **Practice range** under Mode selection: three slow 
 
 Then try a **Strike mission** under Mode selection. Pick one from the list (easiest first), listen to the briefing, and take off. During the mission, press Tab then O to hear what's left to destroy, how much time is left, and where the carrier is. The game says each kill and what's left, and warns you when new enemies arrive.
 
-To take off: throttle up with Up Arrow, and once you pass 150 mph (press F2 to hear your speed), hold Page Down to climb. Raise the landing gear with G once you are above 1,000 feet, and press Home to level off.
+To take off: throttle up with Up Arrow, and once you pass 150 mph (press F2 to hear your speed), hold Page Down to climb. Raise the landing gear with G once you are off the ground, and press Home to level off.
 
 The [original manual](https://htmlpreview.github.io/?https://github.com/munawarb/Three-D-Velocity-Binaries/blob/master/docs/documentation.htm) explains flying, weapons, refueling, landing and the story in depth. It describes the original game, so some details (such as the flight stick buttons below) have changed.
 

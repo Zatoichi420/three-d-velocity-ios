@@ -251,7 +251,8 @@ namespace TDV
 		private const float windFreqIncrement = 0.0005f;
 		// Since the front of the aircraft is considered to be from -80 to 80, we'll have the target solution lower in pitch by semitones according to this range.
 		private const float targetSolutionFreqCoefficient = -5 / 80f;
-		private const float retractGearAltitude = 1000f;
+		// Above this height with the gear down, the RIO reminds the player to raise it.
+		private const float gearWarningAltitude = 2000f;
 		protected const float minAltitude = 10000f; // Expressed in feet.
 		protected const float maxAltitude = 90000f; // Expressed in feet.
 		private float sectorX, sectorY; // middle of the sector being navigated to, or -1
@@ -1713,30 +1714,26 @@ namespace TDV
 
 		private void retractLandingGear()
 		{
+			// The original game only let the gear move below 1,000 feet (down) or above it (up).
+			// Real jets have no height rule, only a speed limit for lowering the gear, so the gear
+			// now works at any height once off the runway. Realistic flight keeps the speed limit.
 			if (!isOnRunway) {
 				if (!isLandingGearRetracted) {
-					if (z > retractGearAltitude) {
-						if (!isAI)
-							landingGearOut.stop();
-						playSound(landingGear, true, false);
-						isLandingGearRetracted = true;
-					}
-					////if z>100
+					if (!isAI)
+						landingGearOut.stop();
+					playSound(landingGear, true, false);
+					isLandingGearRetracted = true;
 				} else {
-					////if  landingGearRetracted
-					if (z < retractGearAltitude && isRealisticFlight && speed > GearSpeedLimit) {
+					if (isRealisticFlight && speed > GearSpeedLimit) {
 						if (!isAI)
 							SapiSpeech.speak($"Too fast to lower the gear. Slow below {(int)GearSpeedLimit} miles per hour.", SapiSpeech.SpeakFlag.interruptable);
-					} else if (z < retractGearAltitude) {
+					} else {
 						landingGear.stop();
 						playSound(landingGearOut, true, false);
 						isLandingGearRetracted = false;
 					}
-					////if z<100
 				}
-				////if gear not retracted
 			}
-			////if on runway
 		}
 
 		private void altitudeWarning()
@@ -5216,7 +5213,7 @@ weapon.firingRange);
 
 		private void warnLandingGear()
 		{
-			if (!isLandingGearRetracted && z > retractGearAltitude + 1000.0 && isNextRoundtime(ref gearWarningTime, maxGearWarningTime)) {
+			if (!isLandingGearRetracted && z > gearWarningAltitude && isNextRoundtime(ref gearWarningTime, maxGearWarningTime)) {
 				playRIO(soundPath + "he3" + Common.getRandom(1, 2) + ".wav");
 				maxGearWarningTime = Common.getRandom(15000, 60000);
 			}
