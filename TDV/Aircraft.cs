@@ -7,6 +7,7 @@
 * Changes (2026, race tracks): a track may set its laps; in an online race the jet flies on after the last lap and the server decides the finish.
 * Changes (2026, co-op strike): mission-fighter rules apply online only to the mission's own enemy jets, not other players' jets.
 * Changes (2026, training flight): training can fly with realistic flight; its stages and spoken notes allow for it.
+* Changes (2026, checkpoints): a crash in training records its section, and training can start again from it.
 */
 using BPCSharedComponent;
 using BPCSharedComponent.ExtendedAudio;
@@ -2004,6 +2005,10 @@ namespace TDV
 				return; //make player invincible
 			base.hit(decrementValue, cause);
 			System.Diagnostics.Trace.WriteLineIf(!isAI, "After base.hit, cause is " + this.cause + " and damage is " + damage);
+			// A crash in training or the tutorial: remember the section, so the main menu can offer to try it again.
+			if (Options.mode == Options.Modes.training && !isAI && damage <= 0
+				&& cause != Interaction.Cause.quitGame && cause != Interaction.Cause.successfulLanding)
+				TDV.Tutorial.TrainingCheckpoint.recordCrash(crashLesson(), TDV.Tutorial.TutorialSession.active);
 			//Even though RIOPlay checks for flags below, we put them here to decrease processing overhead. Otherwise, every object that inherits this class will
 			//go through the conditions below, and we don't want AI to check for these conditions since they don't play RIO anyway.
 			if (!isAI || autoPlayTarget) {
@@ -5477,8 +5482,16 @@ weapon.firingRange);
 				SapiSpeech.speak(note, SapiSpeech.SpeakFlag.none); // the recording has finished playing by now
 		}
 
+		/// <summary>Training: true once the first training tick has checked for a checkpoint to start at.</summary>
+		private bool trainingCheckpointChecked;
+
 		private void doTraining()
 		{
+			if (!trainingCheckpointChecked && !isAI) {
+				trainingCheckpointChecked = true;
+				if (!TDV.Tutorial.TutorialSession.active)
+					startTrainingAtCheckpoint(TDV.Tutorial.TrainingCheckpoint.takeTrainingStartLesson());
+			}
 			trainingSpeedChange = speed - trainingLastSpeed;
 			trainingLastSpeed = speed;
 			if (trainingTimedStage != currentStage) {

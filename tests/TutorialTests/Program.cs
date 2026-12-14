@@ -76,6 +76,30 @@ static class Program
 		check("Behind", "behind you", Heading.describeTurn(170));
 
 		Console.WriteLine(failures == 0 ? "All tutorial tests passed." : failures + " tutorial test(s) failed.");
+		// Checkpoints after a crash (same titles as TutorialSession.lessonTitles)
+		string[] titles = { "The basics", "Taking off", "Speed and throttle", "Turning and banking", "Finding your way", "Aerobatics", "Combat", "Landing" };
+		int n = titles.Length;
+		check("Training: crash taking off goes back to the runway", "0", CheckpointRules.trainingCheckpoint(1, n).ToString());
+		check("Training: crash in speed and throttle", "2", CheckpointRules.trainingCheckpoint(2, n).ToString());
+		check("Training: finding your way is tutorial only, so aerobatics", "5", CheckpointRules.trainingCheckpoint(4, n).ToString());
+		check("Training: crash landing goes back to the landing", "7", CheckpointRules.trainingCheckpoint(7, n).ToString());
+		check("Landing starts low", "6000", CheckpointRules.startHeight(7, n).ToString());
+		check("Other lessons start at 12,000 feet", "12000", CheckpointRules.startHeight(5, n).ToString());
+		check("Training question names the part", "You crashed during landing. What would you like to do?", CheckpointRules.question(7, false, titles));
+		check("Tutorial question names the lesson", "You crashed in lesson 7, Combat. What would you like to do?", CheckpointRules.question(6, true, titles));
+		string[] c = CheckpointRules.choices(7, false, false, titles);
+		check("Training landing retry", "Try landing again. You'll start in the air at 6,000 feet.", c[0]);
+		check("Training start over", "Start training over from the runway", c[1]);
+		check("Main menu is last", "Back to the main menu", c[c.Length - 1]);
+		c = CheckpointRules.choices(3, true, true, titles);
+		check("Tutorial retry with a controller", "Try lesson 4, turning and banking, again. You'll start in the air at 12,000 feet, so set your throttle to about halfway straight away.", c[0]);
+		check("Tutorial start over", "Start the tutorial from the beginning", c[1]);
+		c = CheckpointRules.choices(0, false, false, titles);
+		check("Crash at the start: no separate start over", "2", c.Length.ToString());
+		check("Crash at the start: try again from the runway", "Start training again from the runway", c[0]);
+		c = CheckpointRules.choices(1, true, false, titles);
+		check("Taking off lesson starts on the runway, no height", "Try lesson 2, taking off, again.", c[0]);
+
 		return failures == 0 ? 0 : 1;
 	}
 }
