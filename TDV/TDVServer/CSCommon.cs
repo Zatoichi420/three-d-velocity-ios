@@ -134,11 +134,13 @@ namespace TDV
 		public static int secondsTimeout { get { return m_secondsTimeout; } }
 
 		/// <summary>
-		/// Initializes options.
+		/// Sets how many seconds the rest of a packet may take to arrive once it has started. Never less than 20, so a
+		/// slow connection isn't cut off. It has nothing to do with idle players, who are never timed out.
 		/// </summary>
-		/// <param name="secondsTimeout">Number of seconds before timing out</param>
+		/// <param name="secondsTimeout">Seconds for the rest of a packet</param>
 		public static void initialize(int secondsTimeout) {
 			m_secondsTimeout = secondsTimeout;
+			TDVNet.PacketConnection.PartialPacketSeconds = Math.Max(20, secondsTimeout);
 		}
 		/* Returns a valid commandstring
 		 * to the caller, in the format cmd:command|arg1&arg2&...&argN

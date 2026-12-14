@@ -59,7 +59,7 @@ namespace TDVServer
   makeadmin <name>             Make a registered player an admin. Saved, so it lasts after restarts.
   removeadmin <name>           Take away admin.
   restart <minutes>            Restart after a countdown (0 cancels). Needs the system service to start it again.
-  options                      Change the connection timeout.
+  options                      Change how long a half-sent packet may take (not an idle timeout).
   shutdown                     Shut down after a five minute warning.
   exit                         Shut down now.
   help                         This list.";

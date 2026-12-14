@@ -100,6 +100,90 @@ static class Program
 		return p;
 	}
 
+	static PacketConnection waitForServerSide(EchoServer server, PacketConnection previous)
+	{
+		for (int i = 0; i < 100; i++) {
+			PacketConnection p = server.last;
+			if (p != null && p != previous)
+				return p;
+			Thread.Sleep(20);
+		}
+		return null;
+	}
+
+	/// <summary>
+	/// Idle players: keep-alives keep a quiet connection open, the server answers them, a connection whose keep-alives
+	/// stop is closed, and older games and servers that never send them are left alone.
+	/// </summary>
+	static void keepAliveTests(X509Certificate2 cert, String dir)
+	{
+		PacketConnection.KeepAliveSeconds = 1;
+		PacketConnection.SilenceSeconds = 3;
+		try {
+			ConnectionSecurity security;
+			using (EchoServer server = new EchoServer(cert)) {
+				PacketConnection previous = server.last;
+				PacketConnection p = connect(server.Port, new KnownServers(Path.Combine(dir, "keepalive.txt")), out security);
+				p.StartKeepAlives();
+				p.StartKeepAlives(); // A second call does nothing.
+				PacketConnection serverSide = waitForServerSide(server, previous);
+				Thread.Sleep(5000); // Longer than SilenceSeconds, with nothing but keep-alives.
+				check("An idle game sending keep-alives stays connected", p.IsOpen && serverSide != null && serverSide.IsOpen);
+				check("The server notices the keep-alives and answers them", serverSide != null && serverSide.PeerSendsKeepAlives && p.PeerSendsKeepAlives);
+				check("Keep-alives never show up as packets", p.TryReceive() == null);
+				p.Send(frame("still here"));
+				check("and packets still go both ways after an idle spell", text(p.Receive(5000)) == "echo still here");
+				p.Close();
+			}
+
+			using (EchoServer server = new EchoServer(cert)) {
+				// A game that sent keep-alives and then vanished without closing (a phone losing signal, a router reboot).
+				PacketConnection previous = server.last;
+				TcpClient raw = dial(server.Port);
+				NetworkStream s = raw.GetStream();
+				s.Write(frame("login"));
+				PacketConnection serverSide = waitForServerSide(server, previous);
+				s.Write(new byte[4]); // One keep-alive, then silence.
+				Thread.Sleep(1000);
+				check("The server sees a keep-alive from a plain connection", serverSide != null && serverSide.PeerSendsKeepAlives);
+				Thread.Sleep(4000);
+				check("A connection whose keep-alives stop is closed as dead", serverSide != null && !serverSide.IsOpen
+					&& serverSide.CloseReason != null && serverSide.CloseReason.Contains("keep-alive"), serverSide?.CloseReason ?? "");
+				raw.Close();
+
+				// An older game that never sends keep-alives is never timed out for being idle.
+				previous = serverSide;
+				raw = dial(server.Port);
+				s = raw.GetStream();
+				s.Write(frame("old"));
+				serverSide = waitForServerSide(server, previous);
+				Thread.Sleep(5000);
+				check("An older game that sends no keep-alives isn't dropped for being idle", serverSide != null && serverSide.IsOpen && !serverSide.PeerSendsKeepAlives);
+				raw.Close();
+			}
+
+			// The game's side: a server that answered keep-alives and then went silent is noticed.
+			TcpListener silent = new TcpListener(IPAddress.Loopback, 0);
+			silent.Start();
+			try {
+				TcpClient c = dial(((IPEndPoint)silent.LocalEndpoint).Port);
+				TcpClient serverEnd = silent.AcceptTcpClient();
+				PacketConnection game = PacketConnection.AttachPlain(c);
+				serverEnd.GetStream().Write(new byte[4]); // One answer, then nothing (no close).
+				Thread.Sleep(5000);
+				check("The game notices a server that stopped answering", !game.IsOpen, game.CloseReason ?? "");
+				serverEnd.Close();
+			}
+			finally {
+				silent.Stop();
+			}
+		}
+		finally {
+			PacketConnection.KeepAliveSeconds = 30;
+			PacketConnection.SilenceSeconds = 120;
+		}
+	}
+
 	static int Main()
 	{
 		String dir = Path.Combine(Path.GetTempPath(), "tdv-net-tests-" + Guid.NewGuid().ToString("N"));
@@ -211,6 +295,8 @@ static class Program
 				}
 				check("and the other side sees the connection close", closedSeen && !p.IsOpen);
 			}
+
+			keepAliveTests(cert, dir);
 		}
 		finally {
 			try {

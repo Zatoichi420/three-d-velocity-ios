@@ -95,7 +95,12 @@ namespace TDVServer
 		/// </summary>
 		scoringModes = 1 << 20,
 		/// <summary>Pilots can fly strike missions together (GameType coopStrike, cmd_strikeMissions..cmd_removeStrikeMission).</summary>
-		coopStrike = 1 << 21
+		coopStrike = 1 << 21,
+		/// <summary>
+		/// This server skips and answers keep-alives (empty packets, see PacketConnection.StartKeepAlives), so the game
+		/// may send them to keep an idle connection open.
+		/// </summary>
+		keepAlive = 1 << 23
 	}
 
 	[Flags]
@@ -871,7 +876,7 @@ namespace TDVServer
 				String loggedOnMessage = callSign + " has logged on.";
 				queueAction(() => sendChatMessage(null, loggedOnMessage, MessageType.enterRoom, true));
 				String serverTag = Guid.NewGuid().ToString();
-				LoginMessages responses = LoginMessages.serverAssignedTag | LoginMessages.realisticFlight | LoginMessages.statsAndAdmin | LoginMessages.changePassword | LoginMessages.messaging | LoginMessages.jetTypes | LoginMessages.racing | LoginMessages.jetUnlocks | LoginMessages.scoringModes | LoginMessages.coopStrike;
+				LoginMessages responses = LoginMessages.serverAssignedTag | LoginMessages.realisticFlight | LoginMessages.statsAndAdmin | LoginMessages.changePassword | LoginMessages.messaging | LoginMessages.jetTypes | LoginMessages.racing | LoginMessages.jetUnlocks | LoginMessages.scoringModes | LoginMessages.coopStrike | LoginMessages.keepAlive;
 				if (admin)
 					responses |= LoginMessages.admin;
 				if (outcome == LoginOutcome.guest)
@@ -1393,6 +1398,9 @@ namespace TDVServer
 			if (p == null)
 				return;
 			String name = p.name;
+			PacketConnection connection = PacketConnection.For(p.client);
+			if (connection != null && connection.CloseReason != null)
+				output(LoggingLevels.info, name + "'s connection closed: " + connection.CloseReason);
 			closeQuietly(p.client);
 			VoiceRelay.Unregister(p);
 			try {

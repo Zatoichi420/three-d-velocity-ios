@@ -149,7 +149,9 @@ namespace TDV
 			/// <summary>Hosts pick how a death match is scored, and shot-down pilots can come back (see OnlineRules).</summary>
 			scoringModes = 1 << 20,
 			/// <summary>Pilots can fly strike missions together (see StrikeMission, Options.Modes.onlineStrike).</summary>
-			coopStrike = 1 << 21
+			coopStrike = 1 << 21,
+			/// <summary>The server skips and answers keep-alives, so the game sends one every 30 seconds while connected.</summary>
+			keepAlive = 1 << 23
 		}
 
 		/// <summary>True if the server decides which jets each player may fly, and hosts can choose "same jet for everyone".</summary>
@@ -436,6 +438,11 @@ namespace TDV
 					client.Close();
 					return false;
 				}
+				// Keep the connection open while the player sits idle (reading the welcome message, in the lobby,
+				// a chat room or a quiet game), so routers and mobile networks don't drop it. The server answers each
+				// one, so a server that has gone away is noticed within a couple of minutes too.
+				if ((resp & LoginMessages.keepAlive) == LoginMessages.keepAlive)
+					TDVNet.PacketConnection.For(client)?.StartKeepAlives();
 				if ((resp & LoginMessages.serverAssignedTag) == LoginMessages.serverAssignedTag)
 				{
 					System.Diagnostics.Trace.WriteLine("Server sent tag: " + serverTag);
