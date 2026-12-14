@@ -778,14 +778,23 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 					menuNotifier.Set();
 					return;
 				}
-				SapiSpeech.speak("Enter your call sign. This is how you'll be known on the server.", SapiSpeech.SpeakFlag.interruptable);
+				List<String> savedCallSigns = SavedServers.callSignsFor(ip);
+				SapiSpeech.speak("Enter your call sign. This is how you'll be known on the server."
+					+ (savedCallSigns.Count > 1 ? " Call signs you've used here, each with its password saved: " + String.Join(", ", savedCallSigns) + "." : ""),
+					SapiSpeech.SpeakFlag.interruptable);
 				String callSign = Common.mainGUI.receiveInput(SavedServers.callSignFor(ip), false, "Call sign").Trim();
 				if (callSign.Equals("")) {
 					menuNotifier.Set();
 					return;
 				}
-				SapiSpeech.speak("Enter your password. If your call sign isn't registered on this server yet, this registers it and saves your stats. Leave it blank to play as a guest. Don't use a password you use anywhere else.", SapiSpeech.SpeakFlag.interruptable);
-				String password = Common.mainGUI.receiveInput(SavedServers.passwordFor(ip), true, "Password") ?? "";
+				String savedPassword = SavedServers.passwordFor(ip, callSign);
+				// With a saved password the player is logging on to their account, so don't talk about registering:
+				// that read as if a new account was being made each time.
+				SapiSpeech.speak(savedPassword.Length > 0
+					? "Your saved password for " + callSign + " is filled in. Press Enter to log on."
+					: "Enter your password. If your call sign isn't registered on this server yet, this registers it and saves your stats. Leave it blank to play as a guest. Don't use a password you use anywhere else.",
+					SapiSpeech.SpeakFlag.interruptable);
+				String password = Common.mainGUI.receiveInput(savedPassword, true, "Password") ?? "";
 				if (Common.mainGUI.inputCanceled) {
 					// ESCAPE goes back to the menu. Pressing ENTER on a blank password still plays as a guest.
 					menuNotifier.Set();
