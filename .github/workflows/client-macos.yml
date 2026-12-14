@@ -92,10 +92,11 @@ jobs:
 
   mac:
     name: ${{ matrix.rid }}
-    # Both apps are built on an Intel Mac runner: GitHub's Apple Silicon runners are often
-    # unavailable, and .NET cross-builds the Apple Silicon app fine. Switch back to macos-15
-    # (Apple Silicon) once those are easy to get, and launch-check osx-arm64 there instead.
-    runs-on: macos-15-intel
+    # Both apps are built on one kind of Mac runner; .NET cross-builds the other architecture fine.
+    # Dec 2026: GitHub's Intel Mac runners (macos-15-intel) stopped being handed out for hours, so
+    # this moved to Apple Silicon (macos-15). If those become hard to get, switch back to
+    # macos-15-intel and launch-check osx-x64 instead.
+    runs-on: macos-15
     strategy:
       fail-fast: false
       matrix:
@@ -142,10 +143,10 @@ jobs:
           ls -l "$app/Contents/MacOS/tdv"
           codesign -dv "$app" 2>&1
 
-      # The Intel app can be started here. It is opened through Finder's route (LaunchServices, with
+      # The Apple Silicon app can be started here. It is opened through Finder's route (LaunchServices, with
       # `open`), not by running the program directly, so problems with the app bundle itself show up.
       - name: Launch check
-        if: matrix.rid == 'osx-x64'
+        if: matrix.rid == 'osx-arm64'
         run: .github/scripts/mac-launch-check.sh "out/$NAME/Three-D Velocity.app"
 
       # ditto keeps the app's symlinks, permissions and signature intact, unlike plain zip.
