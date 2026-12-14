@@ -33,5 +33,29 @@ static class SavedLoginTests
 		// Survives being written to servers.json and read back.
 		SavedServer back = JsonSerializer.Deserialize<List<SavedServer>>(JsonSerializer.Serialize(new List<SavedServer> { s }))[0];
 		check("Saved logins: both passwords survive saving servers.json", true, back.PasswordFor("Cory") == "newpass" && back.PasswordFor("Pilot") == "playerpass");
+
+		// Server names: a server saved under its address takes the name it gives itself; a player's own name stays.
+		SavedServer byAddress = new SavedServer { Name = "vps.example", Address = "vps.example" };
+		byAddress.ApplyServerName("The Dark Inversion Server");
+		check("Server names: a server saved by its address takes its own name", true, byAddress.Name == "The Dark Inversion Server");
+		byAddress.ApplyServerName("Dark Inversion Two");
+		check("Server names: a new name from the server replaces the old one", true, byAddress.Name == "Dark Inversion Two");
+		byAddress.Name = "My server";
+		byAddress.ApplyServerName("Dark Inversion Three");
+		check("Server names: a name the player chose is kept", true, byAddress.Name == "My server" && byAddress.ServerName == "Dark Inversion Three");
+		byAddress.ApplyServerName(null);
+		check("Server names: an older server that gives no name changes nothing", true, byAddress.Name == "My server");
+
+		// The built-in server is always offered, once.
+		int savedCount;
+		List<SavedServer> fresh = SavedServer.WithBuiltIn(new List<SavedServer>(), out savedCount);
+		check("Built-in server: a new player has tdvserver.duckdns.org to join", true, savedCount == 0 && fresh.Count == 1 && fresh[0].Address == "tdvserver.duckdns.org");
+		List<SavedServer> withSaved = SavedServer.WithBuiltIn(new List<SavedServer> { s }, out savedCount);
+		check("Built-in server: listed after the saved servers", true, savedCount == 1 && withSaved.Count == 2 && withSaved[1].Address == "tdvserver.duckdns.org");
+		SavedServer builtInSaved = new SavedServer { Name = "Dark Inversion Server", Address = "TDVServer.duckdns.org" };
+		List<SavedServer> once = SavedServer.WithBuiltIn(new List<SavedServer> { builtInSaved }, out savedCount);
+		check("Built-in server: not listed twice once it's saved", true, savedCount == 1 && once.Count == 1);
+		builtInSaved.ApplyServerName("The Dark Inversion Server");
+		check("Built-in server: takes the server's own name", true, builtInSaved.Name == "The Dark Inversion Server");
 	}
 }

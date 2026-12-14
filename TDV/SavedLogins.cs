@@ -9,6 +9,8 @@
 * player with more than one account on a server (for example an admin account and a normal one) has all of
 * them remembered. Before, only the last call sign and password were kept, so the other account's password
 * was forgotten. Kept apart from SavedServers.cs, which needs the game's menus, so the tests can use it.
+* Changes (2026, server names): a saved server takes the name the server gives itself, unless the player renamed
+* it; and the game comes with a built-in server, so there is always at least one to join.
 */
 using System;
 using System.Collections.Generic;
@@ -25,8 +27,56 @@ namespace TDV
 
 	public sealed class SavedServer
 	{
+		/// <summary>
+		/// Servers the game always offers, even to a brand new player. The name is used until the server says its own.
+		/// </summary>
+		public static readonly SavedServer[] BuiltIn = {
+			new SavedServer { Name = "Dark Inversion Server", Address = "tdvserver.duckdns.org" }
+		};
+
 		public String Name { get; set; }
 		public String Address { get; set; }
+		/// <summary>The name the server last gave itself (its server-name setting), if it gives one.</summary>
+		public String ServerName { get; set; }
+
+		/// <summary>
+		/// The saved servers followed by the built-in ones that aren't saved yet. A built-in server that has been
+		/// connected to is saved like any other, so it isn't listed twice.
+		/// </summary>
+		public static List<SavedServer> WithBuiltIn(IEnumerable<SavedServer> saved, out int savedCount)
+		{
+			List<SavedServer> result = saved.ToList();
+			savedCount = result.Count;
+			foreach (SavedServer b in BuiltIn) {
+				if (!result.Any(s => String.Equals(s.Address?.Trim(), b.Address, StringComparison.OrdinalIgnoreCase)))
+					result.Add(new SavedServer { Name = b.Name, Address = b.Address });
+			}
+			return result;
+		}
+
+		/// <summary>The name this server had built in, or null if it isn't a built-in server.</summary>
+		private String builtInName()
+		{
+			return BuiltIn.FirstOrDefault(b => String.Equals(b.Address, Address?.Trim(), StringComparison.OrdinalIgnoreCase))?.Name;
+		}
+
+		/// <summary>
+		/// Takes the name the server gave itself, unless the player has named this server themselves (a name other
+		/// than its address, the built-in name, or the name the server gave last time).
+		/// </summary>
+		public void ApplyServerName(String serverName)
+		{
+			if (String.IsNullOrWhiteSpace(serverName))
+				return;
+			serverName = serverName.Trim();
+			bool playerNamed = !String.IsNullOrWhiteSpace(Name)
+				&& !String.Equals(Name, Address, StringComparison.OrdinalIgnoreCase)
+				&& !String.Equals(Name, ServerName, StringComparison.Ordinal)
+				&& !String.Equals(Name, builtInName(), StringComparison.Ordinal);
+			if (!playerNamed)
+				Name = serverName;
+			ServerName = serverName;
+		}
 		/// <summary>The call sign last used on this server.</summary>
 		public String CallSign { get; set; }
 		/// <summary>The password last used on this server (with CallSign). Kept so older saves still work.</summary>

@@ -21,6 +21,7 @@ import time
 WINDOWS = os.name == "nt"
 EXTRA_ARGS = ["--interactive", "true"] if WINDOWS else []
 STDIN = subprocess.PIPE if WINDOWS else subprocess.DEVNULL
+SERVER_NAME = "The Dark Inversion Server"
 
 
 def stop_server(proc):
@@ -78,7 +79,7 @@ def main():
     motd = "smoke test"
     proc = subprocess.Popen(
         [binary, "--ports", str(port), "--bind", "127.0.0.1", "--log", "info,error"] + EXTRA_ARGS,
-        env={**os.environ, "TDV_DATA_DIR": data_dir, "TDV_MOTD": motd},
+        env={**os.environ, "TDV_DATA_DIR": data_dir, "TDV_MOTD": motd, "TDV_SERVER_NAME": SERVER_NAME},
         stdin=STDIN, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     try:
         deadline = time.time() + 30
@@ -124,6 +125,19 @@ def main():
                 recv_exact(sock, size)
             assert answered, "the server did not answer a keep-alive"
             print("Keep-alive answered")
+
+            # LoginMessages.serverName: the name comes last (after the voice token when voice chat is on).
+            assert flags & (1 << 24), "serverName flag missing (flags=%d)" % flags
+            pos = 4
+            _, pos = read_dotnet_string(body, pos)  # tag
+            _, pos = read_dotnet_string(body, pos)  # message of the day
+            if flags & 2048:
+                _, pos = read_dotnet_string(body, pos)  # account note
+            if flags & 256:
+                pos += 8  # voice token
+            name, _ = read_dotnet_string(body, pos)
+            assert name == SERVER_NAME, "unexpected server name %r" % name
+            print("Server name: %r" % name)
 
         # A game from before protocol 2 sends only its call sign and must be told to update.
         with socket.create_connection(("127.0.0.1", port), timeout=10) as old:

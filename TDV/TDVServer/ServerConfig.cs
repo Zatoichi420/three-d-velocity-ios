@@ -39,6 +39,10 @@ namespace TDVServer
 		public bool? Interactive { get; private set; }
 		/// <summary>Null means "not set here"; the saved settings file value is kept.</summary>
 		public string MessageOfTheDay { get; private set; }
+		/// <summary>The default name players hear when no server-name is set.</summary>
+		public const string DefaultServerName = "Three-D Velocity server";
+		/// <summary>The name players hear when they log on and see in their saved servers list.</summary>
+		public string ServerName { get; private set; } = DefaultServerName;
 		/// <summary>Null means "not set here"; the saved settings file value is kept.</summary>
 		public int? TimeoutSeconds { get; private set; }
 		public string ConfigFile { get; private set; }
@@ -85,6 +89,7 @@ namespace TDVServer
 			{ "TDV_LOG_TO_FILE", "log-to-file" },
 			{ "TDV_INTERACTIVE", "interactive" },
 			{ "TDV_MOTD", "motd" },
+			{ "TDV_SERVER_NAME", "server-name" },
 			{ "TDV_TIMEOUT", "timeout" },
 			{ "TDV_ADMINS", "admins" },
 			{ "TDV_ALLOW_GUESTS", "allow-guests" },
@@ -120,6 +125,8 @@ Options (each can also be set as TDV_<NAME> environment variable or name=value l
   --interactive <bool>     Read admin commands from stdin. Default: auto (only when stdin is a terminal).
   --non-interactive        Same as --interactive false.
   --motd <text>            Message of the day sent to players on login.
+  --server-name <text>     The server's name, spoken to players when they log on and shown in their
+                           saved servers. Default: Three-D Velocity server.
   --timeout <seconds>      Seconds the rest of a half-sent packet may take to arrive (at least 20 is used).
                            Idle players are never timed out; they stay connected.
   --admins <list>          Comma-separated call signs that are admins once registered.
@@ -322,6 +329,12 @@ The server shuts down cleanly on SIGTERM or SIGINT.";
 						break;
 					case "motd":
 						MessageOfTheDay = value;
+						break;
+					case "server-name":
+						string trimmed = (value ?? "").Trim();
+						if (trimmed.Length > 60)
+							throw new FormatException("must be 60 characters or fewer");
+						ServerName = trimmed.Length == 0 ? DefaultServerName : trimmed;
 						break;
 					case "timeout":
 						int seconds = int.Parse(value, NumberStyles.Integer, CultureInfo.InvariantCulture);

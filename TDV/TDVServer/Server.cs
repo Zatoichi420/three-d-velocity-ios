@@ -100,7 +100,9 @@ namespace TDVServer
 		/// This server skips and answers keep-alives (empty packets, see PacketConnection.StartKeepAlives), so the game
 		/// may send them to keep an idle connection open.
 		/// </summary>
-		keepAlive = 1 << 23
+		keepAlive = 1 << 23,
+		/// <summary>The server's name (server-name in its config) follows everything else in the login response.</summary>
+		serverName = 1 << 24
 	}
 
 	[Flags]
@@ -645,6 +647,8 @@ namespace TDVServer
 			foreach (String pending in Accounts.PendingConfigAdmins)
 				output(LoggingLevels.indiscriminate, "Note: " + pending + " is in the admins option but isn't registered, so isn't an admin. "
 					+ "Log on as " + pending + " with a password to register it, then type makeadmin " + pending + " here (or restart the server).");
+			output(LoggingLevels.indiscriminate, "Server name: " + config.ServerName
+				+ (config.ServerName == ServerConfig.DefaultServerName ? " (the default; set server-name in the config to change it)." : "."));
 			bool settingsChanged = false;
 			if (config.MessageOfTheDay != null) {
 				setMessage(config.MessageOfTheDay);
@@ -876,7 +880,7 @@ namespace TDVServer
 				String loggedOnMessage = callSign + " has logged on.";
 				queueAction(() => sendChatMessage(null, loggedOnMessage, MessageType.enterRoom, true));
 				String serverTag = Guid.NewGuid().ToString();
-				LoginMessages responses = LoginMessages.serverAssignedTag | LoginMessages.realisticFlight | LoginMessages.statsAndAdmin | LoginMessages.changePassword | LoginMessages.messaging | LoginMessages.jetTypes | LoginMessages.racing | LoginMessages.jetUnlocks | LoginMessages.scoringModes | LoginMessages.coopStrike | LoginMessages.keepAlive;
+				LoginMessages responses = LoginMessages.serverAssignedTag | LoginMessages.realisticFlight | LoginMessages.statsAndAdmin | LoginMessages.changePassword | LoginMessages.messaging | LoginMessages.jetTypes | LoginMessages.racing | LoginMessages.jetUnlocks | LoginMessages.scoringModes | LoginMessages.coopStrike | LoginMessages.keepAlive | LoginMessages.serverName;
 				if (admin)
 					responses |= LoginMessages.admin;
 				if (outcome == LoginOutcome.guest)
@@ -2309,6 +2313,9 @@ namespace TDVServer
 					writer.Write(accountNote ?? "");
 				if ((l & LoginMessages.voiceChat) == LoginMessages.voiceChat)
 					writer.Write(voiceToken);
+				// Last, so older games that don't know about it simply don't read it.
+				if ((l & LoginMessages.serverName) == LoginMessages.serverName)
+					writer.Write(config.ServerName);
 				writer.Flush();
 				MemoryStream body = (MemoryStream)writer.BaseStream;
 				// Written synchronously (not with sendData's BeginWrite) so a refused player hears why before we close.
