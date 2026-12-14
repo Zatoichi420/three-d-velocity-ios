@@ -9,6 +9,7 @@
 * Changes (2026): admins can list, add (permanent) and remove chat rooms.
 * Changes (2026, online racing): cmd_raceTracks, and admins add and remove race tracks (cmd_addRaceTrack, cmd_removeRaceTrack).
 * Changes (2026, co-op strike): cmd_strikeMissions, and admins add and remove strike missions (cmd_addStrikeMission, cmd_removeStrikeMission).
+* Changes (2026): admins can list registered accounts and delete one (not their own or another admin's).
 */
 using System;
 using System.Collections.Generic;
@@ -34,7 +35,9 @@ namespace TDVServer
 		resetPassword = 8, // string call sign
 		listRooms = 9,     // -> pairs of (room id, description)
 		addRoom = 10,      // string name, string password ("" for an open room)
-		removeRoom = 11    // string room id
+		removeRoom = 11,   // string room id
+		listAccounts = 12, // -> pairs of (call sign, description)
+		deleteAccount = 13 // string call sign
 	}
 
 	/// <summary>
@@ -232,6 +235,7 @@ namespace TDVServer
 				case AdminAction.setMessageOfTheDay:
 				case AdminAction.resetPassword:
 				case AdminAction.removeRoom:
+				case AdminAction.deleteAccount:
 					text = args.ReadString();
 					break;
 				case AdminAction.addRoom:
@@ -359,6 +363,37 @@ namespace TDVServer
 						bool removed = false;
 						string message = Server.withLobby(() => Server.removeRoom(text, admin.name, out removed), LobbyBusy);
 						answer(admin, removed, message);
+						break;
+					}
+
+				case AdminAction.listAccounts:
+					answer(admin, true, "", Accounts.ListAccounts());
+					break;
+
+				case AdminAction.deleteAccount: {
+						PlayerRecord rec = Accounts.Find(text);
+						if (rec == null) {
+							answer(admin, false, "There is no registered player called " + text.Trim() + ".");
+							break;
+						}
+						if (String.Equals(rec.Name, admin.name, StringComparison.OrdinalIgnoreCase)) {
+							answer(admin, false, "You can't delete your own account from the game.");
+							break;
+						}
+						if (Accounts.IsAdmin(rec)) {
+							answer(admin, false, rec.Name + " is an admin. Only the server window can delete an admin's account.");
+							break;
+						}
+						Player online = Server.findOnlineByName(rec.Name);
+						if (online != null)
+							online.kick("Your account on this server has been deleted by " + admin.name + ".");
+						string deleted = Accounts.DeleteAccount(rec.Name);
+						if (deleted == null) {
+							answer(admin, false, "That account has already been deleted.");
+							break;
+						}
+						Server.output(LoggingLevels.info, admin.name + " deleted the account " + deleted);
+						answer(admin, true, deleted + "'s account is deleted" + (online != null ? ", and they were disconnected." : "."));
 						break;
 					}
 

@@ -158,6 +158,55 @@ def main():
         server.type("bans", "Nobody is banned")
         mp.Player(port, "Bob", "newbobpw").sock.close()
 
+        print("Listing and deleting accounts from the game's admin menu")
+        ADMIN_LIST_ACCOUNTS, ADMIN_DELETE_ACCOUNT = 12, 13
+        server.type("makeadmin Alice", "Alice is now an admin")
+        alice = mp.Player(port, "Alice", "alicepw")
+        carol = mp.Player(port, "Carol", "carolpw")
+        dave = mp.Player(port, "Dave", "davepw")
+        dave.sock.close()
+        ok, _, pairs = acc.admin(alice, ADMIN_LIST_ACCOUNTS)
+        names = [k for k, _ in pairs]
+        assert ok and names == sorted(names, key=str.lower) and "Carol" in names and "Dave" in names, pairs
+        assert any(k == "Alice" and "admin" in v for k, v in pairs), pairs
+        ok, message, _ = acc.admin(alice, ADMIN_DELETE_ACCOUNT, mp.dotnet_string("Alice"))
+        assert not ok and "your own" in message, message
+        server.type("makeadmin Dave", "Dave is now an admin")
+        ok, message, _ = acc.admin(alice, ADMIN_DELETE_ACCOUNT, mp.dotnet_string("dave"))
+        assert not ok and "admin" in message, message
+        server.type("removeadmin Dave", "no longer an admin")
+        ok, message, _ = acc.admin(alice, ADMIN_DELETE_ACCOUNT, mp.dotnet_string("dave"))
+        assert ok and "Dave's account is deleted." in message, message
+        ok, message, _ = acc.admin(alice, ADMIN_DELETE_ACCOUNT, mp.dotnet_string("Carol"))
+        assert ok and "disconnected" in message, message
+        assert acc.wait_closed(carol), "Carol was not disconnected"
+        ok, message, _ = acc.admin(alice, ADMIN_DELETE_ACCOUNT, mp.dotnet_string("Nobody"))
+        assert not ok and "no registered player" in message, message
+        saved = [p["Name"] for p in json.load(open(os.path.join(data_dir, "players.json")))]
+        assert "Carol" not in saved and "Dave" not in saved and "Alice" in saved, saved
+        ok, message, _ = acc.admin(bob := mp.Player(port, "Bob", "newbobpw"), ADMIN_LIST_ACCOUNTS)
+        assert not ok and "Only admins" in message, "a player who isn't an admin listed accounts"
+        bob.sock.close()
+        alice.sock.close()
+        server.type("removeadmin Alice", "no longer an admin")
+
+        print("Listing and deleting accounts from the server window")
+        server.type("accounts", "3 registered accounts:")
+        server.type("accounts", "Top Gun, registered")
+        topgun = mp.Player(port, "Top Gun", "topgunpw")
+        server.type("deleteaccount top gun", "To go ahead, type: deleteaccount Top Gun yes")
+        assert any(p["Name"] == "Top Gun" for p in json.load(open(os.path.join(data_dir, "players.json")))), "deleted without confirming"
+        server.type("deleteaccount top gun yes", "Top Gun's account is deleted, and they were disconnected.")
+        assert acc.wait_closed(topgun), "Top Gun was not disconnected"
+        saved = [p["Name"] for p in json.load(open(os.path.join(data_dir, "players.json")))]
+        assert "Top Gun" not in saved and "Alice" in saved, saved
+        server.type("deleteaccount Nobody yes", "no registered player called Nobody")
+        server.type("accounts", "2 registered accounts:")
+        # The call sign is free again: registering it makes a new account.
+        flags, message = acc.try_login(port, "Top Gun", "another1")
+        assert not flags & acc.REFUSED, (flags, message)
+        server.type("accounts", "3 registered accounts:")
+
         server.type("announce Maintenance at noon", "Announcement sent")
         server.type("restart", "Type how many minutes")
         server.type("fly away", "Unknown command fly away")

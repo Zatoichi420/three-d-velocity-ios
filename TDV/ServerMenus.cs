@@ -10,6 +10,7 @@
 * Changes (2026): "Chat rooms" in the admin menu lists, adds (permanent) and removes chat rooms.
 * Changes (2026, co-op strike): "Strike missions" in the admin menu adds the admin's own missions to the server and removes added ones.
 * Changes (2026, online racing): "Race tracks" in the admin menu adds the admin's own tracks to the server and removes added ones.
+* Changes (2026): "Player accounts" in the admin menu lists registered accounts and deletes one.
 */
 using System;
 using System.Collections.Generic;
@@ -33,7 +34,9 @@ namespace TDV
 		resetPassword = 8,
 		listRooms = 9,
 		addRoom = 10,
-		removeRoom = 11
+		removeRoom = 11,
+		listAccounts = 12,
+		deleteAccount = 13
 	}
 
 	public static class ServerMenus
@@ -200,6 +203,7 @@ namespace TDV
 				"Restart the server",
 				"Cancel a restart",
 				"Reset a player's password",
+				"Player accounts",
 				"Chat rooms"
 			};
 			if (Client.serverHasRacing)
@@ -211,7 +215,11 @@ namespace TDV
 				choice = Common.GenerateMenu("Server admin", items.ToArray(), choice, Common.getIncDecVol());
 				if (choice == -1 || Client.closed)
 					return;
-				int action = choice;
+				if (items[choice] == "Player accounts") {
+					manageAccounts();
+					continue;
+				}
+				int action = choice > items.IndexOf("Player accounts") ? choice - 1 : choice;
 				if (items[choice] == "Strike missions")
 					action = 10; // Race tracks may be missing from the list
 				switch (action) {
@@ -297,6 +305,31 @@ namespace TDV
 				sendAdmin(AdminAction.ban, players[who].Key, minutes, reason);
 			else
 				sendAdmin(AdminAction.kick, players[who].Key, reason);
+		}
+
+		/// <summary>
+		/// Lists the registered accounts. Choosing one offers to delete it, after asking to be sure.
+		/// </summary>
+		private static void manageAccounts()
+		{
+			while (!Client.closed) {
+				List<KeyValuePair<String, String>> accounts;
+				if (!sendAdmin(AdminAction.listAccounts, out accounts))
+					return; // An older server, or no answer; it has said why.
+				if (accounts.Count == 0) {
+					SapiSpeech.speak("Nobody has registered yet.", SapiSpeech.SpeakFlag.noInterrupt);
+					return;
+				}
+				int which = Common.GenerateMenu("Player accounts. " + accounts.Count + (accounts.Count == 1 ? " account." : " accounts.")
+					+ " Choose one to delete it.", accounts.ConvertAll(a => a.Value).ToArray());
+				if (which == -1)
+					return;
+				String name = accounts[which].Key;
+				int sure = Common.GenerateMenu("Delete " + name + "'s account, password and stats for good? If they're on, they're disconnected. Anyone can register the call sign again.",
+					new String[] { "No", "Yes, delete it" });
+				if (sure == 1)
+					sendAdmin(AdminAction.deleteAccount, name);
+			}
 		}
 
 		/// <summary>
