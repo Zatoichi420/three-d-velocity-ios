@@ -5,6 +5,7 @@
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Added in 2026: the spoken tutorial flight.
 * Changes (2026, training flight): lessons say the right speeds and split-S advice when flown with realistic flight.
+* Changes (2026, checkpoints): a crash offers to try the lesson again; the recorded training can start at a checkpoint; the landing lesson starts at 6,000 feet.
 */
 using System;
 using System.Collections.Generic;
@@ -71,8 +72,7 @@ namespace TDV
 			}
 			if (cause == Interaction.Cause.stalled || cause == Interaction.Cause.destroyedByImpact) {
 				if (cause == Interaction.Cause.stalled || currentStage != TrainingStages.land) {
-					endTutorial("You crashed. The tutorial is over for now. To try again, choose Tutorial and controls in the main menu, then carry on from lesson "
-						+ (tutorialLesson + 1) + ".", false);
+					endTutorial("You crashed.", false); // the main menu then offers to try this lesson again (TrainingCheckpoint)
 					return true;
 				}
 			}
@@ -297,20 +297,58 @@ namespace TDV
 			skippedLast = true;
 			tutorialLesson = lesson == 0 || lesson == 4 ? lesson - 1 : -1;
 			if (lesson >= 2 && isOnRunway) {
-				speed = 450;
-				takeOff();
-				startAtHeight(12000f);
-				virtualNoseAngle = 0;
-				bankAngle = 0;
-				throttlePosition = Math.Max(minThrottlePosition, Math.Min(maxThrottlePosition, 7));
-				playAlarms = true;
+				float height = airStartForLesson(lesson);
 				// A controller's throttle is wherever the player left it, so ask for some throttle before anything else.
-				airStartNote = "You're flying at 12,000 feet. " + (DXInput.isJSEnabled() ? "First, set your throttle to about halfway with {throttleUp}, so you don't stall. " : "");
+				airStartNote = "You're flying at " + height.ToString("#,0") + " feet. " + (DXInput.isJSEnabled() ? "First, set your throttle to about halfway with {throttleUp}, so you don't stall. " : "");
 			}
 			if (lesson == 4)
 				startSteps(navigationSteps(), 4);
 			if (announce && lesson != 4)
 				SapiSpeech.purge();
+		}
+
+		/// <summary>
+		/// Puts the jet in the air for a lesson that doesn't start on the runway. Returns the height in feet.
+		/// </summary>
+		private float airStartForLesson(int lesson)
+		{
+			float height = TrainingCheckpoint.startHeight(lesson);
+			speed = 450;
+			takeOff();
+			startAtHeight(height);
+			virtualNoseAngle = 0;
+			bankAngle = 0;
+			throttlePosition = Math.Max(minThrottlePosition, Math.Min(maxThrottlePosition, 7));
+			playAlarms = true;
+			return height;
+		}
+
+		/// <summary>
+		/// The recorded training, started again from a checkpoint after a crash (TrainingCheckpoint): goes straight to
+		/// that part of the flight, in the air. The recorded instructions for its first stage play as usual.
+		/// </summary>
+		private void startTrainingAtCheckpoint(int lesson)
+		{
+			if (lesson <= 0 || lesson >= lessonStartStage.Length || !isOnRunway)
+				return;
+			currentStage = lessonStartStage[lesson];
+			saidInstructions = false;
+			completedTrainingStage = false;
+			incorrectCommand = false;
+			lastStatusCommand = Status.none;
+			if (lesson >= 2)
+				airStartForLesson(lesson);
+		}
+
+		/// <summary>
+		/// The lesson to come back to if the player crashes now: the lesson being taught, or for the recorded
+		/// training (which has no lessons) the one its current stage belongs to.
+		/// </summary>
+		private int crashLesson()
+		{
+			if (TutorialSession.active)
+				return Math.Max(0, tutorialLesson);
+			return lessonOf(currentStage);
 		}
 
 		/// <summary>
@@ -623,7 +661,7 @@ namespace TDV
 				case TrainingStages.goodLanding:
 					return "You've landed. That's the end of the tutorial, and you're ready to fly. Try death match mode for a real fight, or play online.";
 				case TrainingStages.badLanding:
-					return "That landing was too hard. Remember: gear down, speed at " + (Options.useRealisticFlight ? "250" : "400") + " or less, and a gentle descent. You can try the landing lesson again from the Tutorial menu.";
+					return "That landing was too hard. Remember: gear down, speed at " + (Options.useRealisticFlight ? "250" : "400") + " or less, and a gentle descent. You can try the landing again straight away.";
 			}
 			return null;
 		}

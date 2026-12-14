@@ -3,7 +3,8 @@
   <!--
     Checks the spoken tutorial's pure parts: key and key-combination names (TDV/Tutorial/KeyNames.cs),
     filling lesson text with the player's controls, the stuck-hint timing, and the compass sums for the
-    turn-toward-the-sound exercise (TDV/Tutorial/TutorialText.cs).
+    turn-toward-the-sound exercise (TDV/Tutorial/TutorialText.cs), and the checkpoints after a crash
+    (TDV/Tutorial/CheckpointRules.cs).
     Run: dotnet run -c Release      Exits with 1 if anything fails.
   -->
   <PropertyGroup>
@@ -18,6 +19,7 @@
     <Compile Include="..\..\shared\BPCSharedComponent\Key.cs" Link="Key.cs" />
     <Compile Include="..\..\TDV\Tutorial\KeyNames.cs" Link="KeyNames.cs" />
     <Compile Include="..\..\TDV\Tutorial\TutorialText.cs" Link="TutorialText.cs" />
+    <Compile Include="..\..\TDV\Tutorial\CheckpointRules.cs" Link="CheckpointRules.cs" />
   </ItemGroup>
 
 </Project>

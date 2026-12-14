@@ -270,8 +270,11 @@ namespace TDV
 				() => new string[] { "Start a new game", "Load a saved game", "Mode selection", "Test speakers", "Settings", "Tutorial and controls", "Race track editor", "Sound description", "Choose your jet", "Exit" }, Options.menuVoiceMode);
 				bool exitMenu = false;
 				int index = 0;
+				// Back from a crash in training or the tutorial: offer to try that part again.
+				if (TDV.Tutorial.TrainingCheckpoint.offerRetry())
+					exitMenu = true;
 				// Yes to the tutorial at first start goes straight into it.
-				if (TDV.Tutorial.TutorialSession.startRequested) {
+				if (!exitMenu && TDV.Tutorial.TutorialSession.startRequested) {
 					TDV.Tutorial.TutorialSession.startRequested = false;
 					if (chooseTrainingFlight()) {
 						TDV.Tutorial.TutorialSession.beginFlight();
