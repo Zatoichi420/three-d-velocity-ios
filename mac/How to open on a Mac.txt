@@ -32,15 +32,16 @@ not in Applications). The second one starts the game directly and prints any err
 
 Speech
 ------
-With VoiceOver on, the game speaks with VoiceOver's voice and speed, and waits for each line to
-finish, so long text such as jet descriptions isn't cut off. With VoiceOver off, it uses the
-system voice. Options > Speech > Speak with has these choices:
-  VoiceOver: always VoiceOver's voice and speed.
-  Auto detect: VoiceOver when it's on, otherwise the system voice (the default).
-  System voice: the Mac's text-to-speech voice, with the voice and speed chosen under
-    Options > Speech (or the ones in System Settings > Accessibility > Spoken Content).
-  VoiceOver announcements: the older way. Use it only if the VoiceOver choice is silent;
-    a long line can be cut off by the next one.
+The game speaks with Apple speech, the Mac's built-in speech engine. It waits for each line to
+finish, so long text such as jet descriptions isn't cut off. VoiceOver can stay on; the game
+doesn't need it, and macOS doesn't let a game use VoiceOver's own voice and speed.
+Options > Speech:
+  Speak with: Apple speech (the default), or two backups: System voice (the say command) and
+    VoiceOver announcements (a long line can be cut off by the next one).
+  Apple speech voice: any installed voice. Download more in System Settings > Accessibility >
+    Spoken Content > System voice > Manage voices.
+  Apple speech speed: 10 slower to 10 faster.
+When Speak with is System voice, these two items set the say command's voice and speed instead.
 
 Typing (names, server addresses, chat): when a text field opens, the game says what is already
 in it (or "blank"), then says each character as you type it.

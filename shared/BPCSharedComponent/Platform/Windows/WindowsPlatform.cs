@@ -57,8 +57,10 @@ namespace BPCSharedComponent.Platform.Windows
 			PlatformServices.Input = new DirectInputBackend();
 			PlatformServices.Audio = createAudio(audioSettings);
 			PlatformServices.Speech = new WindowsSpeech();
-			if (audioSettings != null)
+			if (audioSettings != null) {
 				PlatformServices.Speech.SetVoiceOptions(audioSettings.SpeechVoice, audioSettings.SpeechRate);
+				PlatformServices.Speech.SetEngineVoice(audioSettings.AppleVoice, audioSettings.SpeechRate);
+			}
 			PlatformServices.Desktop = new WinFormsDesktop();
 		}
 

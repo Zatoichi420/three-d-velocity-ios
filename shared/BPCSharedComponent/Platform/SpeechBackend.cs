@@ -73,6 +73,22 @@ namespace BPCSharedComponent.Platform
 		void SetVoiceOptions(string voice, int rate);
 
 		/// <summary>
+		/// True if screen reader speech is spoken by the platform's own speech engine, whose voice and speed the
+		/// game chooses (the Mac's "Apple speech"), rather than by a screen reader with its own settings.
+		/// </summary>
+		bool UsesEngineVoice { get; }
+
+		/// <summary>
+		/// The voices of that engine. Empty where there is none.
+		/// </summary>
+		EngineVoice[] ListEngineVoices();
+
+		/// <summary>
+		/// Sets the engine's voice (an <see cref="EngineVoice.Id"/>, or null for the default) and speed (-10 to 10, 0 = normal).
+		/// </summary>
+		void SetEngineVoice(string id, int rate);
+
+		/// <summary>
 		/// Lets the screen reader handle keys again (when the game loses the focus or quits).
 		/// </summary>
 		void EnableScreenReaderKeys();
@@ -84,13 +100,47 @@ namespace BPCSharedComponent.Platform
 	}
 
 	/// <summary>
+	/// A voice of the platform's speech engine.
+	/// </summary>
+	public struct EngineVoice
+	{
+		/// <summary>What the voice is saved as.</summary>
+		public string Id;
+		public string Name;
+		/// <summary>Language code, such as en-US.</summary>
+		public string Language;
+
+		public EngineVoice(string id, string name, string language)
+		{
+			Id = id;
+			Name = name;
+			Language = language;
+		}
+
+		/// <summary>As the voice menu says it: "Samantha, en-US", plus "enhanced" or "premium" for the better downloads.</summary>
+		public string SpokenName
+		{
+			get
+			{
+				string s = Name + (string.IsNullOrEmpty(Language) ? "" : ", " + Language);
+				string id = (Id ?? "").ToLowerInvariant();
+				if (id.Contains("premium"))
+					s += ", premium";
+				else if (id.Contains("enhanced"))
+					s += ", enhanced";
+				return s;
+			}
+		}
+	}
+
+	/// <summary>
 	/// How screen reader speech is sent on the Mac.
 	/// </summary>
 	public enum ScreenReaderOutput
 	{
-		/// <summary>The screen reader if it is running, otherwise the system voice.</summary>
+		/// <summary>The screen reader if it is running, otherwise the system voice. On the Mac, Apple speech.</summary>
 		AutoDetect,
-		/// <summary>Always the screen reader's own voice and speed, even if the screen reader is off.</summary>
+		/// <summary>Mac: Apple speech (the built-in speech engine). Elsewhere the same as AutoDetect.</summary>
 		ScreenReader,
 		/// <summary>Mac only: VoiceOver announcements, the way the game spoke before; they can be cut off.</summary>
 		Announcements

@@ -103,6 +103,21 @@ namespace BPCSharedComponent.Platform.Windows
 
 		public ScreenReaderOutput ScreenReaderOutput { get; set; }
 
+		// Screen readers here keep their own voice and speed.
+		public bool UsesEngineVoice
+		{
+			get { return false; }
+		}
+
+		public EngineVoice[] ListEngineVoices()
+		{
+			return new EngineVoice[0];
+		}
+
+		public void SetEngineVoice(string id, int rate)
+		{
+		}
+
 		public string[] ListVoices()
 		{
 			try {

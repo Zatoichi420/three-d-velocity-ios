@@ -55,10 +55,9 @@ namespace TDV
 			switch (p) {
 				case Platform.mac:
 					return new Choice[] {
-						new Choice("VoiceOver", SapiSpeech.SpeechSource.screenReader),
-						new Choice("Auto detect: VoiceOver when it's on, otherwise the system voice", SapiSpeech.SpeechSource.auto),
-						new Choice("System voice", SapiSpeech.SpeechSource.SAPI),
-						new Choice("VoiceOver announcements, the older way, which can be cut off", SapiSpeech.SpeechSource.announcements)
+						new Choice("Apple speech, the built-in speech engine, with its own voice and speed", SapiSpeech.SpeechSource.screenReader),
+						new Choice("System voice, the say command, a backup", SapiSpeech.SpeechSource.SAPI),
+						new Choice("VoiceOver announcements, a backup, which can cut long lines off", SapiSpeech.SpeechSource.announcements)
 					};
 				case Platform.linux:
 					return new Choice[] {
@@ -83,12 +82,31 @@ namespace TDV
 
 		public static string nameOf(SapiSpeech.SpeechSource source, Platform p)
 		{
+			source = asListed(source, p);
 			Choice[] choices = forPlatform(p);
 			foreach (Choice c in choices) {
 				if (c.source == source)
 					return c.name;
 			}
 			return source == SapiSpeech.SpeechSource.SAPI ? choices[0].name : "Auto detect";
+		}
+
+		/// <summary>
+		/// The choice a source is listed as: on the Mac, auto detect (the first-start default) is Apple speech.
+		/// </summary>
+		public static SapiSpeech.SpeechSource asListed(SapiSpeech.SpeechSource source, Platform p)
+		{
+			if (p == Platform.mac && (source == SapiSpeech.SpeechSource.auto || source == SapiSpeech.SpeechSource.notSet))
+				return SapiSpeech.SpeechSource.screenReader;
+			return source;
+		}
+
+		/// <summary>The position of a source in this computer's list, or 0.</summary>
+		public static int indexOf(SapiSpeech.SpeechSource source)
+		{
+			Platform p = current;
+			source = asListed(source, p);
+			return Math.Max(0, Array.FindIndex(forPlatform(p), c => c.source == source));
 		}
 
 		/// <summary>

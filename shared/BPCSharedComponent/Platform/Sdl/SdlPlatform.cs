@@ -113,8 +113,10 @@ namespace BPCSharedComponent.Platform.Sdl
 			PlatformServices.Input = new SdlInputBackend();
 			PlatformServices.Audio = new OpenAlBackend(audioSettings != null && audioSettings.Headphone3D, audioSettings?.OutputDevice);
 			PlatformServices.Speech = OperatingSystem.IsMacOS() ? new MacSpeech() : new LinuxSpeech();
-			if (audioSettings != null)
+			if (audioSettings != null) {
 				PlatformServices.Speech.SetVoiceOptions(audioSettings.SpeechVoice, audioSettings.SpeechRate);
+				PlatformServices.Speech.SetEngineVoice(audioSettings.AppleVoice, audioSettings.SpeechRate);
+			}
 			PlatformServices.Desktop = new SdlDesktop();
 		}
 

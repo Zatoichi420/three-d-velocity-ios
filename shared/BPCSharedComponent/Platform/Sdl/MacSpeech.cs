@@ -16,16 +16,15 @@ namespace BPCSharedComponent.Platform.Sdl
 	/// <summary>
 	/// Speech on macOS.
 	///
-	/// Screen reader speech (the "VoiceOver" and "Auto detect" choices) is spoken by Apple's speech synthesizer
-	/// (AVSpeechSynthesizer) set to use VoiceOver's own voice and speed. It used to go to VoiceOver as accessibility
-	/// announcements, but VoiceOver cuts an announcement off as soon as the next one arrives, and it can't say when
-	/// it has finished, so a long jet description or message of the day was cut in half by the menu item after it.
-	/// The synthesizer queues what it is given and says when it is done, as NVDA does on Windows. The old
-	/// announcements are still a choice ("VoiceOver announcements"), and are used if the synthesizer can't load.
+	/// The default ("Apple speech", also what "Auto detect" picks) is Apple's speech synthesizer
+	/// (AVSpeechSynthesizer), with the voice and speed chosen in Options > Speech. It runs inside the game, queues
+	/// what it is given and says when it has finished, as NVDA does on Windows, so long lines aren't cut off.
+	/// (VoiceOver itself can't be given text to read and asked when it's done; macOS ignores the request to use
+	/// VoiceOver's voice and speed, so the game has its own voice and speed settings.)
 	///
-	/// The text-to-speech voice ("System voice") is the built-in "say" command, with the voice and speed chosen
-	/// in the game's options, or the ones in System Settings > Accessibility > Spoken Content if none are chosen.
-	/// When VoiceOver is off, "Auto detect" uses the system voice so the game is never silent.
+	/// Backups: "VoiceOver announcements" sends text to VoiceOver as accessibility announcements, the way the game
+	/// first spoke on the Mac (a new announcement cuts off the one before), and is also used if the synthesizer
+	/// can't load. "System voice" is the built-in "say" command with its own voice and speed choice.
 	/// Linux uses LinuxSpeech instead; on other systems only the voice part of this class works, through spd-say.
 	/// </summary>
 	public sealed class MacSpeech : ISpeechBackend
@@ -59,8 +58,7 @@ namespace BPCSharedComponent.Platform.Sdl
 		{
 			if (isMac) {
 				bool voiceOverOn = VoiceOver.IsRunning();
-				bool wantScreenReader = ScreenReaderOutput == ScreenReaderOutput.ScreenReader || voiceOverOn;
-				if (wantScreenReader && ScreenReaderOutput != ScreenReaderOutput.Announcements) {
+				if (ScreenReaderOutput != ScreenReaderOutput.Announcements) {
 					if (interrupt)
 						StopVoice();
 					if (AppleSynthesizer.Speak(text, interrupt)) {
@@ -117,6 +115,21 @@ namespace BPCSharedComponent.Platform.Sdl
 		{
 			this.voiceName = string.IsNullOrEmpty(voiceName) ? null : voiceName;
 			voiceRate = rate;
+		}
+
+		public bool UsesEngineVoice
+		{
+			get { return isMac && ScreenReaderOutput != ScreenReaderOutput.Announcements; }
+		}
+
+		public EngineVoice[] ListEngineVoices()
+		{
+			return isMac ? AppleSynthesizer.ListVoices() : new EngineVoice[0];
+		}
+
+		public void SetEngineVoice(string id, int rate)
+		{
+			AppleSynthesizer.SetVoice(string.IsNullOrEmpty(id) ? null : id, rate);
 		}
 
 		/// <summary>
@@ -207,9 +220,9 @@ namespace BPCSharedComponent.Platform.Sdl
 		}
 
 		/// <summary>
-		/// Apple's speech synthesizer (AVSpeechSynthesizer in AVFoundation, macOS 11 and later), set with
-		/// prefersAssistiveTechnologySettings so it speaks with VoiceOver's voice and speed. Unlike a VoiceOver
-		/// announcement it queues what it's given, can be stopped, and says whether it is still speaking.
+		/// Apple's speech synthesizer (AVSpeechSynthesizer in AVFoundation), with the voice and speed chosen in the
+		/// game. Unlike a VoiceOver announcement it queues what it's given, can be stopped, and says whether it is
+		/// still speaking.
 		/// Called through the Objective-C runtime, from whichever game thread speaks, one call at a time.
 		/// </summary>
 		private static unsafe class AppleSynthesizer
@@ -226,13 +239,16 @@ namespace BPCSharedComponent.Platform.Sdl
 			[DllImport(objc, EntryPoint = "objc_msgSend")] private static extern byte sendBool(IntPtr receiver, IntPtr selector);
 			[DllImport(objc, EntryPoint = "objc_msgSend")] private static extern IntPtr sendPtr(IntPtr receiver, IntPtr selector, IntPtr arg);
 			[DllImport(objc, EntryPoint = "objc_msgSend")] private static extern byte sendBoolPtr(IntPtr receiver, IntPtr selector, IntPtr arg);
-			[DllImport(objc, EntryPoint = "objc_msgSend")] private static extern IntPtr sendByte(IntPtr receiver, IntPtr selector, byte arg);
 			[DllImport(objc, EntryPoint = "objc_msgSend")] private static extern byte sendLong(IntPtr receiver, IntPtr selector, long arg);
+			[DllImport(objc, EntryPoint = "objc_msgSend")] private static extern IntPtr sendIndex(IntPtr receiver, IntPtr selector, long arg);
+			[DllImport(objc, EntryPoint = "objc_msgSend")] private static extern long sendCount(IntPtr receiver, IntPtr selector);
+			[DllImport(objc, EntryPoint = "objc_msgSend")] private static extern IntPtr sendFloat(IntPtr receiver, IntPtr selector, float arg);
 
 			private static readonly object sync = new object();
 			private static bool loaded, failed;
 			private static IntPtr synthesizer;
-			private static bool canUseVoiceOverSettings;
+			private static string voiceId;
+			private static int rate;
 
 			private static bool load()
 			{
@@ -251,14 +267,9 @@ namespace BPCSharedComponent.Platform.Sdl
 						synthesizer = send(send(synthClass, sel_registerName("alloc")), sel_registerName("init"));
 						if (synthesizer == IntPtr.Zero)
 							throw new InvalidOperationException("AVSpeechSynthesizer could not be made");
-						IntPtr probe = sendPtr(utteranceClass, sel_registerName("speechUtteranceWithString:"), nsString("x"));
-						canUseVoiceOverSettings = probe != IntPtr.Zero
-							&& sendBoolPtr(probe, sel_registerName("respondsToSelector:"), sel_registerName("setPrefersAssistiveTechnologySettings:")) != 0;
 					} finally {
 						objc_autoreleasePoolPop(pool);
 					}
-					if (!canUseVoiceOverSettings)
-						Trace.WriteLine("This macOS can't give the speech synthesizer VoiceOver's settings (needs macOS 11).");
 					loaded = true;
 					return true;
 				} catch (Exception e) {
@@ -283,8 +294,13 @@ namespace BPCSharedComponent.Platform.Sdl
 						IntPtr utterance = sendPtr(objc_getClass("AVSpeechUtterance"), sel_registerName("speechUtteranceWithString:"), nsString(text));
 						if (utterance == IntPtr.Zero)
 							return false;
-						if (canUseVoiceOverSettings)
-							sendByte(utterance, sel_registerName("setPrefersAssistiveTechnologySettings:"), 1);
+						if (voiceId != null) {
+							IntPtr voice = sendPtr(objc_getClass("AVSpeechSynthesisVoice"), sel_registerName("voiceWithIdentifier:"), nsString(voiceId));
+							if (voice != IntPtr.Zero) // uninstalled since it was chosen: the default voice
+								sendPtr(utterance, sel_registerName("setVoice:"), voice);
+						}
+						if (rate != 0)
+							sendFloat(utterance, sel_registerName("setRate:"), VoiceLists.AppleRate(rate));
 						sendPtr(synthesizer, sel_registerName("speakUtterance:"), utterance);
 						return true;
 					} catch (Exception e) {
@@ -306,6 +322,50 @@ namespace BPCSharedComponent.Platform.Sdl
 						return sendBool(synthesizer, sel_registerName("isSpeaking")) != 0;
 					}
 				}
+			}
+
+			public static void SetVoice(string id, int newRate)
+			{
+				lock (sync) {
+					voiceId = id;
+					rate = newRate;
+				}
+			}
+
+			/// <summary>
+			/// The installed voices ([AVSpeechSynthesisVoice speechVoices]): voices in the computer's language first.
+			/// </summary>
+			public static EngineVoice[] ListVoices()
+			{
+				var list = new System.Collections.Generic.List<EngineVoice>();
+				lock (sync) {
+					if (!load())
+						return list.ToArray();
+					IntPtr pool = objc_autoreleasePoolPush();
+					try {
+						IntPtr voices = send(objc_getClass("AVSpeechSynthesisVoice"), sel_registerName("speechVoices"));
+						long count = voices == IntPtr.Zero ? 0 : sendCount(voices, sel_registerName("count"));
+						for (long i = 0; i < count; i++) {
+							IntPtr v = sendIndex(voices, sel_registerName("objectAtIndex:"), i);
+							string id = text(send(v, sel_registerName("identifier")));
+							if (string.IsNullOrEmpty(id))
+								continue;
+							list.Add(new EngineVoice(id, text(send(v, sel_registerName("name"))) ?? id, text(send(v, sel_registerName("language"))) ?? ""));
+						}
+					} catch (Exception e) {
+						Trace.WriteLine("Could not list Apple's voices: " + e.Message);
+					} finally {
+						objc_autoreleasePoolPop(pool);
+					}
+				}
+				return VoiceLists.SortEngineVoices(list.ToArray(), System.Globalization.CultureInfo.CurrentUICulture.Name);
+			}
+
+			private static string text(IntPtr nsString)
+			{
+				if (nsString == IntPtr.Zero)
+					return null;
+				return SDL.FromUtf8(send(nsString, sel_registerName("UTF8String")));
 			}
 
 			public static void Stop()
