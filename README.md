@@ -543,7 +543,7 @@ Every option can be given on the command line, as a `TDV_` environment variable,
 | `--log-to-file <true/false>` | `TDV_LOG_TO_FILE` | Write log and chat files to the data folder. | true |
 | `--interactive <true/false>`, or `--non-interactive` | `TDV_INTERACTIVE` | Read admin commands typed into the server window (type `help` to list them). | only in a terminal |
 | `--motd <text>` | `TDV_MOTD` | Message of the day, sent to players when they log on. | saved value |
-| `--timeout <seconds>` | `TDV_TIMEOUT` | How long to wait for a player's data before giving up. | saved value |
+| `--timeout <seconds>` | `TDV_TIMEOUT` | How long the rest of a half-sent packet may take to arrive before the connection is given up on (at least 20 seconds is used). This is not an idle timeout: idle players stay connected. | saved value |
 | `--admins <call signs>` | `TDV_ADMINS` | Call signs that are admins, separated by commas. Each only counts if it was already registered when the server started. | none |
 | `--allow-guests <true/false>` | `TDV_ALLOW_GUESTS` | Let players log on without a password. | true |
 | `--realistic-flight <true/false>` | `TDV_REALISTIC_FLIGHT` | Realistic flight in the free-for-all game. (Players who create a game choose for that game.) | true |

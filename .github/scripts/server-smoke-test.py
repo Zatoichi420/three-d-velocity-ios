@@ -111,6 +111,20 @@ def main():
             assert flags & 1024, "guest flag missing for a login without a password (flags=%d)" % flags
             print("Login OK: flags=%d tag=%s motd=%r" % (flags, tag, day_msg))
 
+            # Keep-alives (LoginMessages.keepAlive): an empty packet is skipped and answered with one, which keeps
+            # idle players connected. Other packets (such as "has logged on") may arrive first.
+            assert flags & (1 << 23), "keepAlive flag missing (flags=%d)" % flags
+            sock.sendall(struct.pack("<I", 0))
+            answered = False
+            for _ in range(50):
+                size = struct.unpack("<I", recv_exact(sock, 4))[0]
+                if size == 0:
+                    answered = True
+                    break
+                recv_exact(sock, size)
+            assert answered, "the server did not answer a keep-alive"
+            print("Keep-alive answered")
+
         # A game from before protocol 2 sends only its call sign and must be told to update.
         with socket.create_connection(("127.0.0.1", port), timeout=10) as old:
             payload = dotnet_string("OldGame")

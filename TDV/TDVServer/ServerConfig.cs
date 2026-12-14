@@ -120,7 +120,8 @@ Options (each can also be set as TDV_<NAME> environment variable or name=value l
   --interactive <bool>     Read admin commands from stdin. Default: auto (only when stdin is a terminal).
   --non-interactive        Same as --interactive false.
   --motd <text>            Message of the day sent to players on login.
-  --timeout <seconds>      Seconds to wait for a client payload before giving up.
+  --timeout <seconds>      Seconds the rest of a half-sent packet may take to arrive (at least 20 is used).
+                           Idle players are never timed out; they stay connected.
   --admins <list>          Comma-separated call signs that are admins once registered.
                            Admins use F3 in the game to kick, ban, announce and restart.
   --allow-guests <bool>    Let players log on without a password (stats not saved). Default: true.

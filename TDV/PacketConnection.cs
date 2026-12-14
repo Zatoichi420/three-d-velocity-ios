@@ -9,6 +9,11 @@
 * the server makes its own certificate the first time it starts, and the game remembers each server's key the
 * first time it connects (like SSH) and refuses to log on if it later changes, unless the player says to trust it.
 * Packets are read on a background task and sent through a queue, so neither side ever waits on a slow peer.
+*
+* Changes (2026, idle players): keep-alives. A game that the server says understands them sends an empty packet
+* (size 0) every 30 seconds, and the server answers each one, so routers, firewalls and mobile networks don't
+* forget an idle connection. Once a side has had a keep-alive from the other, two minutes of silence means the
+* connection has died (a "ghost") and it is closed. TCP keep-alive is also switched on as a backstop for older games.
 */
 using System;
 using System.Collections.Concurrent;
@@ -60,6 +65,15 @@ namespace TDVNet
 		public const int MaxReceivedPackets = 256;
 		/// <summary>Seconds the rest of a packet may take to arrive once it has started.</summary>
 		public static int PartialPacketSeconds = 20;
+		/// <summary>How often StartKeepAlives sends an empty packet.</summary>
+		public static int KeepAliveSeconds = 30;
+		/// <summary>
+		/// Seconds with nothing at all from the other side, once it has sent a keep-alive, before the connection counts
+		/// as dead. Several keep-alives fit in this, so a slow or briefly interrupted connection isn't dropped.
+		/// </summary>
+		public static int SilenceSeconds = 120;
+		/// <summary>An empty packet: the size 0 and nothing else. Both sides skip these when reading.</summary>
+		private static readonly byte[] keepAlivePacket = new byte[sizeof(uint)];
 
 		private static readonly ConditionalWeakTable<TcpClient, PacketConnection> byClient = new ConditionalWeakTable<TcpClient, PacketConnection>();
 
@@ -70,6 +84,15 @@ namespace TDVNet
 		public string PeerFingerprint { get; private set; }
 		/// <summary>Why the connection closed, if it did.</summary>
 		public string CloseReason { get; private set; }
+		/// <summary>
+		/// True once the other side has sent a keep-alive. From then on, SilenceSeconds without anything from it closes
+		/// the connection. Sides that never send keep-alives (older games and servers) are never timed out this way.
+		/// </summary>
+		public bool PeerSendsKeepAlives { get; private set; }
+		/// <summary>Set on the server: each keep-alive is answered with one, so the game can tell the server is still there.</summary>
+		public bool AnswerKeepAlives { get; set; }
+		/// <summary>When anything (a packet or a keep-alive) last arrived.</summary>
+		public DateTime LastReceivedUtc { get; private set; } = DateTime.UtcNow;
 
 		private readonly ConcurrentQueue<byte[]> received = new ConcurrentQueue<byte[]>();
 		private readonly AutoResetEvent arrived = new AutoResetEvent(false);
@@ -80,6 +103,8 @@ namespace TDVNet
 		private bool writing;
 		private volatile bool closed;
 		private volatile bool closing;
+		private int keepAlivesStarted;
+		private DateTime lastAnswer = DateTime.MinValue;
 
 		private PacketConnection(TcpClient client, Stream stream, bool encrypted, string peerFingerprint)
 		{
@@ -104,6 +129,7 @@ namespace TDVNet
 
 		private static PacketConnection attach(TcpClient client, Stream stream, bool encrypted, string peerFingerprint)
 		{
+			EnableTcpKeepAlive(client);
 			PacketConnection c = new PacketConnection(client, stream, encrypted, peerFingerprint);
 			byClient.AddOrUpdate(client, c);
 			Task.Run(c.readLoop);
@@ -116,6 +142,45 @@ namespace TDVNet
 			return attach(client, client.GetStream(), false, null);
 		}
 
+		/// <summary>
+		/// Switches on TCP keep-alive: after a minute with no traffic the system checks the other side is still there,
+		/// and gives up on it after about another minute of no answer. A backstop for games that don't send keep-alives.
+		/// </summary>
+		public static void EnableTcpKeepAlive(TcpClient client)
+		{
+			try {
+				Socket s = client.Client;
+				s.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
+				try {
+					s.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime, 60);
+					s.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval, 10);
+					s.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveRetryCount, 6);
+				}
+				catch (Exception) {
+					// Some systems don't let these be changed; keep-alive still runs with the system's timings.
+				}
+			}
+			catch (Exception) {
+			}
+		}
+
+		/// <summary>
+		/// Sends a keep-alive every KeepAliveSeconds until the connection closes. Only call this when the other side
+		/// is known to skip empty packets (the server says so at login). Calling it again does nothing.
+		/// </summary>
+		public void StartKeepAlives()
+		{
+			if (Interlocked.Exchange(ref keepAlivesStarted, 1) != 0)
+				return;
+			Task.Run(async () => {
+				while (!closed && !closing) {
+					await Task.Delay(TimeSpan.FromSeconds(KeepAliveSeconds)).ConfigureAwait(false);
+					if (!Send(keepAlivePacket))
+						return;
+				}
+			});
+		}
+
 		// ---- Receiving ----
 
 		private async Task readLoop()
@@ -123,10 +188,24 @@ namespace TDVNet
 			byte[] header = new byte[sizeof(uint)];
 			try {
 				while (!closed) {
-					// Waiting for the next packet can take as long as it likes; the rest of a packet can't.
-					int first = await Stream.ReadAsync(header, 0, 1).ConfigureAwait(false);
+					// Waiting for the next packet can take as long as it likes, unless the other side sends keep-alives:
+					// then a long silence means the connection has died. The rest of a packet can't take long either way.
+					int first;
+					if (PeerSendsKeepAlives) {
+						using (CancellationTokenSource silence = new CancellationTokenSource(TimeSpan.FromSeconds(SilenceSeconds))) {
+							try {
+								first = await Stream.ReadAsync(header, 0, 1, silence.Token).ConfigureAwait(false);
+							}
+							catch (OperationCanceledException) {
+								throw new TimeoutException("Nothing arrived for " + SilenceSeconds + " seconds, not even a keep-alive; the connection has died.");
+							}
+						}
+					} else {
+						first = await Stream.ReadAsync(header, 0, 1).ConfigureAwait(false);
+					}
 					if (first <= 0)
 						throw new EndOfStreamException("The other side closed the connection.");
+					LastReceivedUtc = DateTime.UtcNow;
 					byte[] body;
 					using (CancellationTokenSource limit = new CancellationTokenSource(TimeSpan.FromSeconds(PartialPacketSeconds))) {
 						try {
@@ -134,8 +213,10 @@ namespace TDVNet
 							uint size = BitConverter.ToUInt32(header, 0);
 							if (size > MaxPacketSize)
 								throw new InvalidDataException("Packet size " + size + " exceeds the limit of " + MaxPacketSize + " bytes.");
-							if (size == 0)
+							if (size == 0) {
+								keepAliveArrived();
 								continue;
+							}
 							body = new byte[size];
 							await Stream.ReadExactlyAsync(body, 0, body.Length, limit.Token).ConfigureAwait(false);
 						}
@@ -155,6 +236,17 @@ namespace TDVNet
 			}
 			finally {
 				closeNow();
+			}
+		}
+
+		private void keepAliveArrived()
+		{
+			PeerSendsKeepAlives = true;
+			// At most one answer a second, so sending a stream of keep-alives can't make the server do much work.
+			DateTime now = DateTime.UtcNow;
+			if (AnswerKeepAlives && now - lastAnswer >= TimeSpan.FromSeconds(1)) {
+				lastAnswer = now;
+				Send(keepAlivePacket);
 			}
 		}
 
@@ -368,8 +460,11 @@ namespace TDVNet
 				}
 			}
 			// A TLS handshake starts with 0x16 0x03. A plain login starts with its size, which is far below 0x0300 bytes.
-			if (first[0] != 0x16 || first[1] != 0x03 || certificate == null)
-				return AttachPlain(client);
+			if (first[0] != 0x16 || first[1] != 0x03 || certificate == null) {
+				PacketConnection plain = AttachPlain(client);
+				plain.AnswerKeepAlives = true;
+				return plain;
+			}
 			SslStream ssl = new SslStream(client.GetStream(), false);
 			using (CancellationTokenSource limit = new CancellationTokenSource(Math.Max(1, (int)(deadline - DateTime.UtcNow).TotalMilliseconds))) {
 				try {
@@ -388,7 +483,9 @@ namespace TDVNet
 					throw;
 				}
 			}
-			return attach(client, ssl, true, null);
+			PacketConnection encrypted = attach(client, ssl, true, null);
+			encrypted.AnswerKeepAlives = true;
+			return encrypted;
 		}
 
 		/// <summary>

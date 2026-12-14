@@ -26,8 +26,9 @@ interactive = auto
 # Message of the day shown to players when they log in. Overrides the saved value.
 # motd = Welcome to my server!
 
-# Seconds to wait for a client payload before giving up. Overrides the saved value.
-# timeout = 5
+# Seconds the rest of a half-sent packet may take to arrive before the connection is given up on (at least 20
+# is used). This is not an idle timeout: idle players stay connected. Overrides the saved value.
+# timeout = 20
 
 # Call signs that are server admins, separated by commas. A call sign here only counts if it was already
 # registered (logged on once with a password) when the server started, so nobody else can grab an admin
