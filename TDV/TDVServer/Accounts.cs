@@ -9,6 +9,7 @@
 * Everything is kept in players.json and bans.json in the server's data directory.
 * Changes (2026): Saves are forced to disk, keep the previous copy as a .bak file that is used if the main file is
 * damaged, and never run two at once. Admins can be made and removed from the server window.
+* Changes (2026): accounts can be listed and deleted from the server window.
 */
 using System;
 using System.Collections.Generic;
@@ -550,6 +551,52 @@ namespace TDVServer
 			}
 			Save();
 			return changed;
+		}
+
+		/// <summary>Every registered account, in name order, as lines for the server window.</summary>
+		public static List<string> DescribeAccounts()
+		{
+			lock (Lock) {
+				return players.Values.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+					.Select(p => p.Name + (p.Admin || configAdmins.Contains(p.Name) ? " (admin)" : "")
+						+ ", registered " + p.Created.ToString("MMM d, yyyy", CultureInfo.InvariantCulture)
+						+ ", last on " + p.LastSeen.ToString("MMM d, yyyy HH:mm", CultureInfo.InvariantCulture) + " UTC")
+					.ToList();
+			}
+		}
+
+		/// <summary>Every registered account as (call sign, description) pairs, in name order, for the admin menu.</summary>
+		public static List<KeyValuePair<string, string>> ListAccounts()
+		{
+			lock (Lock) {
+				return players.Values.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+					.Select(p => new KeyValuePair<string, string>(p.Name, p.Name + (p.Admin || configAdmins.Contains(p.Name) ? ", admin" : "")
+						+ ", registered " + p.Created.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture)
+						+ ", last on " + p.LastSeen.ToString("MMMM d, yyyy", CultureInfo.InvariantCulture)))
+					.ToList();
+			}
+		}
+
+		/// <summary>
+		/// Deletes a registered account and its stats for good, and saves. The call sign is free to register again.
+		/// </summary>
+		/// <returns>The account's name as saved, or null if there is no such account.</returns>
+		public static string DeleteAccount(string name)
+		{
+			string deleted;
+			lock (Lock) {
+				PlayerRecord p;
+				if (!players.TryGetValue(name.Trim(), out p))
+					return null;
+				players.Remove(p.Name);
+				// Listed in the config's admins option: they'd only be an admin again if registered at the next start.
+				if (configAdmins.Remove(p.Name))
+					pendingConfigAdmins.Add(p.Name);
+				dirty = true;
+				deleted = p.Name;
+			}
+			Save();
+			return deleted;
 		}
 
 		// ---- Stats ----

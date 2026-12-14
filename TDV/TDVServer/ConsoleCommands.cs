@@ -10,6 +10,7 @@
 * Changes (2026): motd shows, sets or clears the message of the day. rooms, addroom and removeroom manage chat rooms.
 * Changes (2026, online racing): tracks, addtrack and removetrack.
 * Changes (2026, co-op strike): missions, addmission and removemission.
+* Changes (2026): accounts lists every registered account; deleteaccount deletes one (asks to confirm).
 */
 using System;
 using System.Collections.Generic;
@@ -51,6 +52,8 @@ namespace TDVServer
   addmission <file>            Add a strike mission from a .tdvm text file (copying .tdvm files into the
                                missions folder of the data directory works too).
   removemission <name>         Remove a mission an admin added. Built-in missions stay.
+  accounts                     List every registered account.
+  deleteaccount <name>         Delete an account and its stats for good (asks you to confirm).
   resetpassword <name>         Give a player a one-time code to log on with, then they pick a password.
   admins                       List admins.
   makeadmin <name>             Make a registered player an admin. Saved, so it lasts after restarts.
@@ -120,6 +123,10 @@ namespace TDVServer
 					return removeMission(rest);
 				case "resetpassword":
 					return resetPassword(rest);
+				case "accounts":
+					return accounts();
+				case "deleteaccount":
+					return deleteAccount(rest);
 				case "admins":
 					return admins();
 				case "makeadmin":
@@ -419,6 +426,37 @@ namespace TDVServer
 			Server.output(LoggingLevels.info, "The server console reset the password for " + name);
 			return lines("The password for " + name + " is reset. Their one-time code is " + code
 				+ ". Give it to them privately; they log on with it and then choose their own password.");
+		}
+
+		private static List<string> accounts()
+		{
+			List<string> list = Accounts.DescribeAccounts();
+			if (list.Count == 0)
+				return lines("Nobody has registered yet.");
+			List<string> result = lines(Accounts.plural(list.Count, "registered account") + ":");
+			result.AddRange(list.Select(l => "  " + l));
+			return result;
+		}
+
+		private static List<string> deleteAccount(string rest)
+		{
+			if (rest.Length == 0)
+				return lines("Type the call sign, for example: deleteaccount Maverick.");
+			string after;
+			string name = SplitName(rest, n => Accounts.Find(n) != null, out after);
+			if (name == null)
+				return lines("There is no registered player called " + rest + ". Type accounts to see them.");
+			string saved = Accounts.Find(name).Name;
+			if (!after.Equals("yes", StringComparison.OrdinalIgnoreCase))
+				return lines("This deletes " + saved + "'s account, password and stats for good, and anyone can register the call sign again."
+					+ " To go ahead, type: deleteaccount " + saved + " yes");
+			Player online = Server.findOnlineByName(saved);
+			if (online != null)
+				online.kick("Your account on this server has been deleted.");
+			if (Accounts.DeleteAccount(saved) == null)
+				return lines("There is no registered player called " + saved + ".");
+			Server.output(LoggingLevels.info, "The server console deleted the account " + saved);
+			return lines(saved + "'s account is deleted" + (online != null ? ", and they were disconnected." : "."));
 		}
 
 		private static List<string> admins()
