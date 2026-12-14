@@ -9,6 +9,8 @@
 * every time. Servers are saved automatically after a successful connection and can be renamed or removed.
 * Changes (2026): every call sign used on a server keeps its own saved password (SavedLogins.cs), so switching
 * between two accounts on one server no longer forgets the other one's password.
+* Changes (2026, server names): servers are listed by the name they give themselves, and the built-in server
+* (SavedServer.BuiltIn) is always in the list.
 */
 using System;
 using System.Collections.Generic;
@@ -101,14 +103,17 @@ namespace TDV
 
 		/// <summary>
 		/// Saves (or updates) a server after a successful connection, so it is first in the list next time.
+		/// serverName is the name the server gave itself, or null for a server too old to say.
 		/// </summary>
-		public static void remember(String address, String callSign, String password)
+		public static void remember(String address, String callSign, String password, String serverName = null)
 		{
 			SavedServer s = find(address);
 			if (s == null) {
-				s = new SavedServer { Name = address, Address = address };
+				SavedServer builtIn = SavedServer.BuiltIn.FirstOrDefault(b => String.Equals(b.Address, address?.Trim(), StringComparison.OrdinalIgnoreCase));
+				s = new SavedServer { Name = builtIn?.Name ?? address, Address = address };
 				list.Add(s);
 			}
+			s.ApplyServerName(serverName);
 			s.Remember(callSign, password, DateTime.UtcNow);
 			save();
 		}
@@ -120,17 +125,19 @@ namespace TDV
 		public static String chooseAddress()
 		{
 			while (true) {
-				List<SavedServer> sorted = list.OrderByDescending(s => s.LastUsed).ToList();
+				int savedCount;
+				// Saved servers, most recent first, then the built-in server if it isn't saved yet.
+				List<SavedServer> sorted = SavedServer.WithBuiltIn(list.OrderByDescending(s => s.LastUsed), out savedCount);
 				List<String> items = sorted.Select(s => s.Name == s.Address ? s.Name : s.Name + ", " + s.Address).ToList();
 				int newIndex = items.Count;
 				items.Add("Connect to a new server");
-				if (sorted.Count > 0) {
+				if (savedCount > 0) {
 					items.Add("Rename a saved server");
 					items.Add("Remove a saved server");
 				}
-				String intro = sorted.Count == 0
-					? "Choose a server. You have no saved servers yet; servers you connect to are saved here."
-					: "Choose a server. " + sorted.Count + (sorted.Count == 1 ? " saved server." : " saved servers.");
+				String intro = savedCount == 0
+					? "Choose a server. Servers you connect to are saved here."
+					: "Choose a server. " + savedCount + (savedCount == 1 ? " saved server." : " saved servers.");
 				int choice = Common.GenerateMenu(intro, items.ToArray(), Common.getIncDecVol());
 				if (choice == -1)
 					return null;
@@ -145,7 +152,7 @@ namespace TDV
 				}
 				bool rename = choice == newIndex + 1;
 				int which = Common.GenerateMenu(rename ? "Which server do you want to rename?" : "Which server do you want to remove?",
-					items.Take(sorted.Count).ToArray(), Common.getIncDecVol());
+					items.Take(savedCount).ToArray(), Common.getIncDecVol());
 				if (which == -1)
 					continue;
 				if (rename) {

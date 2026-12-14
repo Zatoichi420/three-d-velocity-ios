@@ -151,8 +151,13 @@ namespace TDV
 			/// <summary>Pilots can fly strike missions together (see StrikeMission, Options.Modes.onlineStrike).</summary>
 			coopStrike = 1 << 21,
 			/// <summary>The server skips and answers keep-alives, so the game sends one every 30 seconds while connected.</summary>
-			keepAlive = 1 << 23
+			keepAlive = 1 << 23,
+			/// <summary>The server's name follows everything else in the login response.</summary>
+			serverName = 1 << 24
 		}
+
+		/// <summary>The name the server gave itself at log on, or null if it's too old to say.</summary>
+		public static String serverName { get; private set; }
 
 		/// <summary>True if the server decides which jets each player may fly, and hosts can choose "same jet for everyone".</summary>
 		public static bool serverChecksJetUnlocks
@@ -418,6 +423,7 @@ namespace TDV
 				LoginMessages resp = LoginMessages.none;
 				String messageOfTheDay = "", accountNote = "";
 				voiceToken = 0;
+				serverName = null;
 				using (BinaryReader reader = new BinaryReader(CSCommon.getData(client, 5000)))
 				{
 					resp = (LoginMessages)reader.ReadInt32();
@@ -431,6 +437,12 @@ namespace TDV
 					// Protocol 4 order: message of the day, account note (if accountNote), voice token (if voiceChat).
 					if ((resp & LoginMessages.serverAssignedTag) == LoginMessages.serverAssignedTag && (resp & LoginMessages.voiceChat) == LoginMessages.voiceChat)
 						voiceToken = reader.ReadUInt64();
+					if ((resp & LoginMessages.serverName) == LoginMessages.serverName && reader.BaseStream.Position < reader.BaseStream.Length)
+					{
+						serverName = reader.ReadString().Trim();
+						if (serverName.Length == 0)
+							serverName = null;
+					}
 				} //using
 				if ((resp & LoginMessages.loginRefused) == LoginMessages.loginRefused)
 				{
@@ -446,6 +458,8 @@ namespace TDV
 				if ((resp & LoginMessages.serverAssignedTag) == LoginMessages.serverAssignedTag)
 				{
 					System.Diagnostics.Trace.WriteLine("Server sent tag: " + serverTag);
+					if (serverName != null)
+						SapiSpeech.speak("Connected to " + serverName + ".", SapiSpeech.SpeakFlag.noInterrupt);
 					String welcome = "";
 					if (accountNote.Length > 0)
 						welcome = accountNote + " ";

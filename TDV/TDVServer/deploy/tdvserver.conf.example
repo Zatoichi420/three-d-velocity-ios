@@ -23,6 +23,10 @@ log-to-file = true
 # auto = only when stdin is a terminal.
 interactive = auto
 
+# The server's name. Players hear "Connected to <name>" when they log on, and it names the server in
+# their saved servers list. Default: Three-D Velocity server.
+# server-name = The Dark Inversion Server
+
 # Message of the day shown to players when they log in. Overrides the saved value.
 # motd = Welcome to my server!
 

@@ -542,6 +542,7 @@ Every option can be given on the command line, as a `TDV_` environment variable,
 | `--data-dir <folder>` | `TDV_DATA_DIR` | Where logs, `settings`, `players.json` and `bans.json` are kept. The server prints the full path of `players.json` when it starts. | the folder the server program is in (or the current folder, if an older `players.json` is only there) |
 | `--log-to-file <true/false>` | `TDV_LOG_TO_FILE` | Write log and chat files to the data folder. | true |
 | `--interactive <true/false>`, or `--non-interactive` | `TDV_INTERACTIVE` | Read admin commands typed into the server window (type `help` to list them). | only in a terminal |
+| `--server-name <text>` | `TDV_SERVER_NAME` | The server's name, spoken to players when they log on ("Connected to ...") and used in their saved servers list. | Three-D Velocity server |
 | `--motd <text>` | `TDV_MOTD` | Message of the day, sent to players when they log on. | saved value |
 | `--timeout <seconds>` | `TDV_TIMEOUT` | How long the rest of a half-sent packet may take to arrive before the connection is given up on (at least 20 seconds is used). This is not an idle timeout: idle players stay connected. | saved value |
 | `--admins <call signs>` | `TDV_ADMINS` | Call signs that are admins, separated by commas. Each only counts if it was already registered when the server started. | none |
