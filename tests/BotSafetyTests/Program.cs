@@ -189,6 +189,8 @@ static class Program
 		DSound.NumPath = "s/n/ns";
 		Options.mode = Options.Modes.deathMatch;
 		try {
+			// First, before the flight checks leave game threads running that speak too.
+			SpeechWaitsForTheScreenReader();
 			SoundsThatWereNeverLoaded();
 			LocksDroppedByTheNetwork();
 			ComputerJetCrashSound();
@@ -205,6 +207,54 @@ static class Program
 		}
 		Console.WriteLine(failures == 0 ? "All bot safety checks passed." : failures + " check(s) failed.");
 		return failures == 0 ? 0 : 1;
+	}
+
+	// Mac: a long line (a jet description, the message of the day) was cut off by the next one, because the game
+	// guessed how long VoiceOver would take. Where the platform can say when speech ends, the game now waits for it.
+	static void SpeechWaitsForTheScreenReader()
+	{
+		Console.WriteLine("Speech waits for the screen reader");
+		ISpeechBackend old = PlatformServices.Speech;
+		float oldRate = SapiSpeech.screenReaderRate;
+		SapiSpeech.SpeechSource oldSource = SapiSpeech.source;
+		TimedSpeech fake = new TimedSpeech();
+		PlatformServices.Speech = fake;
+		try {
+			SapiSpeech.screenReaderRate = 1f; // a far too short guess: 1 ms a word
+			SapiSpeech.setSource(SapiSpeech.SpeechSource.screenReader);
+			Check("the VoiceOver choice asks the platform for its screen reader voice", fake.ScreenReaderOutput == ScreenReaderOutput.ScreenReader);
+			System.Diagnostics.Stopwatch w = System.Diagnostics.Stopwatch.StartNew();
+			string error;
+			bool done = Finishes(() => SapiSpeech.speak("A big twin-engine dogfighter built to rule the sky.", SapiSpeech.SpeakFlag.noInterrupt), 5000, out error);
+			Check("a waiting line waits until the screen reader has finished", done && w.ElapsedMilliseconds >= 350, done ? w.ElapsedMilliseconds + " ms" : error);
+			SapiSpeech.speak("Select this jet");
+			Check("the next line is queued, not interrupting", fake.Said.Count == 2 && !fake.Said[1].interrupt);
+			Check("still speaking right after", SapiSpeech.isSpeaking());
+			done = Finishes(() => SapiSpeech.purge(), 2000, out error);
+			Check("purge stops it at once", done && !SapiSpeech.isSpeaking(), error);
+
+			fake.CanTell = false; // Windows screen readers: the old reading-speed estimate is kept
+			SapiSpeech.setSource(SapiSpeech.SpeechSource.auto);
+			Check("auto detect asks for auto detect", fake.ScreenReaderOutput == ScreenReaderOutput.AutoDetect);
+			w.Restart();
+			done = Finishes(() => SapiSpeech.speak("one two three", SapiSpeech.SpeakFlag.noInterrupt), 2000, out error);
+			Check("without an answer the estimate is still used", done && w.ElapsedMilliseconds < 300, done ? w.ElapsedMilliseconds + " ms" : error);
+			SapiSpeech.purge();
+
+			SpeechChoices.Choice[] mac = SpeechChoices.forPlatform(SpeechChoices.Platform.mac);
+			Check("Mac choices don't mention Microsoft SAPI", Array.TrueForAll(mac, c => !c.name.Contains("SAPI")));
+			Check("Mac has a VoiceOver choice", Array.Exists(mac, c => c.name == "VoiceOver" && c.source == SapiSpeech.SpeechSource.screenReader));
+			Check("Mac has a system voice choice", Array.Exists(mac, c => c.name == "System voice" && c.source == SapiSpeech.SpeechSource.SAPI));
+			SpeechChoices.Choice[] windows = SpeechChoices.forPlatform(SpeechChoices.Platform.windows);
+			Check("Windows keeps its two choices", windows.Length == 2 && windows[0].name == "Microsoft SAPI" && windows[1].source == SapiSpeech.SpeechSource.auto);
+			Check("a Mac-only choice reads as auto detect on Windows", SpeechChoices.nameOf(SapiSpeech.SpeechSource.announcements, SpeechChoices.Platform.windows) == "Auto detect");
+			Check("every non-SAPI choice speaks through the screen reader", SapiSpeech.usesScreenReader(SapiSpeech.SpeechSource.announcements) && !SapiSpeech.usesScreenReader(SapiSpeech.SpeechSource.SAPI));
+			Check("speed names", SpeechChoices.rateName(0) == "normal speed" && SpeechChoices.rateName(3) == "3 faster" && SpeechChoices.rateName(-2) == "2 slower");
+		} finally {
+			PlatformServices.Speech = old;
+			SapiSpeech.screenReaderRate = oldRate;
+			SapiSpeech.setSource(oldSource);
+		}
 	}
 
 	static void SoundsThatWereNeverLoaded()
@@ -608,6 +658,36 @@ static class Program
 }
 
 /// <summary>Silent stand-ins for the sound, speech and input systems: every call does nothing and returns a default.</summary>
+// A screen reader that says when it has finished, as the Mac's speech synthesizer does.
+class TimedSpeech : ISpeechBackend
+{
+	public readonly List<(string text, bool interrupt)> Said = new List<(string, bool)>();
+	public int MillisecondsPerLine = 400;
+	public bool CanTell = true;
+	DateTime doneAt = DateTime.MinValue;
+
+	public void InitializeScreenReaders() { }
+	public bool SpeakThroughScreenReader(string text, bool interrupt)
+	{
+		lock (Said) {
+			Said.Add((text, interrupt));
+			DateTime start = interrupt || DateTime.UtcNow > doneAt ? DateTime.UtcNow : doneAt; // queued after what's playing
+			doneAt = start.AddMilliseconds(MillisecondsPerLine);
+		}
+		return true;
+	}
+	public bool? IsScreenReaderSpeaking { get { if (!CanTell) return null; lock (Said) return DateTime.UtcNow < doneAt; } }
+	public ScreenReaderOutput ScreenReaderOutput { get; set; }
+	public void StopScreenReader() { lock (Said) doneAt = DateTime.MinValue; }
+	public void SpeakWithVoice(string text) { }
+	public bool IsVoiceSpeaking { get { return false; } }
+	public void StopVoice() { }
+	public string[] ListVoices() { return new string[0]; }
+	public void SetVoiceOptions(string voice, int rate) { }
+	public void EnableScreenReaderKeys() { }
+	public void DisableScreenReaderKeys() { }
+}
+
 class Stand : DispatchProxy
 {
 	public static volatile bool SoundsKeepPlaying;

@@ -69,8 +69,66 @@ namespace BPCSharedComponent.Platform.Windows
 		public void SpeakWithVoice(string text)
 		{
 			if (voice == null)
-				voice = new SpeechSynthesizer();
+				voice = makeVoice();
 			voice.SpeakAsync(text);
+		}
+
+		private string voiceName;
+		private int voiceRate;
+
+		/// <summary>
+		/// A SAPI voice with the chosen voice and speed. With none chosen it is the plain SpeechSynthesizer the game always used.
+		/// </summary>
+		private SpeechSynthesizer makeVoice()
+		{
+			SpeechSynthesizer v = new SpeechSynthesizer();
+			if (voiceName != null) {
+				try {
+					v.SelectVoice(voiceName);
+				} catch (Exception e) {
+					// Uninstalled since it was chosen: keep the default voice.
+					Trace.WriteLine("Could not select the voice " + voiceName + ": " + e.Message);
+				}
+			}
+			if (voiceRate != 0)
+				v.Rate = Math.Max(-10, Math.Min(10, voiceRate));
+			return v;
+		}
+
+		// JAWS and NVDA can't say when they've finished, so the game keeps estimating it.
+		public bool? IsScreenReaderSpeaking
+		{
+			get { return null; }
+		}
+
+		public ScreenReaderOutput ScreenReaderOutput { get; set; }
+
+		public string[] ListVoices()
+		{
+			try {
+				using (SpeechSynthesizer s = new SpeechSynthesizer()) {
+					var names = new System.Collections.Generic.List<string>();
+					foreach (InstalledVoice v in s.GetInstalledVoices()) {
+						if (v.Enabled)
+							names.Add(v.VoiceInfo.Name);
+					}
+					return names.ToArray();
+				}
+			} catch (Exception e) {
+				Trace.WriteLine("Could not list the SAPI voices: " + e.Message);
+				return new string[0];
+			}
+		}
+
+		public void SetVoiceOptions(string voiceName, int rate)
+		{
+			this.voiceName = string.IsNullOrEmpty(voiceName) ? null : voiceName;
+			voiceRate = rate;
+			if (voice != null) {
+				StopVoice();
+				voice.Dispose();
+				voice = null;
+			}
 		}
 
 		public bool IsVoiceSpeaking

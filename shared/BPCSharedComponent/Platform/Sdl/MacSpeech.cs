@@ -14,10 +14,18 @@ using System.Runtime.InteropServices;
 namespace BPCSharedComponent.Platform.Sdl
 {
 	/// <summary>
-	/// Speech on macOS. The screen reader is VoiceOver: text goes to it as an accessibility announcement,
-	/// the way native Mac apps talk to VoiceOver. The text-to-speech voice is the system voice, through the
-	/// built-in "say" command, so it uses the voice and rate set in System Settings > Accessibility > Spoken Content.
-	/// When VoiceOver is off, screen reader speech falls back to the system voice so the game is never silent.
+	/// Speech on macOS.
+	///
+	/// Screen reader speech (the "VoiceOver" and "Auto detect" choices) is spoken by Apple's speech synthesizer
+	/// (AVSpeechSynthesizer) set to use VoiceOver's own voice and speed. It used to go to VoiceOver as accessibility
+	/// announcements, but VoiceOver cuts an announcement off as soon as the next one arrives, and it can't say when
+	/// it has finished, so a long jet description or message of the day was cut in half by the menu item after it.
+	/// The synthesizer queues what it is given and says when it is done, as NVDA does on Windows. The old
+	/// announcements are still a choice ("VoiceOver announcements"), and are used if the synthesizer can't load.
+	///
+	/// The text-to-speech voice ("System voice") is the built-in "say" command, with the voice and speed chosen
+	/// in the game's options, or the ones in System Settings > Accessibility > Spoken Content if none are chosen.
+	/// When VoiceOver is off, "Auto detect" uses the system voice so the game is never silent.
 	/// Linux uses LinuxSpeech instead; on other systems only the voice part of this class works, through spd-say.
 	/// </summary>
 	public sealed class MacSpeech : ISpeechBackend
@@ -32,23 +40,104 @@ namespace BPCSharedComponent.Platform.Sdl
 				VoiceOver.Load();
 		}
 
+		private enum Route
+		{
+			none,
+			synthesizer,
+			announcement,
+			systemVoice
+		}
+
+		// Where the last screen reader speech went, so the game can be told whether it is still being spoken.
+		private volatile Route lastRoute = Route.none;
+		private volatile string voiceName;
+		private volatile int voiceRate;
+
+		public ScreenReaderOutput ScreenReaderOutput { get; set; }
+
 		public bool SpeakThroughScreenReader(string text, bool interrupt)
 		{
-			if (isMac && VoiceOver.IsRunning()) {
-				VoiceOver.Announce(text, interrupt);
-				return true;
+			if (isMac) {
+				bool voiceOverOn = VoiceOver.IsRunning();
+				bool wantScreenReader = ScreenReaderOutput == ScreenReaderOutput.ScreenReader || voiceOverOn;
+				if (wantScreenReader && ScreenReaderOutput != ScreenReaderOutput.Announcements) {
+					if (interrupt)
+						StopVoice();
+					if (AppleSynthesizer.Speak(text, interrupt)) {
+						lastRoute = Route.synthesizer;
+						return true;
+					}
+				}
+				if (voiceOverOn) {
+					VoiceOver.Announce(text, interrupt);
+					lastRoute = Route.announcement;
+					return true;
+				}
 			}
 			if (interrupt)
 				StopVoice();
 			SpeakWithVoice(text);
+			lastRoute = Route.systemVoice;
 			return true;
+		}
+
+		public bool? IsScreenReaderSpeaking
+		{
+			get
+			{
+				switch (lastRoute) {
+					case Route.synthesizer:
+						return AppleSynthesizer.IsSpeaking;
+					case Route.systemVoice:
+						return IsVoiceSpeaking;
+					case Route.announcement:
+						return null; // VoiceOver can't say; the game estimates it.
+					default:
+						return false;
+				}
+			}
 		}
 
 		public void StopScreenReader()
 		{
 			// VoiceOver has no "stop" for announcements; a new high-priority announcement replaces the old one.
-			// The fallback voice is stopped here.
+			// The synthesizer and the fallback voice are stopped here.
+			AppleSynthesizer.Stop();
 			StopVoice();
+		}
+
+		public string[] ListVoices()
+		{
+			if (!isMac)
+				return VoiceLists.ParseSpdVoices(VoiceLists.Run("spd-say", "-L"));
+			return VoiceLists.ParseSayVoices(VoiceLists.Run("/usr/bin/say", "-v", "?"));
+		}
+
+		public void SetVoiceOptions(string voiceName, int rate)
+		{
+			this.voiceName = string.IsNullOrEmpty(voiceName) ? null : voiceName;
+			voiceRate = rate;
+		}
+
+		/// <summary>
+		/// The arguments for "say" (or "spd-say" off the Mac) before the text: the chosen voice and speed, if any.
+		/// </summary>
+		public static string[] VoiceArguments(bool mac, string voice, int rate)
+		{
+			var args = new System.Collections.Generic.List<string>();
+			if (!mac)
+				args.Add("--wait");
+			if (!string.IsNullOrEmpty(voice)) {
+				args.Add(mac ? "-v" : "-y");
+				args.Add(voice);
+			}
+			if (rate != 0) {
+				args.Add("-r");
+				args.Add((mac ? VoiceLists.SayWordsPerMinute(rate) : VoiceLists.SpdRate(rate)).ToString(System.Globalization.CultureInfo.InvariantCulture));
+			}
+			// "--" so text starting with a dash is not read as an option.
+			args.Add("--");
+			return args.ToArray();
 		}
 
 		public void SpeakWithVoice(string text)
@@ -57,10 +146,8 @@ namespace BPCSharedComponent.Platform.Sdl
 				stopVoiceLocked();
 				try {
 					ProcessStartInfo info = new ProcessStartInfo(isMac ? "/usr/bin/say" : "spd-say");
-					if (!isMac)
-						info.ArgumentList.Add("--wait");
-					// "--" so text starting with a dash is not read as an option.
-					info.ArgumentList.Add("--");
+					foreach (string a in VoiceArguments(isMac, voiceName, voiceRate))
+						info.ArgumentList.Add(a);
 					info.ArgumentList.Add(text);
 					info.UseShellExecute = false;
 					info.CreateNoWindow = true;
@@ -117,6 +204,125 @@ namespace BPCSharedComponent.Platform.Sdl
 
 		public void DisableScreenReaderKeys()
 		{
+		}
+
+		/// <summary>
+		/// Apple's speech synthesizer (AVSpeechSynthesizer in AVFoundation, macOS 11 and later), set with
+		/// prefersAssistiveTechnologySettings so it speaks with VoiceOver's voice and speed. Unlike a VoiceOver
+		/// announcement it queues what it's given, can be stopped, and says whether it is still speaking.
+		/// Called through the Objective-C runtime, from whichever game thread speaks, one call at a time.
+		/// </summary>
+		private static unsafe class AppleSynthesizer
+		{
+			private const string objc = "/usr/lib/libobjc.A.dylib";
+			private const string avFoundationPath = "/System/Library/Frameworks/AVFoundation.framework/AVFoundation";
+			private const long AVSpeechBoundaryImmediate = 0;
+
+			[DllImport(objc)] private static extern IntPtr objc_getClass(string name);
+			[DllImport(objc)] private static extern IntPtr sel_registerName(string name);
+			[DllImport(objc)] private static extern IntPtr objc_autoreleasePoolPush();
+			[DllImport(objc)] private static extern void objc_autoreleasePoolPop(IntPtr pool);
+			[DllImport(objc, EntryPoint = "objc_msgSend")] private static extern IntPtr send(IntPtr receiver, IntPtr selector);
+			[DllImport(objc, EntryPoint = "objc_msgSend")] private static extern byte sendBool(IntPtr receiver, IntPtr selector);
+			[DllImport(objc, EntryPoint = "objc_msgSend")] private static extern IntPtr sendPtr(IntPtr receiver, IntPtr selector, IntPtr arg);
+			[DllImport(objc, EntryPoint = "objc_msgSend")] private static extern byte sendBoolPtr(IntPtr receiver, IntPtr selector, IntPtr arg);
+			[DllImport(objc, EntryPoint = "objc_msgSend")] private static extern IntPtr sendByte(IntPtr receiver, IntPtr selector, byte arg);
+			[DllImport(objc, EntryPoint = "objc_msgSend")] private static extern byte sendLong(IntPtr receiver, IntPtr selector, long arg);
+
+			private static readonly object sync = new object();
+			private static bool loaded, failed;
+			private static IntPtr synthesizer;
+			private static bool canUseVoiceOverSettings;
+
+			private static bool load()
+			{
+				if (loaded)
+					return true;
+				if (failed)
+					return false;
+				try {
+					NativeLibrary.Load(avFoundationPath);
+					IntPtr synthClass = objc_getClass("AVSpeechSynthesizer");
+					IntPtr utteranceClass = objc_getClass("AVSpeechUtterance");
+					if (synthClass == IntPtr.Zero || utteranceClass == IntPtr.Zero)
+						throw new InvalidOperationException("AVSpeechSynthesizer is missing");
+					IntPtr pool = objc_autoreleasePoolPush();
+					try {
+						synthesizer = send(send(synthClass, sel_registerName("alloc")), sel_registerName("init"));
+						if (synthesizer == IntPtr.Zero)
+							throw new InvalidOperationException("AVSpeechSynthesizer could not be made");
+						IntPtr probe = sendPtr(utteranceClass, sel_registerName("speechUtteranceWithString:"), nsString("x"));
+						canUseVoiceOverSettings = probe != IntPtr.Zero
+							&& sendBoolPtr(probe, sel_registerName("respondsToSelector:"), sel_registerName("setPrefersAssistiveTechnologySettings:")) != 0;
+					} finally {
+						objc_autoreleasePoolPop(pool);
+					}
+					if (!canUseVoiceOverSettings)
+						Trace.WriteLine("This macOS can't give the speech synthesizer VoiceOver's settings (needs macOS 11).");
+					loaded = true;
+					return true;
+				} catch (Exception e) {
+					failed = true;
+					Trace.WriteLine("The speech synthesizer could not be loaded, so VoiceOver announcements are used: " + e.Message);
+					return false;
+				}
+			}
+
+			/// <summary>
+			/// Queues text, after stopping what is being said if interrupt is true. False if the synthesizer isn't available.
+			/// </summary>
+			public static bool Speak(string text, bool interrupt)
+			{
+				lock (sync) {
+					if (!load())
+						return false;
+					IntPtr pool = objc_autoreleasePoolPush();
+					try {
+						if (interrupt)
+							sendLong(synthesizer, sel_registerName("stopSpeakingAtBoundary:"), AVSpeechBoundaryImmediate);
+						IntPtr utterance = sendPtr(objc_getClass("AVSpeechUtterance"), sel_registerName("speechUtteranceWithString:"), nsString(text));
+						if (utterance == IntPtr.Zero)
+							return false;
+						if (canUseVoiceOverSettings)
+							sendByte(utterance, sel_registerName("setPrefersAssistiveTechnologySettings:"), 1);
+						sendPtr(synthesizer, sel_registerName("speakUtterance:"), utterance);
+						return true;
+					} catch (Exception e) {
+						Trace.WriteLine("The speech synthesizer failed: " + e.Message);
+						return false;
+					} finally {
+						objc_autoreleasePoolPop(pool);
+					}
+				}
+			}
+
+			public static bool IsSpeaking
+			{
+				get
+				{
+					lock (sync) {
+						if (!loaded)
+							return false;
+						return sendBool(synthesizer, sel_registerName("isSpeaking")) != 0;
+					}
+				}
+			}
+
+			public static void Stop()
+			{
+				lock (sync) {
+					if (!loaded)
+						return;
+					sendLong(synthesizer, sel_registerName("stopSpeakingAtBoundary:"), AVSpeechBoundaryImmediate);
+				}
+			}
+
+			private static IntPtr nsString(string s)
+			{
+				byte[] utf8 = SDL.Utf8(s);
+				fixed (byte* p = utf8)
+					return sendPtr(objc_getClass("NSString"), sel_registerName("stringWithUTF8String:"), (IntPtr)p);
+			}
 		}
 
 		/// <summary>

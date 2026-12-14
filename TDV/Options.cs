@@ -448,7 +448,7 @@ namespace TDV
 				enabled = (Device)en;
 				launchCount = launchC;
 				Client.port = port;
-				if (speechSource > 2)
+				if (speechSource > SapiSpeech.lastSource)
 					speechSource = (int)SapiSpeech.SpeechSource.auto;
 				SapiSpeech.setSource((SapiSpeech.SpeechSource)speechSource);
 				hour = ho;

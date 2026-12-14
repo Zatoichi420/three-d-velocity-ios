@@ -56,6 +56,14 @@ namespace BPCSharedComponent.Platform.Sdl
 					info.ArgumentList.Add("--wait");
 					info.ArgumentList.Add("--application-name");
 					info.ArgumentList.Add("Three-D Velocity");
+					if (voiceName != null) {
+						info.ArgumentList.Add("-y");
+						info.ArgumentList.Add(voiceName);
+					}
+					if (voiceRate != 0) {
+						info.ArgumentList.Add("-r");
+						info.ArgumentList.Add(VoiceLists.SpdRate(voiceRate).ToString(System.Globalization.CultureInfo.InvariantCulture));
+					}
 					// "--" so text starting with a dash is not read as an option.
 					info.ArgumentList.Add("--");
 					info.ArgumentList.Add(text);
@@ -69,6 +77,28 @@ namespace BPCSharedComponent.Platform.Sdl
 					sayProcess = null;
 				}
 			}
+		}
+
+		private volatile string voiceName;
+		private volatile int voiceRate;
+
+		// Speech Dispatcher can't be asked whether its message is still playing, so the game estimates it.
+		public bool? IsScreenReaderSpeaking
+		{
+			get { return null; }
+		}
+
+		public ScreenReaderOutput ScreenReaderOutput { get; set; }
+
+		public string[] ListVoices()
+		{
+			return VoiceLists.ParseSpdVoices(VoiceLists.Run("spd-say", "-L"));
+		}
+
+		public void SetVoiceOptions(string voiceName, int rate)
+		{
+			this.voiceName = string.IsNullOrEmpty(voiceName) ? null : voiceName;
+			voiceRate = rate;
 		}
 
 		public bool IsVoiceSpeaking

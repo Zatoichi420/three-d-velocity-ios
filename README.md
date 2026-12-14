@@ -168,7 +168,7 @@ If you prefer the Terminal, this one command does the same as steps 3 and 4:
 xattr -dr com.apple.quarantine "/Applications/Three-D Velocity.app"
 ```
 
-With VoiceOver on, the game speaks through VoiceOver. With VoiceOver off, it uses the system voice set in System Settings, Accessibility, Spoken Content. If the arrow keys do nothing in the game, VoiceOver's Quick Nav may be on: press Left Arrow and Right Arrow together to turn it off.
+With VoiceOver on, the game speaks with VoiceOver's voice and speed and waits for each line to finish. With VoiceOver off, it uses the system voice. Options, Speech has the choices: VoiceOver, Auto detect, System voice, and VoiceOver announcements (the older way, which can cut long lines off). If the arrow keys do nothing in the game, VoiceOver's Quick Nav may be on: press Left Arrow and Right Arrow together to turn it off.
 
 Settings, saved games and logs are kept in `~/Library/Application Support/Three-D Velocity/data`. The zip also has "How to open on a Mac.txt" with these steps.
 
@@ -422,7 +422,7 @@ Settings, in the main menu, has:
 * **Map keys**: change keyboard, gamepad or flight stick controls.
 * **Change input device**: keyboard, gamepad or flight stick.
 * **Change performance options**: helps if the sound stutters.
-* **Select screen reader**: "Auto detect" speaks through your screen reader (NVDA or JAWS on Windows, VoiceOver on Mac, Speech Dispatcher on Linux). "Microsoft SAPI" uses the system voice (on Mac and Linux, the system's own speech).
+* **Speech**: "Speak with" picks what talks. "Auto detect" speaks through your screen reader (NVDA or JAWS on Windows, VoiceOver on Mac, Speech Dispatcher on Linux). "Microsoft SAPI" on Windows, or "System voice" on Mac and Linux, uses the computer's text-to-speech voice. The Mac also has "VoiceOver" and "VoiceOver announcements". "System voice" and "System voice speed" choose the voice and speed of that text-to-speech voice; screen readers keep their own.
 * **Headphone 3D audio**: on or off. Best with headphones.
 * **Audio devices**: choose your speakers or headphones (takes effect when you restart the game), your microphone, and turn voice chat on or off.
 * **Settings profiles**: save your controls under a name and switch between setups, such as keyboard and gamepad (see [Settings profiles](#settings-profiles)).
