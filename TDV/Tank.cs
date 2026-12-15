@@ -42,7 +42,7 @@ namespace TDV
 			performDeaths();
 			if (readyToTerminate())
 			{
-				moveSound.stop();
+				moveSound?.stop(); // may already be let go if this object ended the game
 				isProjectorStopped = true;
 				return;
 			}
@@ -61,7 +61,7 @@ namespace TDV
 		{
 			if (hit())
 			{
-				moveSound.stop();
+				moveSound?.stop(); // may already be let go if this object ended the game
 				base.performDeaths();
 			}
 		}
@@ -69,7 +69,7 @@ namespace TDV
 		public override void silenceLoops()
 		{
 			if (moveSound != null)
-				moveSound.stop();
+				moveSound?.stop(); // may already be let go if this object ended the game
 			base.silenceLoops();
 		}
 
