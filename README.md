@@ -28,7 +28,7 @@ Website: https://dark-inversion.github.io/Three-D-Velocity-Updated/
 * [Race tracks and the track editor](#race-tracks-and-the-track-editor)
 * [Gamepads and flight sticks](#gamepads-and-flight-sticks)
 * [Settings](#settings)
-* [Strike mission files](#strike-mission-files)
+* [Strike missions and the mission editor](#strike-missions-and-the-mission-editor)
 * [Playing online](#playing-online)
 * [Hosting a server](#hosting-a-server)
 * [Troubleshooting](#troubleshooting)
@@ -97,6 +97,7 @@ The first release of this version is v1.1.0. Each release's notes are on the [Re
 
 * Realistic flight, on by default: thrust, drag, gravity, g limits, stalls, a pitch rate that depends on speed, and landing gear that must be up above about 345 mph. Computer-flown jets use the same physics. You can turn it off in the in-flight options menu (press O). Online, the player who creates a game chooses it for that game. Training and the tutorial ask each time whether to fly with realistic flight or the simpler classic handling they were first made for. With realistic flight a split-S costs thousands of feet, more the faster you go, just as in a real jet.
 * Choose your jet (main menu, or the hangar online): the original F-16, F-15 Eagle, Su-27 Flanker, A-10 Thunderbolt 2, F-22 Raptor or Gripen. Each has its own top speed, acceleration, armor, weapons, realistic-flight handling and engine pitch, and a spoken description. Online, other players hear your jet and its armor counts. The experimental X-29 is unlocked by finishing the story mission (for offline play) or by 25 kills in a server's stats (on that server). A host can make everyone in their game fly the host's jet. Training and the tutorial always use the original jet. "About the jets" in Tutorial and controls reads them all.
+* Landing gear goes up or down at any height. (The original game only allowed it below 1,000 feet.) With realistic flight it still has to be up above about 345 mph.
 * Missiles steer toward their target, and missiles and bullets now add the launching jet's own speed.
 * Weapons need a closer aim: the hit zone around jets is 0.4 miles instead of 0.6.
 * Flight physics bugs fixed, including stalls falling at three times real gravity and afterburners using four times too much fuel.
@@ -112,19 +113,26 @@ The first release of this version is v1.1.0. Each release's notes are on the [Re
 **Learning and help**
 
 * Practice range (under Mode selection): three slow target jets fly the circuit and never fire back, so you can practise locking on and shooting before facing real computer pilots. At the end the game tells you how many you hit and how long it took.
-* Strike missions (under Mode selection): short missions against ground targets, ships, choppers and fighters, with a spoken briefing at the start and a spoken result at the end. Seven come with the game, from easy to very hard, including clearing SAM sites, stopping a tank column, an intercept, defending the carrier and a night strike. You can make your own with the spoken mission editor and share them as files (see [Strike mission files](#strike-mission-files)).
+* Race tracks: eleven new tracks from easy to expert, plus a spoken race track editor (on the main menu) for making your own and sharing them as files. See [Race tracks and the track editor](#race-tracks-and-the-track-editor).
+* Strike missions (under Mode selection): short missions against ground targets, ships, choppers and fighters, with a spoken briefing at the start and a spoken result at the end. Seven come with the game, from easy to very hard, including clearing SAM sites, stopping a tank column, an intercept, defending the carrier and a night strike. You can make your own with the spoken mission editor and share them as files (see [Strike missions and the mission editor](#strike-missions-and-the-mission-editor)).
 * Key help: press H in flight to hear what the last few keys you pressed do, such as "Space: fire the selected weapon".
 * What just happened: press Backspace in flight to hear the last announcement again. Keep pressing to go further back.
 
 **Online**
 
-* Voice chat: hold backslash (\\) to talk to the other players. It uses UDP, and falls back to the game connection if UDP is blocked. Alt+F6 and Alt+F7 change how loud other players are. The game says each player's call sign when they start talking (turn this off under Audio devices in Options). Several people talking at once are all heard together. If your microphone sends only silence (usually because the system hasn't given the game permission to use it), the game tells you.
+* Voice chat: hold backslash (\\) to talk to the other players. It uses UDP, and falls back to the game connection if UDP is blocked. Alt+F6 and Alt+F7 change how loud other players are. The game says each player's call sign when they start talking (turn this off under Audio devices in Settings). Several people talking at once are all heard together. If your microphone sends only silence (usually because the system hasn't given the game permission to use it), the game tells you.
 * Accounts: register your call sign on a server with a password, so nobody else can use it.
 * Stats and leaderboards for kills, deaths, matches won, valor points and time played.
-* Admin tools for server owners: kick, ban, announcements, message of the day, restart, and password resets.
-* Saved servers: every server you join is remembered with your call sign, so you pick it from a list next time.
+* Admin tools for server owners: kick, ban, announcements, message of the day, restart, password resets, permanent chat rooms, and adding race tracks and strike missions to the server.
+* Saved servers: every server you join is remembered with your call sign, so you pick it from a list next time. The Dark Inversion Server is built in, so it's in the list from the first time you play.
+* Encrypted connections, so passwords can't be read on the way, and anti-cheat checks on the server.
+* Private messages to anyone on the server, wherever they are (W, and Shift+W to reply), their stats, and muting a player's chat and voice.
+* Chat rooms that work with your screen reader on every computer, with Tab between the message box, the history and the list of who's there.
+* Online races: the server times every racer and decides the finishing order.
+* Death match scoring: last jet standing (the original), timed, or first to a number of kills, with pilots coming back into the fight in the timed and kill target games.
 * Co-op strike missions: fly a strike mission together with other pilots, with targets shared between you and the server deciding the result. Admins can add their own missions to the server.
-* Many multiplayer crashes and freezes fixed. A lost connection or a server that stops answering now returns you to the main menu instead of hanging the game.
+* Many multiplayer crashes and freezes fixed. A lost connection or a server that stops answering now returns you to the main menu instead of hanging the game. Players who sit idle in the hangar or a chat room stay connected.
+* On Windows, the game ignores keys and controller buttons while another program is in front, so typing in another window after Alt+Tab doesn't fly your jet.
 
 ## Download and install
 
@@ -168,7 +176,7 @@ If you prefer the Terminal, this one command does the same as steps 3 and 4:
 xattr -dr com.apple.quarantine "/Applications/Three-D Velocity.app"
 ```
 
-The game speaks with Apple speech, the Mac's built-in speech engine, and waits for each line to finish. Choose its voice and speed in Options, Speech. The backups there are System voice (the say command) and VoiceOver announcements (which can cut long lines off). If the arrow keys do nothing in the game, VoiceOver's Quick Nav may be on: press Left Arrow and Right Arrow together to turn it off.
+The game speaks with Apple speech, the Mac's built-in speech engine, and waits for each line to finish. Choose its voice and speed in Settings, Speech. The backups there are System voice (the say command) and VoiceOver announcements (which can cut long lines off). If the arrow keys do nothing in the game, VoiceOver's Quick Nav may be on: press Left Arrow and Right Arrow together to turn it off.
 
 Settings, saved games and logs are kept in `~/Library/Application Support/Three-D Velocity/data`. The zip also has "How to open on a Mac.txt" with these steps.
 
@@ -209,7 +217,7 @@ When the game first starts, it asks whether menus and status messages should use
 
 Menus use the arrow keys, Enter to choose, and Escape to back out. Home and End jump to the top and bottom. Menus wrap around. F6 and F7 lower and raise the music, Shift+F6 and Shift+F7 the game sounds, and Alt+F6 and Alt+F7 voice chat.
 
-The main menu has Start a new game, Load a saved game, Mode selection, Test speakers, Settings, Tutorial and controls, Race track editor, Sound description, and Exit. Under Mode selection you'll find Racing mode, Death match mode, Training mode, Mission mode (the story), Autoplay mode, Multiplayer mode, the Practice range, and Strike missions.
+The main menu has Start a new game, Load a saved game, Mode selection, Test speakers, Settings, Tutorial and controls, Race track editor, Sound description, Choose your jet, and Exit. Under Mode selection you'll find Racing mode, Death match mode, Training mode, Mission mode (the story), Autoplay mode, Multiplayer mode, the Practice range, and Strike missions.
 
 **Tutorial and controls** is the best place to start. The game offers it once when it first starts. It has:
 
@@ -366,9 +374,11 @@ straight 3
 left 45
 ```
 
-**Online races.** On a server that runs races, the hangar's Start a new game menu has Race: pick one of the server's tracks and the number of laps, wait for others to join (or add bots with M), then press Enter to start. The server follows every racer and decides the finishing order and times itself, so a changed game can't claim a win. It says when each racer starts a new lap and who finishes in which place. After you finish, press Escape to go back to the hangar, or stay to hear the others. The race ends when every player has finished or left, or a while after the first finish (half the winner's time, between 90 seconds and 5 minutes). Everyone who raced hears the results, and stats count first place as a win, with valor points for the top places. Tracks a server sends you are kept, so you can race them offline too ("from the server" in the track list). Crashing puts you out of the race.
-
 Only the name line is required. A track starts with a straight of at least 1 mile (for the take off). Straights are 0.5 to 50 miles, turns are whole degrees from 10 to 170 (for a hairpin, use two turns in a row), and laps are 1 to 10. A file with a mistake is left out of the track list, and the editor and track menu say which line is wrong.
+
+### Online races
+
+On a server that runs races, the hangar's Start a new game menu has Race: pick one of the server's tracks and the number of laps, wait for others to join (or add bots with M), then press Enter to start. The server follows every racer and decides the finishing order and times itself, so a changed game can't claim a win. It says when each racer starts a new lap and who finishes in which place. After you finish, press Escape to go back to the hangar, or stay to hear the others. The race ends when every player has finished or left, or a while after the first finish (half the winner's time, between 90 seconds and 5 minutes). Everyone who raced hears the results, and stats count first place as a win, with valor points for the top places. Tracks a server sends you are kept, so you can race them offline too ("from the server" in the track list). Crashing puts you out of the race.
 
 ## Gamepads and flight sticks
 
@@ -431,7 +441,7 @@ Settings, in the main menu, has:
 
 In flight, the options menu (O) has the announcement settings, Realistic flight on or off, and in Mission mode, Save game and Load game.
 
-## Strike mission files
+## Strike missions and the mission editor
 
 The easiest way to make a mission is the **Mission editor**, at the end of the Strike missions list. It's all menus: add enemies by choosing what they are, how many, which way and how far from the runway, how spread out, what tanks and ships do (stay, patrol, or attack the carrier) and when they arrive. Then set the goal, time limit, night and difficulty, hear the whole mission read back, and save it (or save and fly it straight away). If you don't write a briefing, the game makes one from what's in the mission. The editor can also change any mission (the game's own are saved as your copy) and delete yours.
 
@@ -478,12 +488,16 @@ A mission can hold up to 60 objects. If a file has a mistake, the list says whic
 ## Playing online
 
 1. In the main menu, choose Mode selection, then Multiplayer mode.
-2. Pick a server from your saved servers (the last one you used is at the top), or choose "Connect to a new server" and type its address.
-3. Type your call sign, and a password. The first time you use a password on a server, it registers your call sign there, and from then on nobody else can use it without your password. Leave the password blank to play as a guest; guests can fly, but their stats aren't saved. The connection isn't encrypted, so don't reuse a password you use anywhere else.
+2. Pick a server from your saved servers (the last one you used is at the top), or choose "Connect to a new server" and type its address. The Dark Inversion Server (tdvserver.duckdns.org) is always in the list, even the first time you play, so you can pick it straight away.
+3. Type your call sign, and a password. The first time you use a password on a server, it registers your call sign there, and from then on nobody else can use it without your password. Leave the password blank to play as a guest; guests can fly, but their stats aren't saved. The game remembers your call sign and password for each server, so next time you just pick the server.
 
-You arrive in the hangar. From there you can connect to the free-for-all game, join an existing game, start a new game (death match or team death match; you choose whether it uses realistic flight, and whether players fly any jet or all fly yours), hear stats and leaderboards, join or create a chat room, or choose your jet for the next game. Admins also get "Server admin".
+The connection to the server is encrypted, so your password can't be read on the way. The first time you connect to a server, the game remembers that server's key. If the key ever changes, the game warns you and asks before logging on, because that can mean someone is trying to intercept the connection. If the server's owner tells you they reinstalled it, it's safe to trust the new key.
 
-**How a death match is won.** When you start a death match, you choose how it's scored (the menu starts on the server's suggestion):
+You arrive in the hangar. From there you can connect to the free-for-all game, join an existing game, start a new game (death match, team death match, race or co-op strike mission; for a death match you choose whether it uses realistic flight, and whether players fly any jet or all fly yours), hear stats and leaderboards, join or create a chat room, or choose your jet for the next game. Admins also get "Server admin".
+
+### How a death match is won
+
+When you start a death match, you choose how it's scored (the menu starts on the server's suggestion):
 
 * **Last jet standing**: the original game. Shot-down pilots are out, and the last one flying wins. The server now says who it is.
 * **Timed**: 3 to 30 minutes. Shot-down pilots come back into the fight 3 seconds later (press Escape during the countdown to stay in the hangar). Whoever has the most kills when the time is up wins.
@@ -491,11 +505,27 @@ You arrive in the hangar. From there you can connect to the free-for-all game, j
 
 The server announces each kill with the running total, and the winner at the end; the win goes on your stats. In flight, Tab then O says the rule and, in a timed game, the time left. Bot kills don't count. A timed or kill target game ends early if only one pilot is left for 30 seconds. The game list shows each game's rule.
 
-**Co-op strike missions.** On a server that runs them, Start a new game has "Co-op strike mission": pick one of the server's missions (the game's own, plus any an admin added), wait for your flight to join, then press Enter to start. You can also fly one alone. Everyone hears the briefing and flies the same mission. A target one of you destroys is gone for everyone, and the game says who got it. The server keeps the clock and ends the mission for everyone: every enemy destroyed (or, in a defend mission, holding out until the time is up) is a win. Time running out, an attacker reaching the carrier, or every pilot being shot down or leaving is a loss. Everyone who flew hears the result with who destroyed what, even if they were shot down. A win goes on your stats, with valor for each enemy you destroyed. Tab then O says what's left. If the host is shot down, the others fly on. Bots can't join a strike mission. Each pilot's game runs the enemies itself, so an enemy fighter may chase each of you separately until one of you shoots it down. Other pilots' missiles can still hit you, so watch your locks.
+### Co-op strike missions
 
-**Text boxes and chat rooms with a screen reader.** In any text box (call sign, password, addresses), F2 has the game read what you've typed, in case your screen reader can't; on Mac and Linux the up and down arrows do too. In a chat room, Tab and Shift+Tab move between the message box, the chat history and the list of who's in the room. On Windows these are normal controls for your screen reader. On Mac and Linux the game speaks them: in the history and the list, the up and down arrows move one line, Home and End go to the first and last, and in the list a letter jumps to the next name starting with it. Enter sends your message and Escape leaves the room, wherever you are.
+On a server that runs them, Start a new game has "Co-op strike mission": pick one of the server's missions (the game's own, plus any an admin added), wait for your flight to join, then press Enter to start. You can also fly one alone. Everyone hears the briefing and flies the same mission. A target one of you destroys is gone for everyone, and the game says who got it. The server keeps the clock and ends the mission for everyone: every enemy destroyed (or, in a defend mission, holding out until the time is up) is a win. Time running out, an attacker reaching the carrier, or every pilot being shot down or leaving is a loss. Everyone who flew hears the result with who destroyed what, even if they were shot down. A win goes on your stats, with valor for each enemy you destroyed. Tab then O says what's left. If the host is shot down, the others fly on. Bots can't join a strike mission. Each pilot's game runs the enemies itself, so an enemy fighter may chase each of you separately until one of you shoots it down. Other pilots' missiles can still hit you, so watch your locks.
 
-**Private messages, stats and muting.** W (in the hangar or a game) lists everyone on the server and where they are; Enter on a name offers a private message, their stats, and Mute. Shift+W replies to whoever last messaged you. In a chat room, Enter (or the Applications key on Windows) on a name in the list offers the same, Ctrl+W lists everyone on the server, and Ctrl+R replies; Escape while writing a private message goes back to the room's message instead of leaving. Messages you send are kept in your F8 and F9 history, and the server tells you if the player has left. Muting is kept on your computer by call sign and silences that player's chat, private messages and voice until you unmute them. "Look up a player's stats" in Stats and leaderboards also lists who's on the server.
+### Text boxes and chat rooms with a screen reader
+
+In any text box (call sign, password, addresses), F2 has the game read what you've typed, in case your screen reader can't; on Mac and Linux the up and down arrows do too. In a chat room, Tab and Shift+Tab move between the message box, the chat history and the list of who's in the room. On Windows these are normal controls for your screen reader. On Mac and Linux the game speaks them: in the history and the list, the up and down arrows move one line, Home and End go to the first and last, and in the list a letter jumps to the next name starting with it. Enter sends your message and Escape leaves the room, wherever you are.
+
+### Private messages, stats and muting
+
+W (in the hangar or a game) lists everyone on the server and where they are; Enter on a name offers a private message, their stats, and Mute. Shift+W replies to whoever last messaged you. In a chat room, Enter (or the Applications key on Windows) on a name in the list offers the same, Ctrl+W lists everyone on the server, and Ctrl+R replies; Escape while writing a private message goes back to the room's message instead of leaving. Messages you send are kept in your F8 and F9 history, and the server tells you if the player has left. Muting is kept on your computer by call sign and silences that player's chat, private messages and voice until you unmute them. "Look up a player's stats" in Stats and leaderboards also lists who's on the server.
+
+### Voice chat
+
+Hold Backslash (\\) to talk to the other players in your game or chat room, and let go when you're done. The game says each player's call sign when they start talking (turn this off under Audio devices in Settings), and several people talking at once are all heard together. Alt+F6 and Alt+F7 (Option+F6 and Option+F7 on a Mac) make other players quieter or louder. Choose your microphone, or turn voice chat off, in Settings, Audio devices. If your microphone sends only silence, usually because the system hasn't given the game permission to use it, the game tells you.
+
+### Races
+
+On a server that runs races, Start a new game in the hangar has Race. See [Online races](#online-races).
+
+### Ports
 
 The game connects on TCP port 4444, and tries 4445, 4567, 6969 and 32000 if that fails. Voice chat uses the same port number over UDP.
 
