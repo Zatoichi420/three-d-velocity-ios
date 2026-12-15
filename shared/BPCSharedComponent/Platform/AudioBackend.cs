@@ -16,14 +16,20 @@ namespace BPCSharedComponent.Platform
 	/// </summary>
 	public enum AudioChannel
 	{
-		/// <summary>Game sounds. Positioned in 3D and affected by the sound volume setting.</summary>
+		/// <summary>Game sounds. Follow the player's game sound volume, and the game lowers or mutes them
+		/// itself at the end of a game.</summary>
 		main,
 		/// <summary>Background music.</summary>
 		music,
-		/// <summary>Menu and speech sounds that ignore the sound volume setting.</summary>
+		/// <summary>Game sounds the game never lowers or mutes itself, such as the player's own explosion
+		/// and recorded status announcements. They still follow the player's game sound volume.</summary>
 		alwaysLoud,
-		/// <summary>Cut scenes and other streamed sounds.</summary>
-		cutScenes
+		/// <summary>Radio messages, game results, weather and other streamed game sounds. They follow the
+		/// player's game sound volume.</summary>
+		cutScenes,
+		/// <summary>Menu sounds, recorded menu prompts and voice chat. The game sound volume never changes
+		/// them (voice chat has its own volume).</summary>
+		menu
 	}
 
 	/// <summary>

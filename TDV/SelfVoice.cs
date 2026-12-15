@@ -33,6 +33,37 @@ namespace TDV
 		private static bool filesPlaying;
 		private static Object locker = new object();
 		private static bool threadRunning = false;
+		[ThreadStatic]
+		private static int menuDepth;
+		private static bool gMenu;
+
+		/// <summary>
+		/// While the returned object is not disposed, recorded speech from this thread plays on the menu channel,
+		/// which the game sound volume doesn't change. Outside menus (status announcements such as bank angle,
+		/// altitude and speed) it follows the game sound volume.
+		/// </summary>
+		public static IDisposable menuScope()
+		{
+			menuDepth++;
+			return new MenuScope();
+		}
+
+		private sealed class MenuScope : IDisposable
+		{
+			private bool disposed;
+			public void Dispose()
+			{
+				if (disposed)
+					return;
+				disposed = true;
+				menuDepth--;
+			}
+		}
+
+		private static ExtendedAudioBuffer loadSpeech(string file)
+		{
+			return menuDepth > 0 ? DSound.LoadMenuSound(file) : DSound.LoadSoundAlwaysLoud(file);
+		}
 
 		public static void NumWait()
 		{
@@ -240,10 +271,10 @@ namespace TDV
 				for (globalCounter = 0; globalCounter < soundFiles.Length; globalCounter++)
 				{
 					if (firstLoop)
-						soundFiles[globalCounter] = DSound.LoadSoundAlwaysLoud(finalFiles[globalCounter]);
+						soundFiles[globalCounter] = loadSpeech(finalFiles[globalCounter]);
 					DSound.PlaySound(soundFiles[globalCounter], true, false);
 					if (globalCounter < finalFiles.Length - 1)
-						soundFiles[globalCounter + 1] = DSound.LoadSoundAlwaysLoud(finalFiles[globalCounter + 1]);
+						soundFiles[globalCounter + 1] = loadSpeech(finalFiles[globalCounter + 1]);
 					firstLoop = false;
 					//Next, if only playing one file, return since we're probably in a menu.
 					if (soundFiles.Length != 1 || NWait)
@@ -302,6 +333,7 @@ namespace TDV
 				gSFilename = sFilename;
 				gNWait = NWait;
 				gQuiet = AnnouncementLog.isQuietOnThisThread; // a menu's items aren't announcements
+				gMenu = menuDepth > 0; // a menu's items ignore the game sound volume
 
 				//now start new thread,
 				//and nls()will read parameters from global values.
@@ -323,6 +355,8 @@ namespace TDV
 		//this method is called.
 		private static void NLS()
 		{
+			if (gMenu)
+				menuDepth++;
 			if (gQuiet) {
 				using (AnnouncementLog.quiet())
 					NLS(gSFilename, gNWait);

@@ -40,7 +40,7 @@ namespace BPCSharedComponent.Platform.Sdl
 		private readonly bool headphone3D;
 		private readonly string outputDevice;
 		private readonly int loopbackRate;
-		private readonly float[] channelVolumes = { 1f, 1f, 1f, 1f };
+		private readonly float[] channelVolumes = { 1f, 1f, 1f, 1f, 1f };
 		private readonly HashSet<OpenAlSoundVoice> voices = new HashSet<OpenAlSoundVoice>();
 		private readonly HashSet<OpenAlStreamVoice> streams = new HashSet<OpenAlStreamVoice>();
 		private readonly Dictionary<string, SharedBuffers> bufferCache = new Dictionary<string, SharedBuffers>();

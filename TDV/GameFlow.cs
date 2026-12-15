@@ -123,7 +123,7 @@ namespace TDV
 				register();
 				OggBuffer introSound = null;
 
-				introSound = DSound.loadOgg(DSound.SoundPath + "/tdvl.ogg");
+				introSound = DSound.loadMenuOgg(DSound.SoundPath + "/tdvl.ogg");
 				introSound.play();
 				while (introSound.isPlaying() && !DXInput.isKeyHeldDown() && !DXInput.isJSButtonHeldDown() && DXInput.JSDirectionalPadIsCenter())
 					Thread.Sleep(100);
@@ -157,7 +157,7 @@ namespace TDV
 				try {
 					Interaction.unmuteAllObjects();
 					if (!KeyMap.readFromFile() && Common.firstTimeLoad) {
-						OggBuffer kError = DSound.loadOgg(DSound.NSoundPath + "/kme.ogg");
+						OggBuffer kError = DSound.loadMenuOgg(DSound.NSoundPath + "/kme.ogg");
 						kError.play();
 						while (DXInput.isKeyHeldDown())
 							Thread.Sleep(10);
@@ -173,7 +173,7 @@ namespace TDV
 					Options.setDifficulty(Options.difficulties.easy);
 					Interaction.clearData();
 					if (Common.ACBMode) {
-						OggBuffer introSound = DSound.loadOgg(DSound.SoundPath + "/tdvl.ogg");
+						OggBuffer introSound = DSound.loadMenuOgg(DSound.SoundPath + "/tdvl.ogg");
 						introSound.play();
 						while (introSound.isPlaying()) {
 							if (DXInput.isKeyHeldDown())
@@ -781,7 +781,7 @@ namespace TDV
 							OggBuffer prompt = null;
 							Common.executeSvOrSr(() =>
 							{
-								DSound.loadOgg(DSound.NSoundPath + "/kmp1.ogg");
+								prompt = DSound.loadMenuOgg(DSound.NSoundPath + "/kmp1.ogg");
 								prompt.play();
 							}, () => SapiSpeech.speak("Press the modifier you would like to assign to this action; press ENTER for none.", SapiSpeech.SpeakFlag.interruptable), Options.menuVoiceMode);
 							while (DXInput.isKeyHeldDown()) {
@@ -804,7 +804,7 @@ namespace TDV
 							if (!canceledCurrent) {
 								Common.executeSvOrSr(() =>
 								{
-									prompt = DSound.loadOgg(DSound.NSoundPath + "/kmp2.ogg");
+									prompt = DSound.loadMenuOgg(DSound.NSoundPath + "/kmp2.ogg");
 									prompt.play();
 								}, () => SapiSpeech.speak("Press the key you would like to assign to this action.", SapiSpeech.SpeakFlag.interruptable), Options.menuVoiceMode);
 								while (DXInput.isKeyHeldDown()) {
@@ -853,7 +853,7 @@ namespace TDV
 							OggBuffer prompt = null;
 							Common.executeSvOrSr(() =>
 							{
-								prompt = DSound.loadOgg(DSound.NSoundPath + "/kmp3.ogg");
+								prompt = DSound.loadMenuOgg(DSound.NSoundPath + "/kmp3.ogg");
 								prompt.play();
 							}, () => SapiSpeech.speak((DXInput.isGamepad() ? "Press the gamepad button" : "Press the joystick button") + " you would like to assign to this action. Press ESCAPE to cancel."), Options.menuVoiceMode);
 							while (DXInput.isJSButtonHeldDown() || DXInput.isKeyHeldDown()) {

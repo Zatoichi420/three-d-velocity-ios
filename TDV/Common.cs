@@ -347,6 +347,7 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 		{
 			// What a menu says isn't an announcement, so the "what just happened" key leaves it out.
 			using (AnnouncementLog.quiet())
+			using (SelfVoice.menuScope()) // recorded menu speech ignores the game sound volume
 				return runMenu(intro, menu, menuPos, nPath, keys, sapi);
 		}
 
@@ -354,9 +355,9 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 		{
 			bool justEntered = true; // Used for screen reader menus so the prompt isn't cut off
 			if (menuWrapSound == null) {
-				menuWrapSound = DSound.LoadSoundAlwaysLoud(DSound.SoundPath + "/menumove.wav");
-				menuMoveSound = DSound.LoadSoundAlwaysLoud(DSound.SoundPath + "/mc" + getRandom(1, 2) + ".wav");
-				menuSelectSound = DSound.LoadSoundAlwaysLoud(DSound.SoundPath + "/mc3.wav");
+				menuWrapSound = DSound.LoadMenuSound(DSound.SoundPath + "/menumove.wav");
+				menuMoveSound = DSound.LoadMenuSound(DSound.SoundPath + "/mc" + getRandom(1, 2) + ".wav");
+				menuSelectSound = DSound.LoadMenuSound(DSound.SoundPath + "/mc3.wav");
 			}
 			bool wrap = false;
 			while (DXInput.isKeyHeldDown(Key.Return) || DXInput.isKeyHeldDown(Key.Escape) || DXInput.isJSButtonHeldDown(0) || DXInput.isJSButtonHeldDown(1))
@@ -372,9 +373,9 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 			if (!string.IsNullOrEmpty(intro)) {
 				if (!sapi) {
 					if (hasDirectory(intro))
-						ISound = DSound.LoadSoundAlwaysLoud(intro);
+						ISound = DSound.LoadMenuSound(intro);
 					else
-						ISound = DSound.LoadSoundAlwaysLoud(DSound.NSoundPath + "/" + intro);
+						ISound = DSound.LoadMenuSound(DSound.NSoundPath + "/" + intro);
 					DSound.PlaySound(ISound, true, false);
 					while (DSound.isPlaying(ISound)) {
 						if (DXInput.isKeyHeldDown() || DXInput.isJSButtonHeldDown() || !DXInput.JSDirectionalPadIsCenter())
@@ -1707,7 +1708,7 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 		{
 			int elapsed = 0;
 			bool cameInPressed = DXInput.isKeyHeldDown() || DXInput.isJSButtonHeldDown();
-			OggBuffer buffer = DSound.loadOgg(file);
+			OggBuffer buffer = DSound.loadMenuOgg(file);
 			buffer.play();
 			while (buffer.isPlaying()) {
 				if (block) {

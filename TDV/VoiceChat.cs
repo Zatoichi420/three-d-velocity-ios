@@ -153,7 +153,7 @@ namespace TDV
 			if (Messaging.isMuted(senderTag))
 				return; // Servers from v1.1.10 send the talker's call sign; the player muted them.
 			try {
-				VoicePlayer p = talkers.GetOrAdd(senderTag, _ => new VoicePlayer(PlatformServices.Audio, AudioChannel.alwaysLoud));
+				VoicePlayer p = talkers.GetOrAdd(senderTag, _ => new VoicePlayer(PlatformServices.Audio, AudioChannel.menu));
 				if (!p.Talking)
 					announce(senderTag);
 				p.Receive(seq, frames);
@@ -213,7 +213,7 @@ namespace TDV
 			bool talking = false, warnedNoMic = false, warnedSilent = false;
 			int peak = 0, recorded = 0;
 			try {
-				cues = PlatformServices.Audio.CreateStream(AudioChannel.alwaysLoud, VoiceFormat.SampleRate, 1);
+				cues = PlatformServices.Audio.CreateStream(AudioChannel.menu, VoiceFormat.SampleRate, 1);
 			}
 			catch (Exception) {
 				cues = null;
