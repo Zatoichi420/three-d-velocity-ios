@@ -706,6 +706,10 @@ namespace TDV
 					return "Lock on to it again with {registerLock}, then fly straight until it's 6 miles away.";
 				case TrainingStages.splitS2:
 					return "Use {splitS} to turn around and face the other jet.";
+				case TrainingStages.killFighter2:
+					if (!weapon.isValidLock())
+						return "You've lost your lock. Lock on to it again with {registerLock}, then turn until the beeping becomes a steady tone and fire with {fireWeapon}.";
+					return "Turn toward it until the beeping becomes a steady tone, then fire with {fireWeapon}. {status:target} says where it is.";
 				case TrainingStages.killFighter3:
 					return "Lock on with {registerLock}, use auto-elevation, {autoelevation}, turn until the beeping becomes a steady tone, then fire with {fireWeapon}.";
 				case TrainingStages.descendTo5000:

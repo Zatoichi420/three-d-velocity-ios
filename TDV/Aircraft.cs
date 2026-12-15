@@ -669,6 +669,14 @@ namespace TDV
 					startAtHeight(Mission.player.z + 10000f);
 				liftSpeed = 0; //don't let them follow player.
 			}
+			if (t2) {
+				// The second practice jet holds still while you turn round and shoot it, and the lesson keeps it
+				// at your height. It used to take off and follow your height only while you were above the hard
+				// deck, so after a split-S that dropped you below 10,000 feet it stayed high, out of firing range,
+				// and the lock-on beeps never came.
+				startAtHeight(Mission.player.z);
+				liftSpeed = 0;
+			}
 			if (t3)
 				startAtHeight(Mission.player.z);
 			setDamagePoints(500);
@@ -5689,6 +5697,7 @@ weapon.firingRange);
 					Degrees.moveObject(ref px, ref py, dir, 1f, 2f);
 					Mission.trainer.x = px;
 					Mission.trainer.y = py;
+					Mission.trainer.z = z;
 					Mission.trainer.direction = direction;
 				}
 				completedTrainingStage = weapon.isValidLock() && weapon.getLockedTarget().name.Equals("f2");
@@ -5706,10 +5715,15 @@ weapon.firingRange);
 					Degrees.moveObject(ref px, ref py, dir, 1f, 2f);
 					Mission.trainer.x = px;
 					Mission.trainer.y = py;
+					Mission.trainer.z = z;
 				}
 			}
 
 			if (currentStage == TrainingStages.killFighter2) {
+				// Both jets hold still in this stage, so keep the target at your height: the beeps only play
+				// when it's within firing range, and that includes being within 300 feet above or below you.
+				if (Mission.trainer != null && !kf)
+					Mission.trainer.z = z;
 				completedTrainingStage = kf;
 				if (completedTrainingStage)
 					kf = false;
