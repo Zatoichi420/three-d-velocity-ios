@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Numerics;
 using System.Threading;
+using BPCSharedComponent.ExtendedAudio;
 using BPCSharedComponent.Platform;
 using BPCSharedComponent.Platform.Sdl;
 using BPCSharedComponent.Voice;
@@ -205,6 +206,31 @@ internal static partial class Program
 		check("stereo sound, left channel", lr.left, level);
 		check("stereo sound, right channel", lr.right, level / 2);
 		stereo.Dispose();
+
+		// The player's game sound volume (Shift+F6/F7) covers every game sound channel. The game's own
+		// end-of-game lowering only touches the main channel. Menu sounds, voice chat and music are left alone.
+		PlatformServices.Audio = b;
+		DSound.setUserSoundVolume(0.5f);
+		DSound.setVolumeOfSounds(0.2f);
+		check("game volume 50%, game lowered to 20%: main channel", b.GetVolume(AudioChannel.main), 0.1f);
+		check("game volume 50%: always-loud channel (own explosion, recorded announcements)", b.GetVolume(AudioChannel.alwaysLoud), 0.5f);
+		check("game volume 50%: cut scene channel (radio, results, rain)", b.GetVolume(AudioChannel.cutScenes), 0.5f);
+		check("game volume 50%: menu channel unchanged", b.GetVolume(AudioChannel.menu), 1f);
+		check("game volume 50%: music unchanged", b.GetVolume(AudioChannel.music), 1f);
+		ISoundVoice loud = b.LoadSound(tone(1, rate * 4, s, s), AudioChannel.alwaysLoud, false);
+		loud.Play(true, false);
+		lr = measure(b);
+		check("always-loud sound at game volume 50%", lr.left, level * 0.5f);
+		loud.Dispose();
+		ISoundVoice menuSound = b.LoadSound(tone(1, rate * 4, s, s), AudioChannel.menu, false);
+		menuSound.Play(true, false);
+		lr = measure(b);
+		check("menu sound at game volume 50%: full level", lr.left, level);
+		menuSound.Dispose();
+		DSound.setVolumeOfSounds(1f);
+		DSound.setUserSoundVolume(1f);
+		check("game volume back to 100%: always-loud channel", b.GetVolume(AudioChannel.alwaysLoud), 1f);
+		PlatformServices.Audio = null;
 
 		int ended = 0;
 		ISoundVoice shortSound = b.LoadSound(tone(1, 1000, s, s), AudioChannel.main, true);

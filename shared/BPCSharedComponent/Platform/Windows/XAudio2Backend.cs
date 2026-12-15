@@ -43,8 +43,8 @@ namespace BPCSharedComponent.Platform.Windows
 		}
 
 		// Each channel has its own XAudio2 engine and mastering voice, as the game always did.
-		private XAudio2 mainSoundDevice, musicDevice, alwaysLoudDevice, cutScenesDevice;
-		private MasteringVoice mainMasteringVoice, musicMasteringVoice, alwaysLoudMasteringVoice, cutScenesMasteringVoice;
+		private XAudio2 mainSoundDevice, musicDevice, alwaysLoudDevice, cutScenesDevice, menuDevice;
+		private MasteringVoice mainMasteringVoice, musicMasteringVoice, alwaysLoudMasteringVoice, cutScenesMasteringVoice, menuMasteringVoice;
 		private X3DAudio x3DAudio;
 		private Listener listener;
 		// Set once the engines are freed at shutdown. A menu thread may still be fading the music then;
@@ -61,7 +61,7 @@ namespace BPCSharedComponent.Platform.Windows
 		private readonly HashSet<XAudio2SoundVoice> sounds = new HashSet<XAudio2SoundVoice>();
 		private readonly HashSet<XAudio2StreamVoice> streams = new HashSet<XAudio2StreamVoice>();
 		// The channel volumes the game set, put back on new mastering voices.
-		private readonly float[] channelVolumes = { 1f, 1f, 1f, 1f };
+		private readonly float[] channelVolumes = { 1f, 1f, 1f, 1f, 1f };
 		// True while the engines are dead: XAudio2 stops for good when its device goes away (the PC sleeps, a monitor
 		// or TV with the speakers turns off, headphones are unplugged, a Bluetooth headset drops). Everything goes
 		// silent until the engines are made again, so a watcher thread does that.
@@ -109,7 +109,7 @@ namespace BPCSharedComponent.Platform.Windows
 		}
 
 		/// <summary>
-		/// Makes the four engines and their mastering voices. Throws if no output device can be opened;
+		/// Makes the five engines and their mastering voices. Throws if no output device can be opened;
 		/// anything made before that is freed again.
 		/// </summary>
 		private void createEngines()
@@ -124,6 +124,8 @@ namespace BPCSharedComponent.Platform.Windows
 				alwaysLoudMasteringVoice = master(alwaysLoudDevice);
 				cutScenesDevice = newEngine();
 				cutScenesMasteringVoice = master(cutScenesDevice);
+				menuDevice = newEngine();
+				menuMasteringVoice = master(menuDevice);
 			} catch (Exception) {
 				freeEngines();
 				throw;
@@ -144,13 +146,13 @@ namespace BPCSharedComponent.Platform.Windows
 		/// </summary>
 		private void freeEngines()
 		{
-			foreach (IDisposable d in new IDisposable[] { mainMasteringVoice, musicMasteringVoice, alwaysLoudMasteringVoice, cutScenesMasteringVoice }) {
+			foreach (IDisposable d in new IDisposable[] { mainMasteringVoice, musicMasteringVoice, alwaysLoudMasteringVoice, cutScenesMasteringVoice, menuMasteringVoice }) {
 				try {
 					d?.Dispose();
 				} catch (Exception) {
 				}
 			}
-			foreach (XAudio2 engine in new[] { mainSoundDevice, musicDevice, alwaysLoudDevice, cutScenesDevice }) {
+			foreach (XAudio2 engine in new[] { mainSoundDevice, musicDevice, alwaysLoudDevice, cutScenesDevice, menuDevice }) {
 				if (engine == null)
 					continue;
 				try {
@@ -160,8 +162,8 @@ namespace BPCSharedComponent.Platform.Windows
 				} catch (Exception) {
 				}
 			}
-			mainMasteringVoice = musicMasteringVoice = alwaysLoudMasteringVoice = cutScenesMasteringVoice = null;
-			mainSoundDevice = musicDevice = alwaysLoudDevice = cutScenesDevice = null;
+			mainMasteringVoice = musicMasteringVoice = alwaysLoudMasteringVoice = cutScenesMasteringVoice = menuMasteringVoice = null;
+			mainSoundDevice = musicDevice = alwaysLoudDevice = cutScenesDevice = menuDevice = null;
 		}
 
 		/// <summary>
@@ -280,6 +282,8 @@ namespace BPCSharedComponent.Platform.Windows
 					return alwaysLoudDevice;
 				case AudioChannel.cutScenes:
 					return cutScenesDevice;
+				case AudioChannel.menu:
+					return menuDevice;
 				default:
 					return mainSoundDevice;
 			}
@@ -294,6 +298,8 @@ namespace BPCSharedComponent.Platform.Windows
 					return alwaysLoudMasteringVoice;
 				case AudioChannel.cutScenes:
 					return cutScenesMasteringVoice;
+				case AudioChannel.menu:
+					return menuMasteringVoice;
 				default:
 					return mainMasteringVoice;
 			}

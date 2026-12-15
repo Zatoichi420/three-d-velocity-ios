@@ -92,6 +92,14 @@ namespace BPCSharedComponent.ExtendedAudio
 		}
 
 		/// <summary>
+		/// Loads a wave file into a sound on the menu channel, which the game sound volume never changes.
+		/// </summary>
+		public static ExtendedAudioBuffer LoadMenuSound(string FileName, bool notificationsSupport = false)
+		{
+			return LoadSound(FileName, AudioChannel.menu, notificationsSupport);
+		}
+
+		/// <summary>
 		/// Creates a new listener object with all of its values set to the default unit vectors per the documentation.
 		/// </summary>
 		public static void setListener()
@@ -206,6 +214,15 @@ namespace BPCSharedComponent.ExtendedAudio
 		}
 
 		/// <summary>
+		/// Loads the specified Ogg files onto the menu channel, for recorded menu and setup prompts that the
+		/// game sound volume shouldn't change.
+		/// </summary>
+		public static OggBuffer loadMenuOgg(params String[] filenames)
+		{
+			return loadOgg(AudioChannel.menu, filenames);
+		}
+
+		/// <summary>
 		/// Unloads the sound from memory. The memory will be freed and the object reference will be set to NULL. The sound will also be stopped if it is playing.
 		/// </summary>
 		/// <param name="sound">The sound to unload.</param>
@@ -300,7 +317,7 @@ namespace BPCSharedComponent.ExtendedAudio
 		public static void setVolumeOfSounds(float v)
 		{
 			soundsLevel = v;
-			backend.SetVolume(AudioChannel.main, soundsLevel * userSoundVolume);
+			applySoundVolumes();
 		}
 
 		private static float soundsLevel = 1.0f, userSoundVolume = 1.0f;
@@ -313,7 +330,20 @@ namespace BPCSharedComponent.ExtendedAudio
 		{
 			userSoundVolume = Math.Max(0.0f, Math.Min(1.0f, v));
 			if (backend != null)
-				backend.SetVolume(AudioChannel.main, soundsLevel * userSoundVolume);
+				applySoundVolumes();
+		}
+
+		/// <summary>
+		/// Every game sound channel follows the player's game sound volume. Only the main channel is also
+		/// lowered or muted by the game itself; the always-loud and cut scene channels exist so some sounds
+		/// (the player's explosion, radio messages, game results) are still heard while it is. Music, the
+		/// menu channel (menu sounds, menu prompts, voice chat) and screen reader speech are left alone.
+		/// </summary>
+		private static void applySoundVolumes()
+		{
+			backend.SetVolume(AudioChannel.main, soundsLevel * userSoundVolume);
+			backend.SetVolume(AudioChannel.alwaysLoud, userSoundVolume);
+			backend.SetVolume(AudioChannel.cutScenes, userSoundVolume);
 		}
 
 		/// <summary>
