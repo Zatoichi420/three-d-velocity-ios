@@ -52,6 +52,11 @@ namespace BPCSharedComponent.Platform.Windows
 		{
 			if (keyboard == null)
 				return false;
+			// Another program is in front: let go of the keyboard so keys typed there never reach the game.
+			if (!GameFocus.GameIsInFront) {
+				forgetKeys();
+				return false;
+			}
 			// Acquiring occasionally throws, for instance while the window doesn't have the focus.
 			try {
 				keyboard.Acquire();
@@ -70,8 +75,26 @@ namespace BPCSharedComponent.Platform.Windows
 			keyboard.Unacquire();
 		}
 
+		/// <summary>
+		/// Stops reading the keyboard and drops the last reading, so no key counts as held while the game isn't in front.
+		/// </summary>
+		private void forgetKeys()
+		{
+			try {
+				keyboard.Unacquire();
+			}
+			catch (SharpDXException) {
+			}
+			state = null;
+			pressedKeys = new Key[0];
+		}
+
 		public bool TryPollKeyboard()
 		{
+			if (!GameFocus.GameIsInFront) {
+				forgetKeys();
+				return false;
+			}
 			try {
 				state = keyboard.GetCurrentState();
 			}
@@ -144,9 +167,11 @@ namespace BPCSharedComponent.Platform.Windows
 
 		public IJoystickDevice OpenJoystick(IntPtr windowHandle, Guid id)
 		{
+			// Controllers are read even while another program is in front (force feedback needs that), so their
+			// buttons and hat are hidden from the game until it's in front again.
 			if (SdlGamepads.IsGamepad(id))
-				return SdlGamepads.Open(id);
-			return new DirectInputJoystick(Input, windowHandle, id);
+				return new FocusGatedJoystick(SdlGamepads.Open(id));
+			return new FocusGatedJoystick(new DirectInputJoystick(Input, windowHandle, id));
 		}
 
 		public void Dispose()
