@@ -90,15 +90,57 @@ jobs:
           echo "The game started and is waiting at its first menu."
           kill $pid
 
+  # Decides which Mac builds the game: the maintainer's own Mac (a self-hosted runner with the label
+  # tdv-mac) or GitHub's own Mac (macos-15). The maintainer's Mac is used only for code that people
+  # with write access to this repository pushed: releases, pushes to master, manual runs, and pull
+  # requests from branches in this repository. Pull requests from forks (outside contributors) and
+  # from Dependabot always use GitHub's Mac, so nobody else's code ever runs on the maintainer's
+  # computer. Two repository variables (Settings > Secrets and variables > Actions > Variables) switch
+  # back to GitHub's Mac: MAC_CI_RUNNER = hosted for everyday checks, MAC_RELEASE_RUNNER = hosted for
+  # releases. A job meant for the maintainer's Mac waits until that runner is started.
+  pick-runner:
+    name: Choose Mac
+    runs-on: ubuntu-24.04
+    outputs:
+      own-mac: ${{ steps.pick.outputs.own-mac }}
+    steps:
+      - id: pick
+        env:
+          IS_RELEASE: ${{ inputs.release-tag != '' }}
+          RELEASE_RUNNER: ${{ vars.MAC_RELEASE_RUNNER }}
+          CI_RUNNER: ${{ vars.MAC_CI_RUNNER }}
+          EVENT: ${{ github.event_name }}
+          PR_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          THIS_REPO: ${{ github.repository }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          own=false
+          if [ "$IS_RELEASE" = true ]; then
+            [ "$RELEASE_RUNNER" != hosted ] && own=true
+            why="release build, MAC_RELEASE_RUNNER='$RELEASE_RUNNER'"
+          elif [ "$CI_RUNNER" = hosted ]; then
+            why="MAC_CI_RUNNER is set to hosted"
+          elif [ "$EVENT" = push ] || [ "$EVENT" = workflow_dispatch ]; then
+            own=true; why="$EVENT by someone with write access"
+          elif [ "$EVENT" = pull_request ] && [ "$PR_REPO" = "$THIS_REPO" ] && [ "$ACTOR" != 'dependabot[bot]' ]; then
+            own=true; why="pull request from a branch in this repository"
+          else
+            why="pull request from '$PR_REPO' (outside this repository) or from a bot"
+          fi
+          if [ "$own" = true ]; then
+            echo "Using the maintainer's own Mac ($why). Start its runner if this waits."
+          else
+            echo "Using GitHub's Mac ($why)."
+          fi
+          echo "own-mac=$own" >> "$GITHUB_OUTPUT"
+
   mac:
     name: ${{ matrix.rid }}
     # Both apps are built on one kind of Mac runner; .NET cross-builds the other architecture fine.
-    # Pull requests and pushes always use GitHub's own Mac (macos-15), so nobody else's code ever runs
-    # on the maintainer's computer. Releases use the maintainer's own Mac, registered as a self-hosted
-    # runner with the label tdv-mac, because GitHub's hosted Macs were unavailable for a whole day in
-    # Dec 2026. A release waits until that runner is started. To release on GitHub's Mac instead, set
-    # the repository variable MAC_RELEASE_RUNNER to hosted (Settings > Secrets and variables > Actions).
-    runs-on: ${{ (inputs.release-tag != '' && vars.MAC_RELEASE_RUNNER != 'hosted') && fromJSON('["self-hosted","tdv-mac"]') || 'macos-15' }}
+    # Which Mac is decided by the pick-runner job above. GitHub's hosted Macs were unavailable for a
+    # whole day in Dec 2026 and often take hours to start, which is why the maintainer's Mac is used.
+    needs: pick-runner
+    runs-on: ${{ needs.pick-runner.outputs.own-mac == 'true' && fromJSON('["self-hosted","tdv-mac"]') || 'macos-15' }}
     strategy:
       fail-fast: false
       matrix:
@@ -168,17 +210,18 @@ jobs:
           archive: false
           if-no-files-found: error
 
-  # The Apple Silicon app is built on the Intel runner above, so it is test-started here on an
-  # Apple Silicon runner, the same way a player opens it: downloaded, unzipped, quarantined.
-  # GitHub's Apple Silicon runners are sometimes unavailable; this job then fails or is cancelled,
-  # but the build jobs don't depend on it. It is skipped when the Release workflow builds the game:
-  # a cancelled job (no runner turned up) still fails the whole Mac workflow, which stopped v1.1.4
-  # from publishing even though every build had passed.
+  # Test-starts the Apple Silicon app on GitHub's Apple Silicon Mac, the same way a player opens it:
+  # downloaded, unzipped, quarantined. It never runs on the maintainer's own Mac, because the check
+  # opens the game on screen, deletes the game's settings folder and stops any running copy of the
+  # game. So it is skipped whenever the build used the maintainer's Mac (pushes to master, the
+  # maintainer's own pull requests, releases), and runs for outside contributors' pull requests or
+  # when MAC_CI_RUNNER is set to hosted. GitHub's Macs are sometimes unavailable; this job then fails
+  # or is cancelled, but the build jobs don't depend on it.
   apple-silicon-check:
     name: Apple Silicon launch check
-    if: ${{ !inputs.release-tag }}
+    if: ${{ !inputs.release-tag && needs.pick-runner.outputs.own-mac != 'true' }}
     continue-on-error: true
-    needs: mac
+    needs: [pick-runner, mac]
     runs-on: macos-15
     timeout-minutes: 30
     steps:
