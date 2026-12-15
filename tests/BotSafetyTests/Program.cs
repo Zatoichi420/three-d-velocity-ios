@@ -194,6 +194,7 @@ static class Program
 			SoundsThatWereNeverLoaded();
 			LocksDroppedByTheNetwork();
 			ComputerJetCrashSound();
+			EngineSoundsStop();
 			SpectatorSwitchingPlanes();
 			ComputerJetStallAndRecovery();
 			PracticeRangeTargets(false);
@@ -323,6 +324,87 @@ static class Program
 		} finally {
 			Stand.SoundsKeepPlaying = false;
 		}
+	}
+
+	static bool Playing(object owner, string sound)
+	{
+		return DSound.isPlaying((ExtendedAudioBuffer)GetField(owner, sound));
+	}
+
+	/// <summary>
+	/// A player reported their own engine running on after a crash, and enemy engines running on after the last
+	/// kill in a strike mission. A plane that is destroyed, lands or finishes a race now stops its looping sounds at
+	/// once, and when a game ends every object is silenced before any of them is let go.
+	/// </summary>
+	static void EngineSoundsStop()
+	{
+		Console.WriteLine("Engine sounds stopping");
+		// A jet shot down offline has its name and "destroyed" read out on a thread of its own.
+		Directory.CreateDirectory("s/n");
+		foreach (string f in new[] { "s/n/of1.wav", "s/n/d1.wav", "s/n/d2.wav", "s/n/d3.wav", "s/n/d4.wav" })
+			File.WriteAllBytes(f, new byte[0]);
+		Interaction.Cause[] ways = { Interaction.Cause.stalled, Interaction.Cause.destroyedByImpact, Interaction.Cause.destroyedByWeapon,
+			Interaction.Cause.engineDestroyed, Interaction.Cause.lostRace };
+		foreach (Interaction.Cause way in ways) {
+			NewGame();
+			AddPlayer();
+			Aircraft bot = NewComputerJet("f1");
+			Check("A computer jet's engine runs while it flies (" + way + ")", Playing(bot, "engine"));
+			string error;
+			bool done = Finishes(() => WithSounds(() => Call(bot, "die", way)), 5000, out error);
+			Check("It finishes dying (" + way + ")", done, error);
+			Check("Its engine stops when it goes (" + way + ")", !Playing(bot, "engine"));
+		}
+
+		// Shot down in the middle of a turn with the afterburner on.
+		NewGame();
+		AddPlayer();
+		Aircraft burner = NewComputerJet("f1");
+		WithSounds(() => {
+			Call(burner, "playSound", GetField(burner, "afFlame"), true, true);
+			Call(burner, "playSound", GetField(burner, "windSound"), true, true);
+		});
+		Check("The afterburner flame is running", Playing(burner, "afFlame"));
+		burner.silenceLoops();
+		Check("The afterburner flame stops with the engine", !Playing(burner, "afFlame") && !Playing(burner, "engine") && !Playing(burner, "windSound"));
+		Check("Silencing it again is safe", Finishes(() => burner.silenceLoops(), 1000, out string again), again);
+
+		// The game ends while one jet's crash sound is still playing: the other jet must go quiet straight away,
+		// not after that sound ends.
+		NewGame();
+		AddPlayer();
+		Aircraft crashing = NewComputerJet("f1");
+		Aircraft flying = NewComputerJet("f2");
+		Stand.SoundsKeepPlaying = true;
+		Thread clearing = null;
+		try {
+			WithSounds(() => Call(crashing, "die", Interaction.Cause.stalled));
+			// Put the jets in the holder after the crash, so the crash itself can't end this pretend game.
+			Interaction.holderAt(0).add(crashing);
+			Interaction.holderAt(0).add(flying);
+			Check("The other jet's engine is running", Playing(flying, "engine"));
+			clearing = new Thread(() => { try { Interaction.holderAt(0).clear(); } catch (Exception) { } });
+			clearing.IsBackground = true;
+			clearing.Start();
+			Thread.Sleep(500);
+			Check("Ending the game still waits for the crash sound", clearing.IsAlive);
+			Check("But the other jet's engine stops at once", flying.isTerminating() && GetField(flying, "engine") != null && !Playing(flying, "engine")
+				|| GetField(flying, "engine") == null);
+		} finally {
+			Stand.SoundsKeepPlaying = false;
+			if (clearing != null)
+				clearing.Join(5000);
+		}
+
+		// A ground target's motor.
+		NewGame();
+		AddPlayer();
+		Tank tank = null;
+		WithSounds(() => tank = new Tank());
+		WithSounds(() => Call(tank, "playSound", GetField(tank, "moveSound"), true, true));
+		Check("A tank's motor runs", Playing(tank, "moveSound"));
+		tank.silenceLoops();
+		Check("A tank's motor stops when the game ends", !Playing(tank, "moveSound"));
 	}
 
 	static void SpectatorSwitchingPlanes()

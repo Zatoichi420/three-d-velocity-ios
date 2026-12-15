@@ -42,7 +42,7 @@ namespace TDV
 
 		protected override void muteEngines()
 		{
-			engine.stop();
+			// The base class stops the engine (and copes with it already being let go).
 			base.muteEngines();
 		}
 
