@@ -38,7 +38,8 @@ namespace TDV
 
 		public override void cleanUp()
 		{
-			fireSound.stop();
+			if (fireSound != null)
+				fireSound.stop();
 			fireSound = null;
 			base.cleanUp();
 		}

@@ -222,6 +222,16 @@ namespace TDV
 			{
 				Projector p = null;
 				Weapons w = null;
+				// Silence everything first. Letting each object go below can wait for an explosion to finish, and the
+				// engines of the objects still waiting their turn used to keep running all that time.
+				foreach (Object o in projectors)
+				{
+					if ((p = o as Projector) != null)
+					{
+						p.requestingTerminate();
+						p.silenceLoops();
+					}
+				}
 				foreach (Object o in projectors)
 				{
 					if ((p = o as Projector) != null)

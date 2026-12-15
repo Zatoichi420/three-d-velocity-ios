@@ -1595,7 +1595,7 @@ namespace TDV
 				afFlame = loadSound(soundPath + "a2.wav");
 			afStart.setOnEnd(() =>
 			{
-				if (this.afFlame != null)
+				if (this.afFlame != null && !loopsSilenced)
 					playSound(this.afFlame, true, true);
 			});
 			if (afEnd == null)
@@ -2053,6 +2053,10 @@ namespace TDV
 			if (!isAI)
 				DXInput.unacquireJoystick(false);
 			muteAlarms();
+			// A crashed, shot-down or self-destructed plane goes silent at once, before the crash sound and the
+			// death message, instead of its engine running on until the game is over.
+			if (isDeathCause(cause))
+				silenceLoops();
 			base.hit(0,
 	(isReceiver()) ? Interaction.Cause.destroyedByClient : cause);
 			//register the cause through the hit() method
@@ -2149,10 +2153,24 @@ namespace TDV
 				}
 			}
 			if (!blockKill()) {
+				// Also for a plane that landed (after its landing sound), finished or lost a race, or quit: it stays
+				// where it stopped until the game is over, and its engine used to loop there the whole time.
+				silenceLoops();
 				requestedLand = false;
 				isRequestedTerminated = true;
 				Interaction.kill((Projector)this);
 			}
+		}
+
+		/// <summary>True for the ways a plane can be destroyed, as opposed to landing, finishing a race or quitting.</summary>
+		public static bool isDeathCause(Interaction.Cause cause)
+		{
+			return cause == Interaction.Cause.destroyedByClient
+				|| cause == Interaction.Cause.engineDestroyed
+				|| cause == Interaction.Cause.destroyedByWeapon
+				|| cause == Interaction.Cause.destroyedByImpact
+				|| cause == Interaction.Cause.stalled
+				|| cause == Interaction.Cause.selfDestructed;
 		}
 
 		protected override String fireWeapon()
@@ -2556,6 +2574,28 @@ weapon.firingRange);
 				engine.stop();
 			if (jetRumble != null)
 				jetRumble.stop();
+		}
+
+		// Set once this plane is out of the game, so the afterburner's start sound can't bring the flame back.
+		private volatile bool loopsSilenced;
+
+		/// <summary>
+		/// Stops every sound this plane keeps looping: engine, rumble, afterburner flame, wind, roll and the cockpit
+		/// alarms. A plane that crashed, was shot down, landed or finished a race stops moving, and nothing else stopped
+		/// these, so they went on looping (your own engine after a crash, enemy engines after the last kill in a strike
+		/// mission, a finished racer's engine) until the whole game was over.
+		/// </summary>
+		public override void silenceLoops()
+		{
+			loopsSilenced = true;
+			muteEngines();
+			stopSound(afStart);
+			stopSound(afFlame);
+			stopSound(windSound);
+			stopSound(aileronRollSound);
+			stopSound(barrelRollSound);
+			stopSound(fallAlarm);
+			muteAlarms(true);
 		}
 		private void muteAlarms(bool stopStallAlarm)
 		{

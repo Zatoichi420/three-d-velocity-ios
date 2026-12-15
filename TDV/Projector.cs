@@ -648,6 +648,15 @@ namespace TDV
 
 		}
 
+		/// <summary>
+		/// Stops the sounds this object keeps looping (engines, motors, alarms). Called when it is destroyed or leaves,
+		/// and for every object at once when a game ends, so nothing keeps running while the end of the game is spoken.
+		/// Safe to call more than once, from any thread, and after the sounds were let go.
+		/// </summary>
+		public virtual void silenceLoops()
+		{
+		}
+
 		////masked method for dSound
 		////.unloadSound method
 		public void unloadSound(ExtendedAudioBuffer s)

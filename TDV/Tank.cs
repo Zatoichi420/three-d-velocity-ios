@@ -66,6 +66,13 @@ namespace TDV
 			}
 		}
 
+		public override void silenceLoops()
+		{
+			if (moveSound != null)
+				moveSound.stop();
+			base.silenceLoops();
+		}
+
 		public override void freeResources()
 		{
 			base.freeResources();

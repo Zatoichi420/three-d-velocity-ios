@@ -68,10 +68,13 @@ namespace TDV
 
 		protected override void muteEngines()
 		{
-			engine.stop();
-			chargeSound.stop();
-			endChargeSound.stop();
-			startChargeSound.stop();
+			// Any of these may already have been let go when the game ends.
+			if (chargeSound != null)
+				chargeSound.stop();
+			if (endChargeSound != null)
+				endChargeSound.stop();
+			if (startChargeSound != null)
+				startChargeSound.stop();
 			base.muteEngines();
 		}
 

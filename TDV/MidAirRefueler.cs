@@ -225,6 +225,13 @@ namespace TDV
 								Mission.player.x - 10f, Mission.player.y - 10f);
 		}
 
+		public override void silenceLoops()
+		{
+			if (moveSound != null)
+				moveSound.stop();
+			base.silenceLoops();
+		}
+
 		public override void freeResources()
 		{
 			base.freeResources();
