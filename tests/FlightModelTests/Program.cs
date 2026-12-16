@@ -128,6 +128,19 @@ static class Program
 		Check("Full afterburner, 40,000 ft, mph", TopSpeed(40000f, true), 1250f, 1700f);
 		Check("Full power without afterburner, sea level, mph", TopSpeed(0f, false), 650f, 800f);
 
+		Console.WriteLine("Missiles (realistic flight)");
+		foreach (float launcher in new[] { 0f, 600f, 1200f }) {
+			// A missile that misses: fly it until it is spent, as the game does each tick.
+			float speed = 1500f + launcher, seconds = 0f, miles = 0f;
+			while (!FlightModel.missileSpent(speed, seconds) && seconds < 600f) {
+				seconds += Dt;
+				speed = FlightModel.missileSpeed(speed, seconds, Dt);
+				miles += speed / 3600f * Dt;
+			}
+			Check("A missed missile fired at " + launcher + " mph ends (seconds of flight)", seconds, 10f, FlightModel.MissileMaxFlightSeconds);
+			Check("It still reaches a useful range first (miles)", miles, 5f, 15f);
+		}
+
 		Console.WriteLine("Energy");
 		{
 			// Straight up at 500 mph, full afterburner: speed must fall.

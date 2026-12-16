@@ -23,7 +23,7 @@ namespace TDV
 		private float flightSeconds; // realistic flight: time since launch
 
 		/// <summary>Realistic flight: seconds the rocket motor burns, then the missile coasts and slows.</summary>
-		public const float MotorBurnSeconds = 5f;
+		public const float MotorBurnSeconds = FlightModel.MissileMotorBurnSeconds;
 		/// <summary>Realistic flight: the most g the missile can pull to turn toward its target.</summary>
 		public const float MaxMissileG = 30f;
 
@@ -73,7 +73,7 @@ namespace TDV
 				finished = true;
 				return;
 			}
-			if (totalDistance > 15.0 || finished)
+			if (totalDistance > 15.0 || finished || Options.useRealisticFlight && FlightModel.missileSpent(speed, flightSeconds))
 			{
 				missileSound.stop();
 				finished = true;
@@ -90,7 +90,7 @@ namespace TDV
 			flightSeconds += Common.interval;
 			if (flightSeconds > MotorBurnSeconds) {
 				// Coasting: drag slows it by about 8 percent a second.
-				speed *= 1f - 0.08f * Common.interval;
+				speed = FlightModel.missileSpeed(speed, flightSeconds, Common.interval);
 				maxSpeed = speed;
 			}
 			if (origTarget == null || !Weapons.isValidLock(origTarget))

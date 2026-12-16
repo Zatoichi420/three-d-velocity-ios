@@ -21,6 +21,34 @@ namespace TDV
 	{
 		/// <summary>Standard gravity, feet per second squared.</summary>
 		public const float Gravity = 32.174f;
+
+		/// <summary>Realistic flight: seconds a missile's rocket motor burns, then it coasts and slows.</summary>
+		public const float MissileMotorBurnSeconds = 5f;
+		/// <summary>Realistic flight: below this speed (mph) a coasting missile can no longer catch a jet, so it is spent.</summary>
+		public const float MissileSpentSpeed = 500f;
+		/// <summary>Realistic flight: the longest a missile flies, whatever its speed.</summary>
+		public const float MissileMaxFlightSeconds = 40f;
+
+		/// <summary>
+		/// Realistic flight: a missile's speed after one tick. It keeps its speed while the motor burns, then drag
+		/// slows it by about 8 percent a second.
+		/// </summary>
+		public static float missileSpeed(float speed, float flightSeconds, float dt)
+		{
+			return flightSeconds > MissileMotorBurnSeconds ? speed * (1f - 0.08f * dt) : speed;
+		}
+
+		/// <summary>
+		/// Realistic flight: true once a missile that hasn't hit anything is spent: its motor has burned out and it
+		/// has slowed too much to catch a jet, or it has flown for <see cref="MissileMaxFlightSeconds"/>. Without this,
+		/// a missile that missed slowed for ever and never reached the 15 miles that end it in classic flight, so it
+		/// (and its sound) went on for the rest of the game.
+		/// </summary>
+		public static bool missileSpent(float speed, float flightSeconds)
+		{
+			return flightSeconds >= MissileMaxFlightSeconds
+				|| flightSeconds > MissileMotorBurnSeconds && speed < MissileSpentSpeed;
+		}
 		/// <summary>Miles per hour to feet per second.</summary>
 		public const float MphToFps = 5280f / 3600f;
 		/// <summary>Weight of the jet with no fuel or weapons, pounds.</summary>

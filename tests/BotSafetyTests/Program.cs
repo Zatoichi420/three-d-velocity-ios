@@ -195,6 +195,7 @@ static class Program
 			LocksDroppedByTheNetwork();
 			ComputerJetCrashSound();
 			EngineSoundsStop();
+			LastGroundTargetKilled();
 			SpectatorSwitchingPlanes();
 			ComputerJetStallAndRecovery();
 			PracticeRangeTargets(false);
@@ -338,6 +339,17 @@ static class Program
 	/// </summary>
 	static void EngineSoundsStop()
 	{
+		// Without this, a death match with three planes sometimes has a dying computer jet ask you to land (a recording).
+		Common.ACBMode = true;
+		try {
+			EngineSoundsStopChecks();
+		} finally {
+			Common.ACBMode = false;
+		}
+	}
+
+	static void EngineSoundsStopChecks()
+	{
 		Console.WriteLine("Engine sounds stopping");
 		// A jet shot down offline has its name and "destroyed" read out on a thread of its own.
 		Directory.CreateDirectory("s/n");
@@ -405,6 +417,48 @@ static class Program
 		Check("A tank's motor runs", Playing(tank, "moveSound"));
 		tank.silenceLoops();
 		Check("A tank's motor stops when the game ends", !Playing(tank, "moveSound"));
+	}
+
+	/// <summary>
+	/// v1.1.26 crash report: destroying the last tank or battleship (every kind of target is checked) in a strike mission ended the game from inside
+	/// that object's own move, which let go of its sounds, and the rest of the move then used the motor sound that
+	/// was gone (NullReferenceException in Tank.move and BattleShip.move).
+	/// </summary>
+	static void LastGroundTargetKilled()
+	{
+		Console.WriteLine("The last ground target in a strike mission");
+		MethodInfo place = typeof(StrikeMission).GetMethod("place", BindingFlags.Static | BindingFlags.NonPublic);
+		MethodInfo reset = typeof(StrikeMission).GetMethod("reset", BindingFlags.Static | BindingFlags.NonPublic);
+		// Ending the game wakes the main menu.
+		Common.menuNotifier = new AutoResetEvent(false);
+		Options.strikeMission = true;
+		try {
+			foreach (string kind in new[] { "tank", "battleship", "sam", "radar", "tower", "chopper", "fighter" }) {
+				StrikeMission.current = StrikeMissionSpec.parse("name: Last one\ngoal: destroy\n" + kind + ": course 90, 5 miles\n");
+				NewGame();
+				AddPlayer();
+				WithSounds(() => { reset.Invoke(null, null); place.Invoke(null, new object[] { Interaction.holderAt(0), StrikeMission.current.placements[0] }); });
+				NewGame();
+				AddPlayer();
+				reset.Invoke(null, null);
+				place.Invoke(null, new object[] { Interaction.holderAt(0), StrikeMission.current.placements[0] });
+				StrikeMission.startClock();
+				Projector target = HolderObjects()[0];
+				string error;
+				Check("A " + kind + " moves before it is hit", Finishes(() => WithSounds(target.move), 3000, out error), error);
+				target.damage = 0;
+				// The holder runs moves while holding its lock, as the game does.
+				Holder h = Interaction.holderAt(0);
+				object holderLock = GetField(h, "lockObject");
+				bool ok = Finishes(() => { lock (holderLock) WithSounds(target.move); }, 10000, out error);
+				Check("Destroying the last " + kind + " ends the mission without an error", ok, error);
+				Check("Its move afterwards is safe too", Finishes(() => WithSounds(target.move), 3000, out error), error);
+				Options.abortGame = false;
+			}
+		} finally {
+			Options.strikeMission = false;
+			StrikeMission.current = null;
+		}
 	}
 
 	static void SpectatorSwitchingPlanes()

@@ -64,7 +64,7 @@ namespace TDV
 			performDeaths();
 			if (readyToTerminate())
 			{
-				moveSound.stop();
+				moveSound?.stop(); // may already be let go if this object ended the game
 				isProjectorStopped = true;
 				return;
 			}
@@ -100,7 +100,7 @@ namespace TDV
 		{
 			playerLanded = true;
 			Interaction.stopAndMute(true, true);
-			moveSound.stop();
+			moveSound?.stop(); // may already be let go if this object ended the game
 			Common.fadeMusic();
 			playMessage(DSound.SoundPath + "/ac" + ((landedBefore) ? "6" : "5") + ".ogg");
 			landedBefore = true;
@@ -160,7 +160,7 @@ namespace TDV
 				// A co-op strike's carrier exists only in this game, so the server isn't told about it.
 				if (!(Options.mode == Options.Modes.onlineStrike && role == OnlineRole.none))
 					sendFinalObjectUpdate();
-				moveSound.stop();
+				moveSound?.stop(); // may already be let go if this object ended the game
 				base.performDeaths();
 			}
 		}
@@ -229,7 +229,7 @@ namespace TDV
 		public override void silenceLoops()
 		{
 			if (moveSound != null)
-				moveSound.stop();
+				moveSound?.stop(); // may already be let go if this object ended the game
 			base.silenceLoops();
 		}
 
