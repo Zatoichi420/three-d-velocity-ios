@@ -384,6 +384,49 @@ namespace TDV
 			say("Skipped.");
 		}
 
+		/// <summary>
+		/// The combat lesson waits at each step for something to happen to its practice jet: a lock, a distance,
+		/// a split-S that ends facing it, and only the last step of each takedown waits for the kill. If the jet is
+		/// shot down earlier (say, after a split-S at 3 miles instead of 6), those steps could never finish and the
+		/// lesson stalled. So whenever the practice jet is gone, however and whenever it went, jump to the kill step,
+		/// which then moves on to the next jet exactly as if it had been shot down there.
+		/// </summary>
+		private void checkPracticeJetDown()
+		{
+			Aircraft t = Mission.trainer;
+			if (isAI || t == null || !(t.damage <= 0 || t.isRequestedTerminated))
+				return;
+			TrainingStages first, kill;
+			switch (t.name) {
+				case "f1":
+					first = TrainingStages.lockOnFighter1;
+					kill = TrainingStages.killFighter1;
+					break;
+				case "f2":
+					first = TrainingStages.lockOnFighter2;
+					kill = TrainingStages.killFighter2;
+					break;
+				case "f3":
+					first = kill = TrainingStages.killFighter3;
+					break;
+				default:
+					return;
+			}
+			// The old jet is still Mission.trainer for a moment after its kill step, until the next one is made:
+			// only act while we're on that jet's own steps.
+			if (currentStage < first || currentStage > kill)
+				return;
+			kf = true; // the kill step checks this; also covers a jet lost some other way than a weapon
+			if (currentStage == kill)
+				return;
+			currentStage = kill;
+			saidInstructions = false;
+			completedTrainingStage = false;
+			incorrectCommand = false;
+			if (TutorialSession.active)
+				say("Got it. You shot it down before the end of that drill, and that's fine.");
+		}
+
 		private void removeTrainer()
 		{
 			Aircraft t = Mission.trainer;
