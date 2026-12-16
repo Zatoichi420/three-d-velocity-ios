@@ -179,6 +179,20 @@ static class Program
 			Check("Speed lost in 5 s at idle with the speed brake from 500 mph, mph", before - mph, 30f, 120f);
 		}
 
+		{
+			// Knocked down to 0 mph at 12,000 ft (a cruise missile hit in a race), full power, wings level: the jet
+			// must pick up speed again and fly before it falls far. It used to stay at about 1 mph and hit the ground.
+			float mph = 0f, alt = 12000f, fall = 0f, seconds = 0f;
+			while (mph < FlightModel.stallSpeed(alt, Weight, false) && seconds < 60f) {
+				seconds += Dt;
+				fall += FlightModel.Gravity * Dt;
+				alt -= fall * Dt;
+				mph = FlightModel.step(mph, alt, 0f, Weight, 1f, FlightModel.thrust(800f, 0f, false, mph, alt), false, false, Dt);
+			}
+			Check("Seconds to get flying speed back from 0 mph at 12,000 ft, full power, level", seconds, 3f, 20f);
+			Check("Height lost doing it without diving for speed, feet", 12000f - alt, 0f, 6000f);
+		}
+
 		Console.WriteLine("Turning");
 		// Real fighters reach their 9 g limit at about 400 to 450 knots near sea level (the "corner speed").
 		float g450 = FlightModel.availableG(450f, 0f, Weight, false);

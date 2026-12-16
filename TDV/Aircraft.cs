@@ -4587,8 +4587,13 @@ weapon.firingRange);
 		{
 			if (usesRealisticPilot() && !(Options.isPracticeRange && !autoPlayTarget))
 				return pilotWantsAfterburner;
-			if (!weapon.isValidLock()
-				|| this is Chopper) //Choppers dont' have afterburners
+			if (this is Chopper) //Choppers dont' have afterburners
+				return false;
+			// With realistic flight a computer racer that has been slowed right down (a hit in a race takes speed away)
+			// lights the afterburner to get flying speed back, as the combat pilots in ComputerPilot do.
+			if (isAI && isRealisticFlight && m_jet.HasAfterburner && speed < realisticStallSpeed() * 1.5f)
+				return true;
+			if (!weapon.isValidLock())
 				return false;
 			float distance = getPosition(weapon.getLockedTarget()).distance;
 			if (distance >= 8f)

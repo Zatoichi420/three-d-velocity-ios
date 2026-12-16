@@ -17,7 +17,8 @@ namespace TDV
 {
 	/// <summary>
 	/// Checks the game's GitHub repository for a newer release when the game starts, and offers to install it
-	/// with a spoken menu: Update now, Remind me next time, or Skip this version.
+	/// with a spoken menu: Update now, Remind me next time, or Skip this version. Settings has "Check for updates"
+	/// to look again at any time.
 	///
 	/// A release build knows its own version (the release tag, such as v1.2.0) and the repository it came from;
 	/// the Release workflow writes both into the program (ReleaseTag and UpdateRepository in the project file).
@@ -45,6 +46,18 @@ namespace TDV
 
 		private static string skipFile => Path.Combine(Addendums.File.appPath, "update_skip.txt");
 
+		private static string repository => metadata("UpdateRepository") ?? "dark-inversion/three-d-velocity-updated";
+
+		private static string readSkipped()
+		{
+			try {
+				if (File.Exists(skipFile))
+					return File.ReadAllText(skipFile).Trim();
+			} catch (Exception) {
+			}
+			return null;
+		}
+
 		/// <summary>
 		/// Starts looking for a new release in the background. Call early at start-up; it never throws.
 		/// </summary>
@@ -52,40 +65,76 @@ namespace TDV
 		{
 			if (CurrentTag == devTag || Environment.GetEnvironmentVariable("TDV_NO_UPDATE_CHECK") == "1")
 				return;
-			string repository = metadata("UpdateRepository") ?? "dark-inversion/three-d-velocity-updated";
 			updater = new GitHubUpdater(repository, CurrentTag);
-			string skipped = null;
-			try {
-				if (File.Exists(skipFile))
-					skipped = File.ReadAllText(skipFile).Trim();
-			} catch (Exception) {
-			}
 			Trace.WriteLine("Checking " + repository + " for a release newer than " + CurrentTag + ".");
-			check = updater.FindNewerAsync(skipped);
+			check = updater.FindNewerAsync(readSkipped());
 		}
 
 		/// <summary>
 		/// If BeginCheck found a newer release, asks the player what to do and installs it if they agree
-		/// (the game then closes and the new version starts). Waits a few seconds at most for the check.
+		/// (the game then closes and the new version starts). Waits up to waitMs for the check. A check that
+		/// is still going is kept, and OfferIfAvailable(0) at the main menu offers it once it is done:
+		/// a slow connection or a slow first web request on Windows used to mean no offer until the next start.
 		/// </summary>
-		public static void OfferIfAvailable()
+		public static void OfferIfAvailable(int waitMs = 5000)
 		{
-			if (check == null)
+			Task<UpdateInfo> pending = check;
+			if (pending == null)
 				return;
 			UpdateInfo release = null;
 			try {
-				if (check.Wait(5000))
-					release = check.Result;
-				else
-					Trace.WriteLine("Update check is taking too long; skipped this time.");
+				if (!pending.Wait(waitMs)) {
+					if (waitMs > 0)
+						Trace.WriteLine("Update check is taking a while; it will be offered at the main menu when it is done.");
+					return;
+				}
+				release = pending.Result;
 			} catch (Exception e) {
 				// Offline, GitHub unreachable, no releases yet: just play.
 				Trace.WriteLine("Update check failed: " + e.GetBaseException().Message);
 			}
 			check = null;
-			if (release == null)
+			if (release == null) {
+				Trace.WriteLine("No newer release than " + CurrentTag + ".");
 				return;
+			}
+			offer(release);
+		}
 
+		/// <summary>
+		/// The "Check for updates" item in Settings: looks now, even for a skipped version, and says what it found.
+		/// </summary>
+		public static void CheckNow()
+		{
+			if (CurrentTag == devTag) {
+				SapiSpeech.speak("This copy of the game was built by hand, not downloaded from a release, so it can't update itself.", SapiSpeech.SpeakFlag.noInterrupt);
+				return;
+			}
+			check = null;
+			updater = new GitHubUpdater(repository, CurrentTag);
+			SapiSpeech.speak("Checking for updates. You have " + CurrentTag + ".", SapiSpeech.SpeakFlag.noInterrupt);
+			Task<UpdateInfo> task = updater.FindNewerAsync(null);
+			UpdateInfo release;
+			try {
+				if (!task.Wait(35000)) {
+					SapiSpeech.speak("GitHub didn't answer. Check your internet connection and try again.", SapiSpeech.SpeakFlag.noInterrupt);
+					return;
+				}
+				release = task.Result;
+			} catch (Exception e) {
+				Trace.WriteLine("Update check failed: " + e);
+				SapiSpeech.speak("Couldn't check for updates: " + e.GetBaseException().Message, SapiSpeech.SpeakFlag.noInterrupt);
+				return;
+			}
+			if (release == null) {
+				SapiSpeech.speak("You have the latest version, " + CurrentTag + ".", SapiSpeech.SpeakFlag.noInterrupt);
+				return;
+			}
+			offer(release);
+		}
+
+		private static void offer(UpdateInfo release)
+		{
 			string intro = "Three-D Velocity " + release.Tag + " is available. You have " + CurrentTag + ".";
 			string[] choices = release.AssetUrl != null
 				? new string[] { "Update now", "Remind me next time", "Skip this version" }
