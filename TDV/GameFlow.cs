@@ -766,7 +766,13 @@ namespace TDV
 						Aircraft.Action.switchToWeapon2, Aircraft.Action.switchToWeapon3,
 						Aircraft.Action.switchToWeapon4, Aircraft.Action.switchToWeapon5,
 						Aircraft.Action.admin, Aircraft.Action.addBot, Aircraft.Action.removeBot,
-						Aircraft.Action.endStrafe, Aircraft.Action.cloak, Aircraft.Action.deCloak
+						Aircraft.Action.endStrafe, Aircraft.Action.cloak, Aircraft.Action.deCloak,
+						// The F keys and Tab give readouts on the keyboard; these are for controller buttons.
+						Aircraft.Action.readoutButton, Aircraft.Action.readSpeed, Aircraft.Action.readAltitude, Aircraft.Action.readHeading,
+						Aircraft.Action.readFuel, Aircraft.Action.readTarget, Aircraft.Action.readDamage, Aircraft.Action.readAmmunition,
+						Aircraft.Action.readSector, Aircraft.Action.readClimbRate, Aircraft.Action.readNoseAngle, Aircraft.Action.readBankAngle,
+						Aircraft.Action.readTurnRate, Aircraft.Action.readDistance, Aircraft.Action.readObjective, Aircraft.Action.readEngine,
+						Aircraft.Action.readPlace, Aircraft.Action.readLap
 					).CopyTo(strKeys, 0);
 				else
 					KeyMap.getKeyStrings(Aircraft.Action.throttleUp, Aircraft.Action.throttleDown, Aircraft.Action.turnLeft, Aircraft.Action.turnRight,
@@ -883,11 +889,19 @@ namespace TDV
 							}, () => SapiSpeech.purge(), Options.menuVoiceMode);
 							if (!canceledCurrent) {
 								int button = jsKey[0];
-								// A button does one thing: take it off the action it was on before.
-								int previous = KeyMap.jsButtonAssignedTo(button);
+								Aircraft.Action chosen = (Aircraft.Action)index;
+								// A button does one job in each layer (its usual job, and its readout while the readout button
+								// is held): take it off the action it was on before in that layer.
+								int previous = KeyMap.jsButtonAssignedTo(button, KeyMap.inReadoutLayer(chosen));
 								if (previous != 0 && previous != index)
 									KeyMap.clearJSAssignment((Aircraft.Action)previous);
-								KeyMap.addKey((Aircraft.Action)index, button);
+								if (chosen == Aircraft.Action.readoutButton) {
+									// The button held for readouts can't also be a readout.
+									int readout = KeyMap.jsButtonAssignedTo(button, true);
+									if (readout != 0)
+										KeyMap.clearJSAssignment((Aircraft.Action)readout);
+								}
+								KeyMap.addKey(chosen, button);
 								if (Options.menuVoiceMode == Options.VoiceModes.screenReader) {
 									string said = DXInput.getJSButtonName(button) + " assigned.";
 									if (previous != 0 && previous != index)

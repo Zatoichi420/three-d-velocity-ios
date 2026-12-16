@@ -206,6 +206,7 @@ static class Program
 			PrivateMessagesAndMutes();
 			StrikeMissions();
 			CoopStrike();
+			ReadoutButtonTests.run((what, expected, actual) => Check(what, expected == actual));
 		} finally {
 			Directory.SetCurrentDirectory(Path.GetTempPath());
 			try { Directory.Delete(soundRoot, true); } catch (IOException) { }

@@ -238,7 +238,11 @@ namespace TDV.Tutorial
 		public static string describeButton(int b)
 		{
 			string name = DXInput.getJSButtonName(b);
-			int a = KeyMap.jsButtonAssignedTo(b);
+			// While the readout button is held, say what the button reads instead.
+			bool readouts = KeyMap.readoutButton >= 0 && b != KeyMap.readoutButton && DXInput.isJSButtonHeldDown(KeyMap.readoutButton);
+			int a = KeyMap.jsButtonAssignedTo(b, readouts);
+			if (readouts)
+				return name + (a == 0 ? ", with the readout button held: no readout." : ", with the readout button held: " + Controls.whatItDoes((Action)a) + ".");
 			string menu = b == 0 ? " In menus, it chooses." : b == 1 ? " In menus, it goes back." : "";
 			if (a == 0)
 				return name + ": does nothing in a flight." + menu;

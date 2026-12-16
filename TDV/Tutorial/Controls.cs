@@ -310,7 +310,7 @@ namespace TDV.Tutorial
 			string d;
 			if (descriptions.TryGetValue(a.ToString(), out d))
 				return d;
-			return KeyNames.splitWords(a.ToString()).ToLowerInvariant();
+			return KeyHelp.meaningOf(a.ToString());
 		}
 
 		/// <summary>

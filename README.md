@@ -422,6 +422,27 @@ The stick banks and pitches the jet, the rudder (or a twist of the stick) turns,
 | Auto elevation | 12 |
 | Autopilot to a sector | 13 |
 | Request refuel and rearm | 14 |
+| Readout button (hold) | 9 |
+
+**Readouts on the stick.** Hold button 9 and the other buttons read your instruments instead of doing their usual jobs. Let go and they go back to normal.
+
+| With button 9 held | Says |
+| --- | --- |
+| 1 (trigger) | Airspeed |
+| 2 | Altitude |
+| 3 | Heading |
+| 4 | Fuel |
+| 5 | Target |
+| 6 | Damage |
+| 7 | Ammunition |
+| 8 | Sector |
+| 10 | Climb or descent rate |
+| 11 | Nose angle |
+| 12 | Bank angle |
+| 13 | Distance flown |
+| 14 | Mission objective |
+
+Turn rate, engine damage, race place and lap are readouts too, with no button until you give them one. In Settings, Map keys, choose any readout to put it on a button, or "readout button" to choose which button you hold. A gamepad has no readout buttons until you map them; with no readout button chosen, each readout works on its own button.
 
 Flight sticks with force feedback get it on Windows. Gamepads and flight sticks keep separate button maps (gpkeymap.tdv and jskeymap.tdv in the data folder; the keyboard's is keymap.tdv). "Restore default keymap" in the Map keys menu puts the defaults back.
 
@@ -436,7 +457,7 @@ Settings, in the main menu, has:
 * **Map keys**: change keyboard, gamepad or flight stick controls.
 * **Change input device**: keyboard, gamepad or flight stick.
 * **Change performance options**: helps if the sound stutters.
-* **Speech**: "Speak with" picks what talks. "Auto detect" speaks through your screen reader (NVDA or JAWS on Windows, VoiceOver on Mac, Speech Dispatcher on Linux). "Microsoft SAPI" on Windows, or "System voice" on Mac and Linux, uses the computer's text-to-speech voice. On the Mac the choices are "Apple speech" (the default), "System voice" and "VoiceOver announcements". The voice and speed items set the voice and speed of whatever is speaking: Apple speech on the Mac, or the text-to-speech voice; NVDA, JAWS and Orca keep their own.
+* **Speech**: "Speak with" picks what talks. "Screen reader speed" tells the game how fast your screen reader talks, so it waits the right time before speaking again (slow, normal, fast, very fast, or "Measure it", which times your screen reader reading a sentence). "Auto detect" speaks through your screen reader (NVDA or JAWS on Windows, VoiceOver on Mac, Speech Dispatcher on Linux). "Microsoft SAPI" on Windows, or "System voice" on Mac and Linux, uses the computer's text-to-speech voice. On the Mac the choices are "Apple speech" (the default), "System voice" and "VoiceOver announcements". The voice and speed items set the voice and speed of whatever is speaking: Apple speech on the Mac, or the text-to-speech voice; NVDA, JAWS and Orca keep their own.
 * **Headphone 3D audio**: on or off. Best with headphones.
 * **Audio devices**: choose your speakers or headphones (takes effect when you restart the game), your microphone, and turn voice chat on or off.
 * **Settings profiles**: save your controls under a name and switch between setups, such as keyboard and gamepad (see [Settings profiles](#settings-profiles)).
