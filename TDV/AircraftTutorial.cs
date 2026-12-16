@@ -6,6 +6,7 @@
 * Added in 2026: the spoken tutorial flight.
 * Changes (2026, training flight): lessons say the right speeds and split-S advice when flown with realistic flight.
 * Changes (2026, checkpoints): a crash offers to try the lesson again; the recorded training can start at a checkpoint; the landing lesson starts at 6,000 feet.
+* Changes (2026, forum report): speeds are said in knots, as the speed key says them (the landing limit was given in mph).
 */
 using System;
 using System.Collections.Generic;
@@ -571,7 +572,7 @@ namespace TDV
 				case TrainingStages.hudSpeed:
 					return "Check your speed with {status:speed}.";
 				case TrainingStages.takeoff:
-					return "Time to take off. Push the throttle up with {throttleUp}. Once your speed passes 150, pull the nose up with {ascend}.";
+					return "Time to take off. Push the throttle up with {throttleUp}. Once your speed passes 130 knots, pull the nose up with {ascend}.";
 				case TrainingStages.levelOut:
 					return "You're off the ground. Level the nose with {level}.";
 				case TrainingStages.throttleUp:
@@ -592,7 +593,7 @@ namespace TDV
 				case TrainingStages.throttleBackUp:
 					return "Now push the throttle all the way up with {throttleUp}. At full throttle the afterburners light by themselves. Stay there until you reach top speed.";
 				case TrainingStages.checkSpeed:
-					return (isRealisticFlight ? "That's close to top speed; a real jet takes minutes to find the last few miles an hour." : "You're at top speed.")
+					return (isRealisticFlight ? "That's close to top speed; a real jet takes minutes to find the last few knots." : "You're at top speed.")
 						+ " Check it with {status:speed}.";
 				case TrainingStages.backOffAfterburners:
 					return "Pull the throttle back a little with {throttleDown}, to put out the afterburners and save fuel.";
@@ -614,7 +615,7 @@ namespace TDV
 					return "Now let go to come out of the roll.";
 				case TrainingStages.splitS:
 					return "A split-S turns you right around: you roll upside down, then pull through half a loop. "
-						+ (isRealisticFlight ? "With realistic flight it costs thousands of feet, more the faster you go, so below 15,000 feet slow to about 400 first with {throttleDown} and {brake}. " : "")
+						+ (isRealisticFlight ? "With realistic flight it costs thousands of feet, more the faster you go, so below 15,000 feet slow to about 350 knots first with {throttleDown} and {brake}. " : "")
 						+ "Do one now: {splitS}.";
 				case TrainingStages.loop:
 					return DXInput.isJSEnabled() ? "You're upside down. Pull back on the stick and hold it, to pull through the bottom of the loop."
@@ -649,19 +650,19 @@ namespace TDV
 				case TrainingStages.threeMilesAway:
 					return "Fly toward the runway until it's less than 5 miles away. {status:target} says where it is and how many miles away.";
 				case TrainingStages.slowToStallWarning:
-					return "Slow down to " + (int)trainingApproachSpeed + " or less with {throttleDown}, and the speed brake, {brake}, if you need it.";
+					return "Slow down to " + LandingRules.knots(trainingApproachSpeed) / 5 * 5 + " knots or less with {throttleDown}, and the speed brake, {brake}, if you need it. {status:speed} says your speed in knots.";
 				case TrainingStages.descendTo1000:
 					return "Descend to 1,000 feet with {descend}.";
 				case TrainingStages.takeOutGear:
 					return "Lower the landing gear with {retractLandingGear}.";
 				case TrainingStages.land:
 					return isRealisticFlight
-						? "Now land. Descend gently onto the runway with {descend}, keeping your speed at 250 or less and the nose no more than 10 degrees down. Use {throttleDown} to stop the dive speeding you up."
-						: "Now land. Descend gently onto the runway with {descend}, keeping your speed at 400 or less and the nose only a little down.";
+						? "Now land. Descend gently onto the runway with {descend}, keeping your speed at " + LandingRules.maxKnots(true) + " knots or less and the nose no more than " + LandingRules.RealisticMaxNoseDown + " degrees down. Use {throttleDown} to stop the dive speeding you up."
+						: "Now land. Descend gently onto the runway with {descend}, keeping your speed at " + LandingRules.maxKnots(false) + " knots or less and the nose only a little down.";
 				case TrainingStages.goodLanding:
 					return "You've landed. That's the end of the tutorial, and you're ready to fly. Try death match mode for a real fight, or play online.";
 				case TrainingStages.badLanding:
-					return "That landing was too hard. Remember: gear down, speed at " + (Options.useRealisticFlight ? "250" : "400") + " or less, and a gentle descent. You can try the landing again straight away.";
+					return "That landing was too hard. Remember: gear down, speed at " + LandingRules.maxKnots(Options.useRealisticFlight) + " knots or less, and a gentle descent. You can try the landing again straight away.";
 			}
 			return null;
 		}
@@ -671,25 +672,25 @@ namespace TDV
 		/// </summary>
 		private string stageHint(TrainingStages s)
 		{
-			int spd = (int)speed, alt = (int)z;
+			int spd = LandingRules.knots(speed), alt = (int)z; // the speed key says knots, so the hints do too
 			switch (s) {
 				case TrainingStages.turnedOnAfterburners:
 					return "Hold {activateAfterburners} for a moment until the afterburners roar.";
 				case TrainingStages.turnedOffAfterburners:
 					return "Let go of {activateAfterburners}, and pull the throttle back with {throttleDown} if it's all the way up.";
 				case TrainingStages.takeoff:
-					return spd < 150 ? "Your speed is " + spd + ". Keep pushing the throttle up with {throttleUp} until it passes 150." : "You're fast enough. Pull the nose up with {ascend}.";
+					return speed < 150 ? "Your speed is " + spd + " knots. Keep pushing the throttle up with {throttleUp} until it passes 130." : "You're fast enough. Pull the nose up with {ascend}.";
 				case TrainingStages.stopAccelerating:
-					return "Still speeding up. Your speed is " + spd + ".";
+					return "Still speeding up. Your speed is " + spd + " knots.";
 				case TrainingStages.increaseAOA:
 				case TrainingStages.aboveHardDeck:
 					return "You're at " + alt + " feet. Keep climbing with {ascend} until you pass 10,500.";
 				case TrainingStages.throttleBackUp:
-					return "Your speed is " + spd + ". Keep the throttle all the way up, {throttleUp}, until you stop speeding up."
-						+ (isRealisticFlight ? " With realistic flight the last few miles an hour come slowly." : "");
+					return "Your speed is " + spd + " knots. Keep the throttle all the way up, {throttleUp}, until you stop speeding up."
+						+ (isRealisticFlight ? " With realistic flight the last few knots come slowly." : "");
 				case TrainingStages.splitS:
-					if (isRealisticFlight && spd > 450 && alt < 15000)
-						return "You're at " + alt + " feet and " + spd + " miles an hour. Slow to about 400 with {throttleDown} and {brake} before the split-S, then use {splitS}.";
+					if (isRealisticFlight && speed > 450 && alt < 15000)
+						return "You're at " + alt + " feet and " + spd + " knots. Slow to about 350 knots with {throttleDown} and {brake} before the split-S, then use {splitS}.";
 					return stageText(s);
 				case TrainingStages.courseTo30:
 					int turn = Heading.turnNeeded(direction, 30);
@@ -718,9 +719,9 @@ namespace TDV
 				case TrainingStages.threeMilesAway:
 					return "The runway is " + Math.Round(getPosition(Mission.landingBeacon).distance, 1) + " miles away. Keep flying toward it.";
 				case TrainingStages.slowToStallWarning:
-					return "Your speed is " + spd + ". Slow down with {throttleDown} and {brake}.";
+					return "Your speed is " + spd + " knots. Slow down with {throttleDown} and {brake}.";
 				case TrainingStages.land:
-					return "You're at " + alt + " feet, speed " + spd + ". Check the gear is down, then descend gently with {descend}.";
+					return "You're at " + alt + " feet, speed " + spd + " knots. Check the gear is down, then descend gently with {descend}.";
 			}
 			return stageText(s);
 		}

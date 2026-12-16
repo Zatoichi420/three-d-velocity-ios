@@ -4,6 +4,7 @@
 * - You state which parts of this source were changed in your work
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
+* Changes (2026, forum report): a chopper never starts below 1,000 feet (they crashed at the start of strike missions).
 */
 using BPCSharedComponent.VectorCalculation;
 using System;
@@ -53,8 +54,10 @@ namespace TDV
 				isProjectorStopped = true;
 				return;
 			}
+			// A chopper starts 1,000 feet below the player, but never below 1,000 feet: a strike mission starts with
+			// the player on the runway, which put its choppers underground, so they crashed as the mission began.
 			if (firstMove)
-				z = Mission.player.z - 1000f;
+				z = Math.Max(Mission.player.z - 1000f, 1000f);
 			base.move();
 			if (Mission.player.z > minAltitude
 					&& Mission.player.z < maxAltitude - 5000f)
