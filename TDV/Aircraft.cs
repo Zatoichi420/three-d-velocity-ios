@@ -8,6 +8,8 @@
 * Changes (2026, co-op strike): mission-fighter rules apply online only to the mission's own enemy jets, not other players' jets.
 * Changes (2026, training flight): training can fly with realistic flight; its stages and spoken notes allow for it.
 * Changes (2026, checkpoints): a crash in training records its section, and training can start again from it.
+* Changes (2026, forum report): computer jets wait for a safe speed before lifting off with realistic flight (racers
+* stalled and crashed); a crash on landing says why; the landing speed is said in knots, as the speed key says it.
 */
 using BPCSharedComponent;
 using BPCSharedComponent.ExtendedAudio;
@@ -1705,6 +1707,11 @@ namespace TDV
 			/*If we send the ascend command,
 			 * it means the player has launched, so launch the receiver unconditionally.
 			 * */
+			// With realistic flight a computer jet waits for a safe speed before it lifts off. Racing jets used to
+			// rotate at 150 mph, below their stall speed, and crashed beside the runway straight after takeoff.
+			if (isAI && isOnRunway && !isReceiver() && Options.useRealisticFlight && !(this is Chopper)
+				&& speed < realisticStallSpeed() * 1.4f)
+				return;
 			if ((isOnRunway && speed >= 150.0)
 	|| isReceiver()) {
 				isOnRunway = false;
@@ -1734,7 +1741,7 @@ namespace TDV
 				} else {
 					if (isRealisticFlight && speed > GearSpeedLimit) {
 						if (!isAI)
-							SapiSpeech.speak($"Too fast to lower the gear. Slow below {(int)GearSpeedLimit} miles per hour.", SapiSpeech.SpeakFlag.interruptable);
+							SapiSpeech.speak($"Too fast to lower the gear. Slow below {LandingRules.knots(GearSpeedLimit)} knots.", SapiSpeech.SpeakFlag.interruptable);
 					} else {
 						landingGear.stop();
 						playSound(landingGearOut, true, false);
@@ -2116,6 +2123,10 @@ namespace TDV
 					if (!isAI)
 						while (DSound.isPlaying(destroyed))
 							Thread.Sleep(10);
+					if (!isAI && crashReason != null) {
+						SapiSpeech.speak(crashReason, SapiSpeech.SpeakFlag.none);
+						crashReason = null;
+					}
 					playDeathMessage();
 				}
 
@@ -2631,17 +2642,39 @@ weapon.firingRange);
 		{
 			if (facingState == FacingState.inverted)
 				return false;
-			if (!isAI && Options.useRealisticFlight) {
+			if (!aircraftCarrier || !isAI && Options.useRealisticFlight)
 				// Realistic flight: touch down slow and on a shallow approach, like a real jet (about 170 mph, 3 degrees).
-				return !isLandingGearRetracted && speed <= 250.0 && virtualNoseAngle >= -10;
-			}
-			if (!aircraftCarrier
-				&& speed <= 400.0 && virtualNoseAngle >= -30 && !isLandingGearRetracted)
-				return true;
+				return LandingRules.jetReady(touchdown());
 			if (aircraftCarrier
 				&& speed <= 700.0 && !isLandingGearRetracted)
 				return true;
 			return false;
+		}
+
+		/// <summary>The jet as it meets the ground, for LandingRules.</summary>
+		private LandingRules.Touchdown touchdown()
+		{
+			LandingRules.Touchdown t = new LandingRules.Touchdown();
+			t.realistic = !isAI && Options.useRealisticFlight;
+			t.inverted = facingState == FacingState.inverted;
+			t.gearDown = !isLandingGearRetracted;
+			t.speed = speed;
+			t.noseAngle = virtualNoseAngle;
+			t.clearedToLand = requestedLand;
+			t.milesFromBeacon = Mission.landingBeacon == null ? Single.MaxValue
+				: Degrees.getDistanceBetween(x, y, Mission.landingBeacon.x, Mission.landingBeacon.y);
+			return t;
+		}
+
+		/// <summary>The player's own crash into the ground: why it happened, said after the crash sound.</summary>
+		private String crashReason;
+
+		/// <summary>Remembers why the player's jet hit the ground, so the crash can say so.</summary>
+		private void explainCrash(bool stalled)
+		{
+			if (isAI)
+				return;
+			crashReason = stalled ? LandingRules.stallReason(speed) : LandingRules.crashReason(touchdown());
 		}
 
 		protected override void performDeaths()
@@ -2678,25 +2711,31 @@ weapon.firingRange);
 			if (z <= 0.0 && !isOnRunway) {
 				if (isFalling) {
 					isFalling = false;
+					explainCrash(true);
 					hit(damage, Interaction.Cause.stalled);
 					return;
 				}
 
 				if (successfulLanding(false)) {
 					if (!requestedLand) {
+						explainCrash(false);
 						hit(damage, Interaction.Cause.destroyedByImpact);
 						return;
 					}
 
 					if (Degrees.getDistanceBetween(x, y,
-						Mission.landingBeacon.x, Mission.landingBeacon.y) <= 5.0) {
+						Mission.landingBeacon.x, Mission.landingBeacon.y) <= LandingRules.BeaconMiles) {
 						isOnRunway = true;
 						hit(0, Interaction.Cause.successfulLanding);
-					} else //if more than 5 miles from beacon
+					} else { //if more than 5 miles from beacon
+						explainCrash(false);
 						hit(damage, Interaction.Cause.destroyedByImpact);
+					}
 				} //successful landing
-				else //if doesn't even appear to be landing...
+				else { //if doesn't even appear to be landing...
+					explainCrash(false);
 					hit(damage, Interaction.Cause.destroyedByImpact);
+				}
 			} //if on ground.
 
 			if (isInTurn) {
@@ -5514,13 +5553,13 @@ weapon.firingRange);
 			switch (currentStage) {
 				case TrainingStages.splitS:
 				case TrainingStages.splitS2:
-					note = "With realistic flight, a split-S costs thousands of feet, more the faster you go. Below 15,000 feet, slow to about 400 first.";
+					note = "With realistic flight, a split-S costs thousands of feet, more the faster you go. Below 15,000 feet, slow to about 350 knots first.";
 					break;
 				case TrainingStages.slowToStallWarning:
-					note = "With realistic flight, slow to 250 or less.";
+					note = "With realistic flight, slow to " + LandingRules.maxKnots(true) + " knots or less.";
 					break;
 				case TrainingStages.land:
-					note = "With realistic flight, touch down at 250 or less, with the nose no more than 10 degrees down.";
+					note = "With realistic flight, touch down at " + LandingRules.maxKnots(true) + " knots or less, with the nose no more than " + LandingRules.RealisticMaxNoseDown + " degrees down.";
 					break;
 			}
 			if (note != null)

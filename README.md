@@ -95,9 +95,9 @@ The first release of this version is v1.1.0. Each release's notes are on the [Re
 
 **Flying and fighting**
 
-* Realistic flight, on by default: thrust, drag, gravity, g limits, stalls, a pitch rate that depends on speed, and landing gear that must be up above about 345 mph. Computer-flown jets use the same physics. You can turn it off in the in-flight options menu (press O). Online, the player who creates a game chooses it for that game. Training and the tutorial ask each time whether to fly with realistic flight or the simpler classic handling they were first made for. With realistic flight a split-S costs thousands of feet, more the faster you go, just as in a real jet.
+* Realistic flight, on by default: thrust, drag, gravity, g limits, stalls, a pitch rate that depends on speed, and landing gear that must be up above about 345 mph (300 knots on the speed key). Computer-flown jets use the same physics. You can turn it off in the in-flight options menu (press O). Online, the player who creates a game chooses it for that game. Training and the tutorial ask each time whether to fly with realistic flight or the simpler classic handling they were first made for. With realistic flight a split-S costs thousands of feet, more the faster you go, just as in a real jet.
 * Choose your jet (main menu, or the hangar online): the original F-16, F-15 Eagle, Su-27 Flanker, A-10 Thunderbolt 2, F-22 Raptor or Gripen. Each has its own top speed, acceleration, armor, weapons, realistic-flight handling and engine pitch, and a spoken description. Online, other players hear your jet and its armor counts. The experimental X-29 is unlocked by finishing the story mission (for offline play) or by 25 kills in a server's stats (on that server). A host can make everyone in their game fly the host's jet. Training and the tutorial always use the original jet. "About the jets" in Tutorial and controls reads them all.
-* Landing gear goes up or down at any height. (The original game only allowed it below 1,000 feet.) With realistic flight it still has to be up above about 345 mph.
+* Landing gear goes up or down at any height. (The original game only allowed it below 1,000 feet.) With realistic flight it still has to be up above about 345 mph (300 knots on the speed key).
 * Missiles steer toward their target, and missiles and bullets now add the launching jet's own speed.
 * Weapons need a closer aim: the hit zone around jets is 0.4 miles instead of 0.6.
 * Flight physics bugs fixed, including stalls falling at three times real gravity and afterburners using four times too much fuel.
@@ -232,6 +232,10 @@ After the tutorial, try the **Practice range** under Mode selection: three slow 
 Then try a **Strike mission** under Mode selection. Pick one from the list (easiest first), listen to the briefing, and take off. During the mission, press Tab then O to hear what's left to destroy, how much time is left, and where the carrier is. The game says each kill and what's left, and warns you when new enemies arrive.
 
 To take off: throttle up with Up Arrow, and once you pass 150 mph (press F2 to hear your speed), hold Page Down to climb. Raise the landing gear with G once you are off the ground, and press Home to level off.
+
+The speed key (F2) says your airspeed in knots, as a real cockpit does: 100 knots is about 115 mph. The speeds the game asks for while you fly are in knots too.
+
+To land: you can only land when the game sends you in to land, such as at the end of a race, when a fight ends, or in training and the tutorial. Your target is then the landing beacon at the runway. Touch down within 5 miles of it, right way up, with the gear down (G). With realistic flight, be at 215 knots or less with the nose no more than 10 degrees down; with classic flight, 345 knots or less with the nose no more than 30 degrees down. Descending speeds the jet up, so pull the throttle back as you go down. If a landing goes wrong, the game says why.
 
 The [original manual](https://htmlpreview.github.io/?https://github.com/munawarb/Three-D-Velocity-Binaries/blob/master/docs/documentation.htm) explains flying, weapons, refueling, landing and the story in depth. It describes the original game, so some details (such as the flight stick buttons below) have changed.
 

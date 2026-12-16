@@ -200,6 +200,9 @@ static class Program
 			ComputerJetStallAndRecovery();
 			PracticeRangeTargets(false);
 			PracticeRangeTargets(true);
+			RacingComputerJets(false);
+			RacingComputerJets(true);
+			ChoppersWithThePlayerOnTheRunway();
 			PrivateMessagesAndMutes();
 			StrikeMissions();
 			CoopStrike();
@@ -527,6 +530,104 @@ static class Program
 		} finally {
 			Options.realisticFlight = realistic;
 			Options.practiceRange = false;
+		}
+	}
+
+	/// <summary>
+	/// Computer jets in an offline race take off by themselves and fly the track without crashing, with classic and
+	/// realistic flight. With realistic flight they used to lift off at 150 mph, stall and crash beside the runway.
+	/// </summary>
+	static void RacingComputerJets(bool realisticFlight)
+	{
+		Console.WriteLine("Racing computer jets (" + (realisticFlight ? "realistic" : "classic") + " flight)");
+		NewGame();
+		AddPlayer();
+		bool realistic = Options.realisticFlight;
+		Options.Modes mode = Options.mode;
+		string track = Options.currentTrack;
+		Options.realisticFlight = realisticFlight;
+		Options.mode = Options.Modes.racing;
+		Options.currentTrack = "builtin:01 Training Circuit.track";
+		try {
+			Aircraft racer = null;
+			WithSounds(() => racer = new Aircraft(0, 1500, "r1", true, new Track(Options.currentTrack)));
+			bool everAirborne = false;
+			float lowestAfterTakeoff = float.MaxValue;
+			int ticks = 0;
+			string error;
+			// Four minutes of the race.
+			int totalTicks = (int)(240000 / Common.intervalMS);
+			bool ok = Finishes(() => {
+				for (ticks = 0; ticks < totalTicks && racer.damage > 0; ticks++) {
+					WithSounds(racer.move);
+					if (!racer.isOnRunway)
+						everAirborne = true;
+					if (ticks * Common.intervalMS > 60000)
+						lowestAfterTakeoff = Math.Min(lowestAfterTakeoff, racer.z);
+				}
+			}, 120000, out error);
+			Check("Four minutes of racing run", ok, error + " after " + ticks + " ticks");
+			Check("The racer takes off", everAirborne);
+			Check("It doesn't crash", racer.damage > 0, "cause " + racer.cause + " after " + (ticks * Common.intervalMS / 1000) + " s, height " + racer.z + ", speed " + racer.speed);
+			Check("It climbs away from the ground", lowestAfterTakeoff > 1000f, "lowest " + lowestAfterTakeoff);
+		} finally {
+			Options.realisticFlight = realistic;
+			Options.mode = mode;
+			Options.currentTrack = track;
+		}
+	}
+
+	/// <summary>
+	/// A strike mission starts with the player's jet on the runway. Choppers start 1,000 feet below the player,
+	/// which put them underground, so they crashed the moment the mission began.
+	/// </summary>
+	static void ChoppersWithThePlayerOnTheRunway()
+	{
+		Console.WriteLine("Choppers when the player is still on the runway");
+		StrikeMissionSpec mission = StrikeMission.builtIn().Find(m => m.placements.Exists(p => p.kind == StrikeMissionSpec.Kind.chopper && !p.isWave));
+		Check("A built-in mission has choppers", mission != null);
+		if (mission == null)
+			return;
+		MethodInfo place = typeof(StrikeMission).GetMethod("place", BindingFlags.Static | BindingFlags.NonPublic);
+		MethodInfo reset = typeof(StrikeMission).GetMethod("reset", BindingFlags.Static | BindingFlags.NonPublic);
+		Options.strikeMission = true;
+		StrikeMission.current = mission;
+		try {
+			// First pass makes any sound files the objects ask for.
+			NewGame();
+			AddPlayer();
+			WithSounds(() => { reset.Invoke(null, null); foreach (StrikeMissionSpec.Placement p in mission.placements) place.Invoke(null, new object[] { Interaction.holderAt(0), p }); });
+			NewGame();
+			AddPlayer();
+			Mission.player.z = 0f; // on the runway, as every strike mission starts
+			Mission.player.damage = 1000;
+			reset.Invoke(null, null);
+			foreach (StrikeMissionSpec.Placement p in mission.placements)
+				if (!p.isWave)
+					place.Invoke(null, new object[] { Interaction.holderAt(0), p });
+			List<Chopper> choppers = new List<Chopper>();
+			foreach (Projector o in HolderObjects())
+				if (o is Chopper)
+					choppers.Add((Chopper)o);
+			string error;
+			bool ok = Finishes(() => {
+				for (int i = 0; i < 50; i++)
+					foreach (Chopper c in choppers)
+						WithSounds(c.move);
+			}, 20000, out error);
+			Check("Choppers fly their first moves", ok, error);
+			int whole = 0;
+			float lowest = float.MaxValue;
+			foreach (Chopper c in choppers) {
+				if (c.damage > 0 && c.cause == Interaction.Cause.none && !c.isProjectorStopped)
+					whole++;
+				lowest = Math.Min(lowest, c.z);
+			}
+			Check("None of them is destroyed", choppers.Count > 0 && whole == choppers.Count, whole + " of " + choppers.Count);
+			Check("They are in the air", lowest >= 1000f, "lowest " + lowest);
+		} finally {
+			Options.strikeMission = false;
+			StrikeMission.current = null;
 		}
 	}
 
