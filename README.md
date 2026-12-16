@@ -345,7 +345,9 @@ Pressing Tab twice announces your locked target's name; then H reads its integri
 
 ### Hand-to-hand fights
 
-In the story's close-quarters fights, the arrow keys move you, Space punches, holding Left Control grabs your opponent, and letting go of Left Alt throws them. H reads your health and T your opponent's.
+In the story's close-quarters fights, the arrow keys move you (Up and Down move you ahead and back), Space punches, holding Shift blocks, holding Control grabs your opponent, and letting go of Control throws them. H reads your health and T your opponent's. A punch only reaches the next square in the same row or column, never diagonally.
+
+Alignment beeps tell you when your opponent is lined up with you. Two quick bright blips mean they're straight ahead or behind: rising when ahead (walk with Up), falling when behind (walk with Down). One low tone means they're in the same row, to your left or right, and it comes from their side. The beep plays when they come into line and every 2 seconds while they stay there. B turns the beeps off and on.
 
 ## Race tracks and the track editor
 

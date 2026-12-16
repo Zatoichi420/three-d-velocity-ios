@@ -1582,9 +1582,16 @@ namespace TDV
 			return Mission.trainingFinished;
 		}
 
+		/// <summary>
+		/// True only while a fist fight (brawl) is being played. The brawl music is chosen from this,
+		/// not from the mission stage alone, so loading a game saved just before the brawl plays the normal music.
+		/// </summary>
+		public static bool isBrawling { get; private set; }
+
 		private static bool startFight(FightType fightType)
 		{
 			Mission.fightType = fightType;
+			isBrawling = true;
 			Common.startMusic();
 			bool won = false;
 			bool lost = false;
@@ -1699,6 +1706,7 @@ namespace TDV
 			}
 
 			DSound.setOrientation(0f, 0f, 1f, 0f, 1f, 0f);
+			BrawlBeeps beeps = new BrawlBeeps();
 			while (!won && !lost)
 			{
 				foreach (Person person in people)
@@ -1711,6 +1719,7 @@ namespace TDV
 				}
 				foreach (Person p in people)
 					p.move();
+				beeps.tick(player, opp);
 				lost = player.damage <= 0;
 				if (!lost)
 					won = opp.damage <= 0;
@@ -1721,6 +1730,8 @@ namespace TDV
 						SelfVoice.NLS("#" + player.getHealthPercentage() + "&p.wav", true, true);
 					}, () => SapiSpeech.speak($"{player.getHealthPercentage()}%"), Options.statusVoiceMode);
 				}
+				if (DXInput.isFirstPress(Key.B, false))
+					beeps.toggle();
 				if (DXInput.isFirstPress(Key.T, false)) {
 					Common.executeSvOrSr(() =>
 					{
@@ -1731,6 +1742,8 @@ namespace TDV
 				Common.executeExtraCommands(Common.musicExtraItem);
 				Thread.Sleep(5);
 			} //while
+			isBrawling = false;
+			beeps.cleanUp();
 			Common.fadeMusic();
 			player.cleanUp();
 			opp.cleanUp();

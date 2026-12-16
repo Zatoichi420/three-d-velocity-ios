@@ -73,6 +73,15 @@ namespace BPCSharedComponent.Platform
 			set { values["announcetalker"] = value ? "1" : "0"; }
 		}
 
+		/// <summary>
+		/// Whether brawls play alignment beeps when the opponent is lined up with the player. On by default; B toggles it in a brawl.
+		/// </summary>
+		public bool BrawlBeeps
+		{
+			get { return !values.TryGetValue("brawlbeeps", out string v) || v != "0"; }
+			set { values["brawlbeeps"] = value ? "1" : "0"; }
+		}
+
 		/// <summary>The highest voice chat volume, in percent.</summary>
 		public const int MaxVoiceVolume = 200;
 
