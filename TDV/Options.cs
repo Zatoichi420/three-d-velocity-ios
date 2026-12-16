@@ -106,6 +106,21 @@ namespace TDV
 		public static byte jetType = Jets.OriginalId;
 
 		/// <summary>
+		/// The "Auto-level" setting (see <see cref="AutoLevel"/>): letting go of the bank or nose keys eases the jet
+		/// back to level. On by default; saved last in settings.tdv, so older settings files leave it on.
+		/// </summary>
+		public static bool autoLevel = true;
+
+		/// <summary>Turns Auto-level on or off and returns what to say about it.</summary>
+		public static String toggleAutoLevel()
+		{
+			autoLevel = !autoLevel;
+			return autoLevel
+				? "Auto-level on. When you let go of the bank or nose keys, the jet eases back to level."
+				: "Auto-level off. The bank and nose stay where you leave them until you press the level key.";
+		}
+
+		/// <summary>
 		/// The realistic flight setting of the online game being played, chosen by its host (or by the server for
 		/// free-for-all) and sent by the server, so every player in a game flies by the same rules.
 		/// </summary>
@@ -457,6 +472,7 @@ namespace TDV
 			s.Write(realisticFlight);
 			s.Write(onlinePassword ?? "");
 			s.Write(jetType);
+			s.Write(autoLevel);
 			s.Flush();
 		}
 		public static void readFromFile()
@@ -515,6 +531,7 @@ namespace TDV
 				onlinePassword = s.ReadString();
 				byte jt = s.ReadByte();
 				jetType = Jets.find(jt) != null ? jt : Jets.OriginalId;
+				autoLevel = s.ReadBoolean();
 			}
 			catch (Exception e)
 			{

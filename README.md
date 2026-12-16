@@ -314,7 +314,7 @@ Pressing Tab twice announces your locked target's name; then H reads its integri
 | Action | Key |
 | --- | --- |
 | Pause or resume | P |
-| In-flight options (announcements, realistic flight, save and load) | O |
+| In-flight options (announcements, realistic flight, auto-level, save and load) | O |
 | Stop the current speech | Q |
 | Key help: say what your last few keys did | H |
 | Repeat the last announcement; press again to go further back | Backspace |
@@ -461,10 +461,11 @@ Settings, in the main menu, has:
 * **Headphone 3D audio**: on or off. Best with headphones.
 * **Audio devices**: choose your speakers or headphones (takes effect when you restart the game), your microphone, and turn voice chat on or off.
 * **Settings profiles**: save your controls under a name and switch between setups, such as keyboard and gamepad (see [Settings profiles](#settings-profiles)).
+* **Auto-level when you let go**: on by default. When you let go of the bank keys (Shift + Left or Right), the wings ease back to level, and when you let go of Page Up or Page Down, the nose eases back to level, each in about a second, so the jet stops turning, climbing or diving. Turn it off to keep the bank and nose where you leave them, as in the original game, and level with Home. It works with the keyboard only (a stick or gamepad already centres), and training and the tutorial don't use it.
 
 **Choose your jet**, also in the main menu, picks the jet you fly in every mode except training and the tutorial. The choice is saved, and saved games remember the jet they were played with.
 
-In flight, the options menu (O) has the announcement settings, Realistic flight on or off, and in Mission mode, Save game and Load game.
+In flight, the options menu (O) has the announcement settings, Realistic flight on or off, Auto-level on or off, and in Mission mode, Save game and Load game.
 
 ## Strike missions and the mission editor
 

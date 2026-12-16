@@ -3370,6 +3370,7 @@ weapon.firingRange);
 				"o_3.wav",
 				"o_7.wav",
 				"@Realistic flight",
+				"@Auto-level when you let go",
 				(Options.mode != Options.Modes.mission || Options.isDemo) ?
 				"" : "o_4.wav",
 				(Options.mode != Options.Modes.mission || Options.isDemo) ?
@@ -3380,6 +3381,7 @@ weapon.firingRange);
 				"Relative position auto trigger",
 				"RIO announcements",
 				"Realistic flight",
+				"Auto-level when you let go",
 				(Options.mode != Options.Modes.mission || Options.isDemo) ?
 				"" : "Save game",
 				(Options.mode != Options.Modes.mission || Options.isDemo) ?
@@ -3464,7 +3466,13 @@ weapon.firingRange);
 						SapiSpeech.speak(realisticStatus, SapiSpeech.SpeakFlag.interruptable);
 						break;
 
-					case 5: //save
+					case 5: // Toggle auto-level
+						SapiSpeech.speak(Options.toggleAutoLevel()
+							+ (Options.mode == Options.Modes.training ? " Training and the tutorial don't use it." : ""),
+							SapiSpeech.SpeakFlag.interruptable);
+						break;
+
+					case 6: //save
 						int slotSave = Common.returnSvOrSr(() => Common.sVGenerateMenu("", new String[] {DSound.NumPath + "/1.wav", DSound.NumPath + "/2.wav", DSound.NumPath + "/3.wav"}), () => Common.GenerateMenu("", new string[] { "1", "2", "3" }), Options.menuVoiceMode)
 							+ 1;
 						if (slotSave == 0)
@@ -3472,7 +3480,7 @@ weapon.firingRange);
 						Common.saveGame(slotSave);
 						break;
 
-					case 6: //load game
+					case 7: //load game
 						int slotLoad = Common.returnSvOrSr(() => Common.sVGenerateMenu("", new String[] {DSound.NumPath + "/1.wav", DSound.NumPath + "/2.wav", DSound.NumPath + "/3.wav"}), () => Common.GenerateMenu("", new string[] { "1", "2", "3" }), Options.menuVoiceMode)
 							+ 1;
 						if (slotLoad == 0)
@@ -4399,8 +4407,43 @@ weapon.firingRange);
 			//is a bot in online play and this is the actual copy of the bot.
 			if (!continueStrafe && ((!Options.isPlayingOnline && isAI) || isBot()))
 				weapon.setStrafe(false);
+			if (!isAI)
+				autoLevelTick();
 			sendObjectUpdate();
 			iteratingActions = false;
+		}
+
+		/// <summary>Game ticks since the bank keys (or a barrel roll) were last held, and since the nose keys were.</summary>
+		private int ticksSinceBankKey, ticksSinceNoseKey;
+
+		/// <summary>
+		/// The Auto-level setting: once the player has let go of the bank keys, eases the wings back to level, and once
+		/// they've let go of the nose keys, eases the nose back to level (see <see cref="AutoLevel"/>). Runs once a game
+		/// tick for the player's own jet. Left out in training and the tutorial (their lessons teach holding a bank
+		/// and levelling with the level key), with a stick or gamepad (those centre already), and while the game itself
+		/// is flying a manoeuvre: levelling, split-S, barrel roll, auto-elevation, or still on the runway.
+		/// </summary>
+		private void autoLevelTick()
+		{
+			bool bankHeld = actionsArray.Contains(Action.bankLeft) || actionsArray.Contains(Action.bankRight)
+				|| actionsArray.Contains(Action.leftBarrelRoll) || actionsArray.Contains(Action.rightBarrelRoll);
+			bool noseHeld = actionsArray.Contains(Action.ascend) || actionsArray.Contains(Action.descend)
+				|| actionsArray.Contains(Action.leftBarrelRoll) || actionsArray.Contains(Action.rightBarrelRoll)
+				|| actionsArray.Contains(Action.splitS);
+			ticksSinceBankKey = bankHeld ? 0 : Math.Min(ticksSinceBankKey + 1, 1000);
+			ticksSinceNoseKey = noseHeld ? 0 : Math.Min(ticksSinceNoseKey + 1, 1000);
+
+			if (!Options.autoLevel || autoPlayTarget || Options.mode == Options.Modes.training || DXInput.isJSEnabled())
+				return;
+			if (isOnRunway || isLeveling || inSplitS || inBarrelRoll || isElevating)
+				return;
+			if (ticksSinceBankKey >= AutoLevel.TicksBeforeEasing && bankAngle != 0)
+				bankAngle = AutoLevel.easeBank(bankAngle);
+			if (ticksSinceNoseKey >= AutoLevel.TicksBeforeEasing && virtualNoseAngle != 0) {
+				bool inverted = facingState == FacingState.inverted;
+				// A rising nose angle is a pull when upright and a push when inverted, as with the keys and the stick.
+				virtualNoseAngle = AutoLevel.easeNose(virtualNoseAngle, up => canPitch(up ? !inverted : inverted));
+			}
 		}
 
 		private void soundLowFuelAlarm()
