@@ -187,6 +187,10 @@ namespace TDV
 				return 0f;
 			float m = mach(mph, altitudeFeet);
 			float cl = g * weight / (q * jet.WingArea);
+			// The wing can't make more lift than its maximum, so it can't make more lift-induced drag than that either.
+			// Without this limit a jet slowed to a crawl (a racer hit by a cruise missile drops to 0 mph) had thousands of
+			// times its own thrust in drag, never picked up speed again and fell all the way to the ground.
+			cl = Math.Min(cl, gearDown ? jet.MaxLiftGearDown : jet.MaxLiftClean);
 			float cd = zeroLiftDrag(m) + inducedDragFactor(m) * cl * cl;
 			if (gearDown)
 				cd += GearDrag;

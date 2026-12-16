@@ -16,6 +16,7 @@ internal static class Program
 	private static int failures;
 	private static readonly Dictionary<string, byte[]> served = new Dictionary<string, byte[]>();
 	private static string baseUrl;
+	private static volatile string latestTag;
 
 	private static void check(string name, bool condition)
 	{
@@ -34,6 +35,7 @@ internal static class Program
 			try {
 				tarballUpdate(root);
 				badChecksum(root);
+				webFallback(root);
 				appImageUpdate(root);
 			} finally {
 				Directory.Delete(root, true);
@@ -75,8 +77,22 @@ internal static class Program
 			while (true) {
 				HttpListenerContext c = listener.GetContext();
 				byte[] body;
+				string path = c.Request.Url.AbsolutePath;
+				if (path.StartsWith("/ratelimited/")) {
+					// What api.github.com says once an address has used up its 60 checks an hour.
+					c.Response.StatusCode = 403;
+					c.Response.Close();
+					continue;
+				}
+				if (path == "/web/owner/game/releases/latest") {
+					// github.com sends the "latest release" address on to the release's own page.
+					c.Response.StatusCode = 302;
+					c.Response.RedirectLocation = baseUrl + "/web/owner/game/releases/tag/" + latestTag;
+					c.Response.Close();
+					continue;
+				}
 				lock (served)
-					served.TryGetValue(c.Request.Url.AbsolutePath, out body);
+					served.TryGetValue(path, out body);
 				c.Response.StatusCode = body == null ? 404 : 200;
 				if (body != null) {
 					c.Response.ContentLength64 = body.Length;
@@ -95,7 +111,10 @@ internal static class Program
 		string json = "{\"tag_name\":\"" + tag + "\",\"html_url\":\"" + baseUrl + "/release\",\"assets\":["
 			+ "{\"name\":\"" + assetName + "\",\"size\":" + asset.Length + ",\"browser_download_url\":\"" + baseUrl + "/dl/" + assetName + "\"},"
 			+ "{\"name\":\"SHA256SUMS.txt\",\"size\":10,\"browser_download_url\":\"" + baseUrl + "/dl/SHA256SUMS.txt\"}]}";
+		latestTag = tag;
 		lock (served) {
+			served["/web/owner/game/releases/download/" + tag + "/" + assetName] = asset;
+			served["/web/owner/game/releases/download/" + tag + "/SHA256SUMS.txt"] = Encoding.UTF8.GetBytes(hash + "  " + assetName + "\n");
 			served["/repos/owner/game/releases/latest"] = Encoding.UTF8.GetBytes(json);
 			served["/dl/" + assetName] = asset;
 			served["/dl/SHA256SUMS.txt"] = Encoding.UTF8.GetBytes(hash + "  " + assetName + "\n" + new string('1', 64) + "  other.zip\n");
@@ -200,6 +219,34 @@ internal static class Program
 		}
 		check("a download with the wrong checksum is refused", threw);
 		check("the game was left alone", File.ReadAllText(Path.Combine(install, "tdv")) == "old");
+	}
+
+	private static void webFallback(string root)
+	{
+		Console.WriteLine("GitHub API unavailable (rate limit), release page used instead:");
+		Environment.SetEnvironmentVariable("APPIMAGE", null);
+		string install = Path.Combine(root, "game folder 3");
+		Directory.CreateDirectory(install);
+		File.WriteAllText(Path.Combine(install, "tdv"), "old");
+		publish("v1.2.5", "ThreeDVelocity-linux-x64.tar.gz", tarball("v1.2.5", Path.Combine(root, "never.txt")), damage: true);
+		GitHubUpdater updater = new GitHubUpdater("owner/game", "v1.0.0", baseUrl + "/ratelimited", baseUrl + "/web");
+		UpdateInfo info = updater.FindNewerAsync(null).GetAwaiter().GetResult();
+		check("the newer release is found from the release page", info != null && info.Tag == "v1.2.5");
+		check("its download is the file for this system", info?.AssetUrl == baseUrl + "/web/owner/game/releases/download/v1.2.5/ThreeDVelocity-linux-x64.tar.gz");
+		check("a skipped release is still not offered", updater.FindNewerAsync("v1.2.5").GetAwaiter().GetResult() == null);
+		check("an older release is still not offered",
+			new GitHubUpdater("owner/game", "v1.2.5", baseUrl + "/ratelimited", baseUrl + "/web").FindNewerAsync(null).GetAwaiter().GetResult() == null);
+		if (info == null)
+			return;
+		// The release was published with a bad checksum, so getting as far as the checksum test shows
+		// both the download and SHA256SUMS.txt were fetched from the release page's addresses.
+		bool threw = false;
+		try {
+			updater.Install(info, s => { }, Environment.ProcessId, install);
+		} catch (InvalidOperationException e) {
+			threw = e.Message.Contains("checksum");
+		}
+		check("the download and its checksum come from the release page", threw);
 	}
 
 	private static void appImageUpdate(string root)

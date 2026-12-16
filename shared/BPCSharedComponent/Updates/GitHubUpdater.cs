@@ -46,20 +46,23 @@ namespace BPCSharedComponent.Updates
 		private readonly string repository;
 		private readonly string currentTag;
 		private readonly string apiBase;
+		private readonly string webBase;
 
 		/// <param name="repository">owner/name of the GitHub repository.</param>
 		/// <param name="currentTag">The release this program is, such as v1.2.0.</param>
 		/// <param name="apiBase">The GitHub API address; only changed by tests.</param>
-		public GitHubUpdater(string repository, string currentTag, string apiBase = "https://api.github.com")
+		/// <param name="webBase">The GitHub web site, used when the API can't be reached; only changed by tests.</param>
+		public GitHubUpdater(string repository, string currentTag, string apiBase = "https://api.github.com", string webBase = "https://github.com")
 		{
 			this.repository = repository;
 			this.currentTag = currentTag;
 			this.apiBase = apiBase.TrimEnd('/');
+			this.webBase = webBase.TrimEnd('/');
 		}
 
-		private HttpClient newClient(TimeSpan timeout)
+		private HttpClient newClient(TimeSpan timeout, bool followRedirects = true)
 		{
-			HttpClient client = new HttpClient { Timeout = timeout };
+			HttpClient client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = followRedirects }) { Timeout = timeout };
 			client.DefaultRequestHeaders.UserAgent.ParseAdd("ThreeDVelocity-Updater/" + currentTag.TrimStart('v'));
 			return client;
 		}
@@ -68,6 +71,18 @@ namespace BPCSharedComponent.Updates
 		/// Returns the latest release if it is newer than this program and isn't the skipped one, otherwise null.
 		/// </summary>
 		public async Task<UpdateInfo> FindNewerAsync(string skippedTag)
+		{
+			try {
+				return await findWithApiAsync(skippedTag).ConfigureAwait(false);
+			} catch (Exception e) when (e is HttpRequestException || e is TaskCanceledException || e is JsonException || e is KeyNotFoundException) {
+				// GitHub's API answers only 60 checks an hour from one internet address, which a shared connection
+				// can use up, and it can be down on its own. The release page on the web site says the same thing.
+				Trace.WriteLine("The GitHub API couldn't be used (" + e.Message + "); asking the release page instead.");
+				return await findWithWebAsync(skippedTag).ConfigureAwait(false);
+			}
+		}
+
+		private async Task<UpdateInfo> findWithApiAsync(string skippedTag)
 		{
 			using HttpClient client = newClient(TimeSpan.FromSeconds(15));
 			client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
@@ -93,6 +108,32 @@ namespace BPCSharedComponent.Updates
 			// Only install files that can be checked.
 			if (release.SumsUrl == null)
 				release.AssetUrl = release.AssetName = null;
+			return release;
+		}
+
+		/// <summary>
+		/// Finds the latest release from the web site: its "latest release" address sends the browser on to the
+		/// release's own page, whose address ends with the tag. Release files have fixed addresses from there.
+		/// </summary>
+		private async Task<UpdateInfo> findWithWebAsync(string skippedTag)
+		{
+			using HttpClient client = newClient(TimeSpan.FromSeconds(15), false);
+			using HttpResponseMessage response = await client.GetAsync(webBase + "/" + repository + "/releases/latest").ConfigureAwait(false);
+			Uri location = response.Headers.Location;
+			if (location == null)
+				throw new HttpRequestException("the release page gave no latest release (" + (int)response.StatusCode + ")");
+			string path = location.IsAbsoluteUri ? location.AbsolutePath : location.OriginalString.Split('?')[0];
+			string tag = Uri.UnescapeDataString(path.TrimEnd('/').Split('/').Last());
+			if (!IsNewer(tag, currentTag) || tag == skippedTag)
+				return null;
+			string releaseBase = webBase + "/" + repository + "/releases";
+			UpdateInfo release = new UpdateInfo { Tag = tag, PageUrl = releaseBase + "/tag/" + Uri.EscapeDataString(tag) };
+			string wanted = AssetNameForThisSystem();
+			if (wanted != null) {
+				release.AssetName = wanted;
+				release.AssetUrl = releaseBase + "/download/" + Uri.EscapeDataString(tag) + "/" + wanted;
+				release.SumsUrl = releaseBase + "/download/" + Uri.EscapeDataString(tag) + "/SHA256SUMS.txt";
+			}
 			return release;
 		}
 
@@ -191,8 +232,9 @@ namespace BPCSharedComponent.Updates
 					string sums = client.GetStringAsync(release.SumsUrl).GetAwaiter().GetResult();
 					string expected = expectedHash(sums, release.AssetName)
 						?? throw new InvalidOperationException("the release has no checksum for " + release.AssetName);
-					say("Downloading " + release.Tag + ", " + Math.Max(1, release.AssetSize / 1048576)
-						+ " megabytes. Please wait.");
+					// The size isn't known when the release was found through the web site instead of the API.
+					say("Downloading " + release.Tag + (release.AssetSize > 0 ? ", " + Math.Max(1, release.AssetSize / 1048576)
+						+ " megabytes" : "") + ". Please wait.");
 					downloadFile(client, release.AssetUrl, download, release.AssetSize, say);
 					string actual;
 					using (FileStream f = File.OpenRead(download))

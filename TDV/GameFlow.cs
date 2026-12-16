@@ -225,6 +225,8 @@ namespace TDV
 		{
 			// Back from a tutorial flight: put the player's own game mode back.
 			TDV.Tutorial.TutorialSession.endFlight();
+			// A start-up update check that wasn't finished before the first menu is offered once it is.
+			Updater.OfferIfAvailable(0);
 			//writeTrack();
 			//If we tried to connect and the connection failed, then the main menu music will still be playing
 			if (!Common.failedConnect) {
@@ -316,7 +318,7 @@ namespace TDV
 							Common.playUntilKeyPress(DSound.SoundPath + "/speakertest.ogg");
 							break;
 						case 4: //options
-							string[] oArray = Common.returnSvOrSr(() => new string[] { "mainmenu_5_1.wav", "mainmenu_5_2.wav", "mainmenu_5_3.wav", "mainmenu_5_4.wav", "@Headphone 3D audio", "@Audio devices", "@Settings profiles" }, () => new string[] { "Map keys", "Change input device", "Change performance options", "Speech", "Headphone 3D audio", "Audio devices", "Settings profiles" }, Options.menuVoiceMode);
+							string[] oArray = Common.returnSvOrSr(() => new string[] { "mainmenu_5_1.wav", "mainmenu_5_2.wav", "mainmenu_5_3.wav", "mainmenu_5_4.wav", "@Headphone 3D audio", "@Audio devices", "@Settings profiles", "@Check for updates" }, () => new string[] { "Map keys", "Change input device", "Change performance options", "Speech", "Headphone 3D audio", "Audio devices", "Settings profiles", "Check for updates" }, Options.menuVoiceMode);
 
 							int oIndex = 0;
 							while (oIndex != -1) {
@@ -348,6 +350,10 @@ namespace TDV
 
 									case 6:
 										settingsProfilesMenu();
+										break;
+
+									case 7:
+										Updater.CheckNow();
 										break;
 								}
 							}
@@ -1085,14 +1091,15 @@ namespace TDV
 				(Options.mode != Options.Modes.autoPlay) ? "mainmenu_2_3.wav" : "",
 				(Options.mode != Options.Modes.autoPlay) ? "mainmenu_2_4.wav" : "",
 				(Options.mode != Options.Modes.autoPlay) ? "mainmenu_2_5.wav" : "",
-				"mainmenu_2_6.wav",
+				(Options.mode != Options.Modes.autoPlay) ? "mainmenu_2_6.wav" : "",
 				(Options.mode != Options.Modes.autoPlay) ? "@Practice range: slow targets that don't fire back" : "",
 				(Options.mode != Options.Modes.autoPlay) ? "@Strike missions: short missions against ground targets" : ""
 			}, () => new string[] {"Racing mode", "Death match mode",
 				(Options.mode != Options.Modes.autoPlay) ? "Training mode" : "",
 				(Options.mode != Options.Modes.autoPlay) ? "Mission mode" : "",
 				(Options.mode != Options.Modes.autoPlay) ? "Autoplay mode" : "",
-				"Multiplayer mode",
+				// Autoplay watches computer jets race or fight offline, so it has no online game to offer.
+				(Options.mode != Options.Modes.autoPlay) ? "Multiplayer mode" : "",
 				(Options.mode != Options.Modes.autoPlay) ? "Practice range: slow targets that don't fire back" : "",
 				(Options.mode != Options.Modes.autoPlay) ? "Strike missions: short missions against ground targets" : ""
 			}, Options.menuVoiceMode);
