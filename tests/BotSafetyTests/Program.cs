@@ -420,7 +420,7 @@ static class Program
 	}
 
 	/// <summary>
-	/// v1.1.26 crash report: destroying the last tank or battleship in a strike mission ended the game from inside
+	/// v1.1.26 crash report: destroying the last tank or battleship (every kind of target is checked) in a strike mission ended the game from inside
 	/// that object's own move, which let go of its sounds, and the rest of the move then used the motor sound that
 	/// was gone (NullReferenceException in Tank.move and BattleShip.move).
 	/// </summary>
@@ -433,7 +433,7 @@ static class Program
 		Common.menuNotifier = new AutoResetEvent(false);
 		Options.strikeMission = true;
 		try {
-			foreach (string kind in new[] { "tank", "battleship", "sam", "radar", "tower" }) {
+			foreach (string kind in new[] { "tank", "battleship", "sam", "radar", "tower", "chopper", "fighter" }) {
 				StrikeMission.current = StrikeMissionSpec.parse("name: Last one\ngoal: destroy\n" + kind + ": course 90, 5 miles\n");
 				NewGame();
 				AddPlayer();
