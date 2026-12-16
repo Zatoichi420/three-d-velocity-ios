@@ -2094,6 +2094,10 @@ namespace TDV
 				// So that this sound doesn't get muted by playFinalOgg, we'll load it on the alwaysLoud device.
 				explodeSound = loadSound(soundPath + "d1.wav", false, true);
 				playSound(explodeSound, true, false);
+				if (!isAI && crashReason != null) { // a crash on the carrier deck
+					SapiSpeech.speak(crashReason, SapiSpeech.SpeakFlag.none);
+					crashReason = null;
+				}
 				if (!isAI) {
 					DXInput.startExplodeEffect();
 					terminateInput();
@@ -2642,19 +2646,15 @@ weapon.firingRange);
 		{
 			if (facingState == FacingState.inverted)
 				return false;
-			if (!aircraftCarrier || !isAI && Options.useRealisticFlight)
-				// Realistic flight: touch down slow and on a shallow approach, like a real jet (about 170 mph, 3 degrees).
-				return LandingRules.jetReady(touchdown());
-			if (aircraftCarrier
-				&& speed <= 700.0 && !isLandingGearRetracted)
-				return true;
-			return false;
+			// The rules for runway and carrier, classic and realistic flight, are in LandingRules.
+			return LandingRules.jetReady(touchdown(aircraftCarrier));
 		}
 
 		/// <summary>The jet as it meets the ground, for LandingRules.</summary>
-		private LandingRules.Touchdown touchdown()
+		private LandingRules.Touchdown touchdown(bool aircraftCarrier = false)
 		{
 			LandingRules.Touchdown t = new LandingRules.Touchdown();
+			t.carrier = aircraftCarrier;
 			t.realistic = !isAI && Options.useRealisticFlight;
 			t.inverted = facingState == FacingState.inverted;
 			t.gearDown = !isLandingGearRetracted;
@@ -2670,11 +2670,11 @@ weapon.firingRange);
 		private String crashReason;
 
 		/// <summary>Remembers why the player's jet hit the ground, so the crash can say so.</summary>
-		private void explainCrash(bool stalled)
+		private void explainCrash(bool stalled, bool aircraftCarrier = false)
 		{
 			if (isAI)
 				return;
-			crashReason = stalled ? LandingRules.stallReason(speed) : LandingRules.crashReason(touchdown());
+			crashReason = stalled ? LandingRules.stallReason(speed) : LandingRules.crashReason(touchdown(aircraftCarrier));
 		}
 
 		protected override void performDeaths()
@@ -2705,8 +2705,10 @@ weapon.firingRange);
 			}
 
 			if (landingOnCarrier
-					&& !successfulLanding(true) && collidesWith(Mission.carrier))
+					&& !successfulLanding(true) && collidesWith(Mission.carrier)) {
+				explainCrash(false, true);
 				hit(damage, Interaction.Cause.destroyedByWeapon); //fireball explosion
+			}
 
 			if (z <= 0.0 && !isOnRunway) {
 				if (isFalling) {
