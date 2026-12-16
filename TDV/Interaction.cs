@@ -1582,9 +1582,16 @@ namespace TDV
 			return Mission.trainingFinished;
 		}
 
+		/// <summary>
+		/// True only while a fist fight (brawl) is being played. The brawl music is chosen from this,
+		/// not from the mission stage alone, so loading a game saved just before the brawl plays the normal music.
+		/// </summary>
+		public static bool isBrawling { get; private set; }
+
 		private static bool startFight(FightType fightType)
 		{
 			Mission.fightType = fightType;
+			isBrawling = true;
 			Common.startMusic();
 			bool won = false;
 			bool lost = false;
@@ -1731,6 +1738,7 @@ namespace TDV
 				Common.executeExtraCommands(Common.musicExtraItem);
 				Thread.Sleep(5);
 			} //while
+			isBrawling = false;
 			Common.fadeMusic();
 			player.cleanUp();
 			opp.cleanUp();

@@ -1330,8 +1330,11 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 					music = DSound.loadMusicFile(DSound.SoundPath + "/ms4-3.ogg");
 					changedMusic = true;
 				}
+				// The discovery stage only means the Chase/Trask brawl is coming up; the brawl music
+				// must wait for the brawl itself, or loading a save made before it plays the wrong music.
 				if (!changedMusic
-					&& Mission.missionNumber == Mission.Stage.discovery) {
+					&& Mission.missionNumber == Mission.Stage.discovery
+					&& Interaction.isBrawling) {
 					if (Options.isLoading)
 						fadeMusic();
 					music = DSound.loadMusicFile(DSound.SoundPath + "/ms8.ogg");
