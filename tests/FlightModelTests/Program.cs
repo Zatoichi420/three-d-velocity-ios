@@ -18,6 +18,38 @@ static class Program
 		Console.WriteLine($"{(ok ? "PASS" : "FAIL")}  {what}: {value:0.##} (expected {low}..{high})");
 	}
 
+	// A forum player pulled the throttle to idle at about 500 knots, zoomed up at 76 degrees until the speed key said
+	// 80 knots, levelled off and heard the speed "climb" back toward 500 knots. The speed key read only the level part of
+	// the speed; the jet itself kept slowing all along. This flies the same thing and checks the jet never speeds up.
+	static void IdleZoomClimb()
+	{
+		Console.WriteLine("Idle zoom climb");
+		float mph = 575f, alt = 10500f, pitch = 0f, highest = mph;
+		float idle = FlightModel.IdleEngineSpeed;
+		bool sped = false;
+		float horizontalAtTop = 0f, trueAtTop = 0f;
+		void tick()
+		{
+			float before = mph;
+			float t = FlightModel.thrust(idle, 0f, false, mph, alt);
+			mph = FlightModel.step(mph, alt, pitch, Weight, 1f, t, false, false, Dt);
+			alt += mph * FlightModel.MphToFps * (float)Math.Sin(pitch * Math.PI / 180.0) * Dt;
+			if (mph > before + 0.01f)
+				sped = true;
+		}
+		while (pitch < 76f) { pitch += 2f; tick(); }
+		while (mph * Math.Cos(pitch * Math.PI / 180.0) / 1.15078 > 85.0) tick();
+		horizontalAtTop = mph * (float)Math.Cos(pitch * Math.PI / 180.0) / 1.15078f;
+		trueAtTop = mph / 1.15078f;
+		while (pitch > 0f) { pitch -= 1f; tick(); }
+		for (int i = 0; i < 600; i++) tick();
+		Check("Top of the zoom: level part of the speed, knots (what the speed key used to say)", horizontalAtTop, 70f, 86f);
+		Check("Top of the zoom: true airspeed, knots (what the speed key says now)", trueAtTop, 250f, 450f);
+		Check("Top of the zoom: true airspeed is above the stall speed, knots", trueAtTop - FlightModel.stallSpeed(alt, Weight, false) / 1.15078f, 50f, 400f);
+		Check("Jet never sped up at idle without diving (1 = it did)", sped ? 1f : 0f, 0f, 0f);
+		Check("A minute of level flight at idle after the zoom, knots (still slowing)", mph / 1.15078f, 100f, 260f);
+	}
+
 	// Flies level at full power until the speed stops changing; returns the top speed in mph.
 	static float TopSpeed(float altitude, bool afterburner)
 	{
@@ -207,6 +239,8 @@ static class Program
 		Console.WriteLine("Loops");
 		Check("Pull out of a vertical dive at 450 mph pulling 8 g over gravity, seconds",
 			FlightModel.quarterLoopSeconds(450f, 8f), 2f, 5f);
+
+		IdleZoomClimb();
 
 		JetChecks();
 

@@ -2455,7 +2455,10 @@ weapon.firingRange);
 					} else
 						return false;
 				case Status.speedometer:
-					String airspeed = Common.cultureNeutralRound(Common.convertToKNOTS(getHorizontalSpeed()), 1);
+					// The jet's true airspeed along its flight path, as a real airspeed indicator shows. This used to read only the
+					// level part of the speed, so in a steep climb a jet doing 350 knots read about 80, and the reading "rose" again
+					// as the nose came level, which looked like the jet speeding up with the throttle at idle.
+					String airspeed = Common.cultureNeutralRound(Common.convertToKNOTS(speed), 1);
 					Common.executeSvOrSr(() =>
 					{
 						SelfVoice.NLS("as.wav&#" + airspeed
@@ -2982,7 +2985,8 @@ weapon.firingRange);
 		private void throttle()
 		{
 			if (!enginesOff) {
-				if (!isAI && DXInput.isJSEnabled()) {
+				// A stick with no throttle lever (neither a slider nor a Z axis) leaves the throttle to the keys.
+				if (!isAI && DXInput.isJSEnabled() && (DXInput.useSlider || DXInput.useZ)) {
 					if (DXInput.useSlider)
 						throttlePosition = DXInput.JSSlider();
 					else
