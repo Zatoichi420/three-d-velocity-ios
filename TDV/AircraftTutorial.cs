@@ -651,7 +651,8 @@ namespace TDV
 				case TrainingStages.levelOutAboveHardDeck:
 					return "You're above the hard deck. Level off with {level}.";
 				case TrainingStages.throttleTo0:
-					return "Pull the throttle all the way back with {throttleDown}, and listen to the engines wind down.";
+					return "Pull the throttle all the way back with {throttleDown}, and listen to the engines wind down."
+						+ (isRealisticFlight ? " Your speed drops only slowly: a fighter carries a lot of momentum, so in level flight it takes a minute or more to lose a few hundred knots. Climbing slows you much faster, and diving speeds you up." : "");
 				case TrainingStages.throttleBackUp:
 					return "Now push the throttle all the way up with {throttleUp}. At full throttle the afterburners light by themselves. Stay there until you reach top speed.";
 				case TrainingStages.checkSpeed:

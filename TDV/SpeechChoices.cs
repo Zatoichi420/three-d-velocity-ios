@@ -118,5 +118,33 @@ namespace TDV
 				return "normal speed";
 			return Math.Abs(rate) + (rate > 0 ? " faster" : " slower");
 		}
+
+		/// <summary>
+		/// The screen reader speeds offered at first start and in Speech options, slowest first. The game can't tell when a
+		/// Windows or Linux screen reader has finished talking, so it guesses from the number of words and this pace
+		/// (milliseconds a word) before it speaks the next thing. Too slow a pace makes the game wait; too fast cuts speech off.
+		/// </summary>
+		public static readonly string[] ScreenReaderPaceNames = { "Slow", "Normal", "Fast", "Very fast" };
+		/// <summary>Milliseconds a word for each of <see cref="ScreenReaderPaceNames"/>: about 150, 250, 400 and 600 words a minute.</summary>
+		public static readonly float[] ScreenReaderPaceMs = { 400f, 240f, 150f, 100f };
+
+		/// <summary>The pace a saved milliseconds-a-word value is closest to, as an index into <see cref="ScreenReaderPaceNames"/>.</summary>
+		public static int nearestScreenReaderPace(float msPerWord)
+		{
+			int best = 1;
+			for (int i = 0; i < ScreenReaderPaceMs.Length; i++)
+				if (Math.Abs(ScreenReaderPaceMs[i] - msPerWord) < Math.Abs(ScreenReaderPaceMs[best] - msPerWord))
+					best = i;
+			return best;
+		}
+
+		/// <summary>How a saved pace is read out in Speech options: a preset's name, or "measured" for a test result between them.</summary>
+		public static string screenReaderPaceName(float msPerWord)
+		{
+			if (msPerWord <= 0f)
+				return "not set";
+			int i = nearestScreenReaderPace(msPerWord);
+			return Math.Abs(ScreenReaderPaceMs[i] - msPerWord) < 1f ? ScreenReaderPaceNames[i] : "measured, " + (int)Math.Round(60000f / msPerWord) + " words a minute";
+		}
 	}
 }

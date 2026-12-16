@@ -173,7 +173,27 @@ namespace TDV
 			decreaseVoiceVolume,
 			keyHelp,
 			repeatAnnouncement,
-			replyPrivateMessage
+			replyPrivateMessage,
+			// Readouts for game controller buttons (Dec 2026). Once a readout button is set, these buttons are pressed
+			// while holding it, so the stick's buttons keep their usual jobs the rest of the time.
+			readoutButton,
+			readSpeed,
+			readAltitude,
+			readHeading,
+			readFuel,
+			readTarget,
+			readDamage,
+			readAmmunition,
+			readSector,
+			readClimbRate,
+			readNoseAngle,
+			readBankAngle,
+			readTurnRate,
+			readDistance,
+			readObjective,
+			readEngine,
+			readPlace,
+			readLap
 		}
 
 
@@ -1316,7 +1336,11 @@ namespace TDV
 						return JSCheck(theAction);
 					}
 
-					if (keyOnce && DXInput.isFirstPressJSB((int)jsAssignment[1]))
+					// The readout button is only held, never an action of its own. While it is held, the buttons give
+					// readouts instead of doing their usual jobs; readouts only answer while it is held.
+					if (!KeyMap.buttonActiveNow(theAction)) {
+						// fall through to the keyboard
+					} else if (keyOnce && DXInput.isFirstPressJSB((int)jsAssignment[1]))
 						return true;
 					//a joystick action has been registered,
 					//so don't process keyboard.
@@ -2455,7 +2479,10 @@ weapon.firingRange);
 					} else
 						return false;
 				case Status.speedometer:
-					String airspeed = Common.cultureNeutralRound(Common.convertToKNOTS(getHorizontalSpeed()), 1);
+					// The jet's true airspeed along its flight path, as a real airspeed indicator shows. This used to read only the
+					// level part of the speed, so in a steep climb a jet doing 350 knots read about 80, and the reading "rose" again
+					// as the nose came level, which looked like the jet speeding up with the throttle at idle.
+					String airspeed = Common.cultureNeutralRound(Common.convertToKNOTS(speed), 1);
 					Common.executeSvOrSr(() =>
 					{
 						SelfVoice.NLS("as.wav&#" + airspeed
@@ -2982,7 +3009,8 @@ weapon.firingRange);
 		private void throttle()
 		{
 			if (!enginesOff) {
-				if (!isAI && DXInput.isJSEnabled()) {
+				// A stick with no throttle lever (neither a slider nor a Z axis) leaves the throttle to the keys.
+				if (!isAI && DXInput.isJSEnabled() && (DXInput.useSlider || DXInput.useZ)) {
 					if (DXInput.useSlider)
 						throttlePosition = DXInput.JSSlider();
 					else
@@ -4096,6 +4124,9 @@ weapon.firingRange);
 				check(Action.stopSAPI, true);
 				check(Action.keyHelp, true);
 				check(Action.repeatAnnouncement, true);
+				if (DXInput.isJSEnabled())
+					foreach (Action r in KeyMap.Readouts)
+						check(r, true);
 				readingInput = false;
 				Thread.Sleep(50);
 			} //while
@@ -4305,6 +4336,23 @@ weapon.firingRange);
 					case Action.keyHelp:
 						speakKeyHelp();
 						break;
+					case Action.readSpeed: statusMode(Status.speedometer); break;
+					case Action.readAltitude: statusMode(Status.altimeter); break;
+					case Action.readHeading: statusMode(Status.course); break;
+					case Action.readFuel: statusMode(Status.fuel); break;
+					case Action.readTarget: statusMode(Status.target); break;
+					case Action.readDamage: statusMode(Status.integrity); break;
+					case Action.readAmmunition: statusMode(Status.ammunition); break;
+					case Action.readSector: statusMode(Status.sector); break;
+					case Action.readClimbRate: statusMode(Status.altitudeRate); break;
+					case Action.readNoseAngle: statusMode(Status.angleOfAttack); break;
+					case Action.readBankAngle: statusMode(Status.bankAngle); break;
+					case Action.readTurnRate: statusMode(Status.turnRate); break;
+					case Action.readDistance: statusMode(Status.distance); break;
+					case Action.readObjective: statusMode(Status.missionObjective); break;
+					case Action.readEngine: statusMode(Status.engineIntegrity); break;
+					case Action.readPlace: statusMode(Status.rank); break;
+					case Action.readLap: statusMode(Status.lap); break;
 					case Action.repeatAnnouncement:
 						// In the tutorial the first press repeats the instruction (AircraftTutorial.cs).
 						if (!(TDV.Tutorial.TutorialSession.active && Options.mode == Options.Modes.training && !isAI && tutorialRepeatKey()))

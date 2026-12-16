@@ -182,6 +182,21 @@ namespace TDV
 
 		private static void addFlightStickDefaults()
 		{
+			// Hold button 9 (free in the defaults) and the other buttons read the instruments.
+			addKey(Aircraft.Action.readoutButton, 8);
+			addKey(Aircraft.Action.readSpeed, 0);
+			addKey(Aircraft.Action.readAltitude, 1);
+			addKey(Aircraft.Action.readHeading, 2);
+			addKey(Aircraft.Action.readFuel, 3);
+			addKey(Aircraft.Action.readTarget, 4);
+			addKey(Aircraft.Action.readDamage, 5);
+			addKey(Aircraft.Action.readAmmunition, 6);
+			addKey(Aircraft.Action.readSector, 7);
+			addKey(Aircraft.Action.readClimbRate, 9);
+			addKey(Aircraft.Action.readNoseAngle, 10);
+			addKey(Aircraft.Action.readBankAngle, 11);
+			addKey(Aircraft.Action.readDistance, 12);
+			addKey(Aircraft.Action.readObjective, 13);
 			addKey(Aircraft.Action.weaponsRadar, 10);
 			addKey(Aircraft.Action.requestRefuel, 13);
 			addKey(Aircraft.Action.sectorNav, 12);
@@ -385,6 +400,7 @@ namespace TDV
 			if (File.Exists(joystickKeymapFile)) {
 				try {
 					using (BinaryReader s = new BinaryReader(new FileStream(joystickKeymapFile, FileMode.Open, FileAccess.Read))) {
+						bool[] fromFile = new bool[joystickData.Length];
 						while (s.BaseStream.Length - s.BaseStream.Position >= 20) {
 							int i = s.ReadInt32();
 							s.ReadInt64();
@@ -392,6 +408,21 @@ namespace TDV
 							if (i >= 0 && i < joystickData.Length) {
 								joystickData[i].modifier = 0;
 								joystickData[i].real = r;
+								fromFile[i] = true;
+							}
+						}
+						// A map saved before the readout button existed may already use its default button for something
+						// else; then the readouts start with no readout button, so they can't take that button's job.
+						int rb = (int)Aircraft.Action.readoutButton - 1;
+						if (!fromFile[rb] && joystickData[rb].real >= 0) {
+							for (int j = 0; j < joystickData.Length; j++) {
+								if (fromFile[j] && joystickData[j].real == joystickData[rb].real) {
+									joystickData[rb].real = -2;
+									for (int k = 0; k < joystickData.Length; k++)
+										if (!fromFile[k] && isReadout((Aircraft.Action)(k + 1)))
+											joystickData[k].real = -2;
+									break;
+								}
 							}
 						}
 					}
@@ -539,6 +570,60 @@ namespace TDV
 			addKey(a, Key.Unknown);
 		}
 
+		/// <summary>The readouts a controller button can give, in the order Map keys lists them.</summary>
+		public static readonly Aircraft.Action[] Readouts = {
+			Aircraft.Action.readSpeed, Aircraft.Action.readAltitude, Aircraft.Action.readHeading, Aircraft.Action.readFuel,
+			Aircraft.Action.readTarget, Aircraft.Action.readDamage, Aircraft.Action.readAmmunition, Aircraft.Action.readSector,
+			Aircraft.Action.readClimbRate, Aircraft.Action.readNoseAngle, Aircraft.Action.readBankAngle, Aircraft.Action.readTurnRate,
+			Aircraft.Action.readDistance, Aircraft.Action.readObjective, Aircraft.Action.readEngine, Aircraft.Action.readPlace,
+			Aircraft.Action.readLap
+		};
+
+		public static bool isReadout(Aircraft.Action a)
+		{
+			return a >= Aircraft.Action.readSpeed && a <= Aircraft.Action.readLap;
+		}
+
+		/// <summary>The button that switches the controller's buttons to readouts while held, or -1 if none is set.</summary>
+		public static int readoutButton
+		{
+			get
+			{
+				if (joystickData == null)
+					return -1;
+				long b = joystickData[(int)Aircraft.Action.readoutButton - 1].real;
+				return b >= 0 ? (int)b : -1;
+			}
+		}
+
+		/// <summary>
+		/// Which set of jobs a controller button belongs to: true for the readouts layer. With no readout button set,
+		/// readouts sit on buttons directly like any other action, so there is only one layer.
+		/// </summary>
+		public static bool inReadoutLayer(Aircraft.Action a)
+		{
+			return readoutButton >= 0 && isReadout(a);
+		}
+
+		/// <summary>
+		/// True if an action's controller button counts right now: the readout button itself never does anything on its
+		/// own, and while it is held only readouts answer; while it is up, only the usual jobs do.
+		/// </summary>
+		public static bool buttonActiveNow(Aircraft.Action a)
+		{
+			return buttonActive(a, readoutButton, readoutButton >= 0 && DXInput.isJSButtonHeldDown(readoutButton));
+		}
+
+		/// <summary>The rule behind <see cref="buttonActiveNow"/>, without reading the controller, so it can be tested.</summary>
+		public static bool buttonActive(Aircraft.Action a, int readoutButtonNumber, bool readoutHeld)
+		{
+			if (a == Aircraft.Action.readoutButton)
+				return false;
+			if (readoutButtonNumber < 0)
+				return true;
+			return isReadout(a) ? readoutHeld : !readoutHeld;
+		}
+
 		public static void clearJSAssignment(Aircraft.Action a)
 		{
 			addKey(a, -2);
@@ -549,10 +634,19 @@ namespace TDV
 		/// </summary>
 		public static int jsButtonAssignedTo(int button)
 		{
+			return jsButtonAssignedTo(button, false);
+		}
+
+		/// <summary>
+		/// The action a controller button has in one layer: the usual jobs, or (readouts true) what it reads while the
+		/// readout button is held. The readout button itself belongs to the usual layer. 0 if none.
+		/// </summary>
+		public static int jsButtonAssignedTo(int button, bool readouts)
+		{
 			if (button < 0)
 				return 0;
 			for (int i = 0; i < joystickData.Length; i++)
-				if (joystickData[i].real == button)
+				if (joystickData[i].real == button && inReadoutLayer((Aircraft.Action)(i + 1)) == readouts)
 					return i + 1;
 			return 0;
 		}
@@ -565,6 +659,8 @@ namespace TDV
 			long b = joystickData[(int)a - 1].real;
 			if (b < 0)
 				return "not assigned";
+			if (inReadoutLayer(a))
+				return "hold " + DXInput.getJSButtonName(readoutButton) + " and press " + DXInput.getJSButtonName((int)b);
 			return DXInput.getJSButtonName((int)b);
 		}
 

@@ -206,6 +206,7 @@ static class Program
 			PrivateMessagesAndMutes();
 			StrikeMissions();
 			CoopStrike();
+			ReadoutButtonTests.run((what, expected, actual) => Check(what, expected == actual));
 		} finally {
 			Directory.SetCurrentDirectory(Path.GetTempPath());
 			try { Directory.Delete(soundRoot, true); } catch (IOException) { }
@@ -259,6 +260,12 @@ static class Program
 			Check("a Mac-only choice reads as auto detect on Windows", SpeechChoices.nameOf(SapiSpeech.SpeechSource.announcements, SpeechChoices.Platform.windows) == "Auto detect");
 			Check("every non-SAPI choice speaks through the screen reader", SapiSpeech.usesScreenReader(SapiSpeech.SpeechSource.announcements) && !SapiSpeech.usesScreenReader(SapiSpeech.SpeechSource.SAPI));
 			Check("speed names", SpeechChoices.rateName(0) == "normal speed" && SpeechChoices.rateName(3) == "3 faster" && SpeechChoices.rateName(-2) == "2 slower");
+			Check("screen reader speeds: one name per pace, slowest first",
+				SpeechChoices.ScreenReaderPaceNames.Length == SpeechChoices.ScreenReaderPaceMs.Length
+				&& SpeechChoices.ScreenReaderPaceMs[0] > SpeechChoices.ScreenReaderPaceMs[SpeechChoices.ScreenReaderPaceMs.Length - 1]);
+			Check("screen reader speed preset reads by name", SpeechChoices.screenReaderPaceName(SpeechChoices.ScreenReaderPaceMs[2]) == "Fast");
+			Check("a measured screen reader speed reads in words a minute", SpeechChoices.screenReaderPaceName(300f) == "measured, 200 words a minute");
+			Check("a measured speed picks the nearest preset in the menu", SpeechChoices.nearestScreenReaderPace(120f) == 3 && SpeechChoices.nearestScreenReaderPace(500f) == 0);
 		} finally {
 			PlatformServices.Speech = old;
 			SapiSpeech.screenReaderRate = oldRate;

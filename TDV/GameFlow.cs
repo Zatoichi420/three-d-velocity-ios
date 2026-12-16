@@ -399,7 +399,8 @@ namespace TDV
 				string[] items = {
 					"Speak with: " + SpeechChoices.nameOf(SapiSpeech.source),
 					engine ? "Apple speech voice: " + appleVoiceName(settings.AppleVoice) : "System voice: " + (settings.SpeechVoice ?? "System default"),
-					(engine ? "Apple speech speed: " : "System voice speed: ") + SpeechChoices.rateName(settings.SpeechRate)
+					(engine ? "Apple speech speed: " : "System voice speed: ") + SpeechChoices.rateName(settings.SpeechRate),
+					"Screen reader speed: " + SpeechChoices.screenReaderPaceName(SapiSpeech.screenReaderRate)
 				};
 				string[] svItems = Array.ConvertAll(items, i => "@" + i);
 				string intro = engine ? "Speech options." : "Speech options. VoiceOver, NVDA and JAWS keep their own voice and speed.";
@@ -413,8 +414,10 @@ namespace TDV
 						chooseAppleVoice(settings);
 					else
 						chooseSystemVoice(settings);
-				} else
+				} else if (index == 2)
 					chooseSpeechRate(settings);
+				else
+					askScreenReaderPace(true);
 			}
 		}
 
@@ -763,7 +766,13 @@ namespace TDV
 						Aircraft.Action.switchToWeapon2, Aircraft.Action.switchToWeapon3,
 						Aircraft.Action.switchToWeapon4, Aircraft.Action.switchToWeapon5,
 						Aircraft.Action.admin, Aircraft.Action.addBot, Aircraft.Action.removeBot,
-						Aircraft.Action.endStrafe, Aircraft.Action.cloak, Aircraft.Action.deCloak
+						Aircraft.Action.endStrafe, Aircraft.Action.cloak, Aircraft.Action.deCloak,
+						// The F keys and Tab give readouts on the keyboard; these are for controller buttons.
+						Aircraft.Action.readoutButton, Aircraft.Action.readSpeed, Aircraft.Action.readAltitude, Aircraft.Action.readHeading,
+						Aircraft.Action.readFuel, Aircraft.Action.readTarget, Aircraft.Action.readDamage, Aircraft.Action.readAmmunition,
+						Aircraft.Action.readSector, Aircraft.Action.readClimbRate, Aircraft.Action.readNoseAngle, Aircraft.Action.readBankAngle,
+						Aircraft.Action.readTurnRate, Aircraft.Action.readDistance, Aircraft.Action.readObjective, Aircraft.Action.readEngine,
+						Aircraft.Action.readPlace, Aircraft.Action.readLap
 					).CopyTo(strKeys, 0);
 				else
 					KeyMap.getKeyStrings(Aircraft.Action.throttleUp, Aircraft.Action.throttleDown, Aircraft.Action.turnLeft, Aircraft.Action.turnRight,
@@ -880,11 +889,19 @@ namespace TDV
 							}, () => SapiSpeech.purge(), Options.menuVoiceMode);
 							if (!canceledCurrent) {
 								int button = jsKey[0];
-								// A button does one thing: take it off the action it was on before.
-								int previous = KeyMap.jsButtonAssignedTo(button);
+								Aircraft.Action chosen = (Aircraft.Action)index;
+								// A button does one job in each layer (its usual job, and its readout while the readout button
+								// is held): take it off the action it was on before in that layer.
+								int previous = KeyMap.jsButtonAssignedTo(button, KeyMap.inReadoutLayer(chosen));
 								if (previous != 0 && previous != index)
 									KeyMap.clearJSAssignment((Aircraft.Action)previous);
-								KeyMap.addKey((Aircraft.Action)index, button);
+								if (chosen == Aircraft.Action.readoutButton) {
+									// The button held for readouts can't also be a readout.
+									int readout = KeyMap.jsButtonAssignedTo(button, true);
+									if (readout != 0)
+										KeyMap.clearJSAssignment((Aircraft.Action)readout);
+								}
+								KeyMap.addKey(chosen, button);
 								if (Options.menuVoiceMode == Options.VoiceModes.screenReader) {
 									string said = DXInput.getJSButtonName(button) + " assigned.";
 									if (previous != 0 && previous != index)
@@ -1312,16 +1329,48 @@ namespace TDV
 			Options.menuVoiceMode = (choice == 0 || choice == 2) ? Options.VoiceModes.screenReader : Options.VoiceModes.selfVoice;
 			Options.statusVoiceMode = (choice == 0 || choice == 3) ? Options.VoiceModes.screenReader : Options.VoiceModes.selfVoice;
 			if (Options.menuVoiceMode == Options.VoiceModes.screenReader || Options.statusVoiceMode == Options.VoiceModes.screenReader) {
-				// Next, switch to the user's screen reader for the speed test.
+				// Next, switch to the user's screen reader and ask how fast it talks. This used to be a long timed sentence
+				// that everyone had to sit through; now it's one quick question, and the timed test is in Speech options.
 				SapiSpeech.setSource(SapiSpeech.SpeechSource.auto);
-				Common.GenerateMenu("Since you've opted to use a screen-reader, you'll be presented with a short piece of text on the next screen. Press ENTER when your screen-reader finishes speaking it.", new string[] { "Ok" });
-				System.Diagnostics.Stopwatch w = System.Diagnostics.Stopwatch.StartNew();
-				String testString = "I really have nothing interesting to put here not even the secret to life except this really long run on sentence that is probably the most boring thing you have ever read but that will help me get an idea of how fast your screen reader is speaking.";
-				float wordCount = testString.Split().Length;
-				Common.GenerateMenu(testString, new string[] { "Ok" });
-				SapiSpeech.screenReaderRate = w.ElapsedMilliseconds / wordCount;
+				int pace = -1;
+				while (pace < 0)
+					pace = askScreenReaderPace(false);
 			}
 			Options.writeToFile();
+		}
+
+		/// <summary>
+		/// Asks how fast the screen reader talks and saves the answer, so the game knows how long to wait before speaking
+		/// again. With a test offered, the last item times the player's screen reader reading a sentence instead.
+		/// Returns the item chosen, or -1 if the menu was left.
+		/// </summary>
+		private static int askScreenReaderPace(bool offerTest)
+		{
+			string[] items = new string[SpeechChoices.ScreenReaderPaceNames.Length + (offerTest ? 1 : 0)];
+			Array.Copy(SpeechChoices.ScreenReaderPaceNames, items, SpeechChoices.ScreenReaderPaceNames.Length);
+			if (offerTest)
+				items[items.Length - 1] = "Measure it: time my screen reader reading a sentence";
+			int current = SapiSpeech.screenReaderRate > 0f ? SpeechChoices.nearestScreenReaderPace(SapiSpeech.screenReaderRate) : 1;
+			int choice = Common.GenerateMenu("How fast does your screen reader talk? The game waits about that long for your screen reader before it speaks again, so pick a slower setting if speech gets cut off, or a faster one if the game is slow to go on. You can change this later in Settings, Speech.", items, current);
+			if (choice < 0)
+				return -1;
+			if (choice < SpeechChoices.ScreenReaderPaceMs.Length)
+				SapiSpeech.screenReaderRate = SpeechChoices.ScreenReaderPaceMs[choice];
+			else
+				measureScreenReaderPace();
+			Options.writeToFile();
+			return choice;
+		}
+
+		/// <summary>Times the screen reader reading a sentence, from showing it to the player pressing ENTER.</summary>
+		private static void measureScreenReaderPace()
+		{
+			Common.GenerateMenu("You'll hear a sentence on the next screen. Press ENTER as soon as your screen reader finishes speaking it.", new string[] { "Ok" });
+			System.Diagnostics.Stopwatch w = System.Diagnostics.Stopwatch.StartNew();
+			String testString = "This sentence is here only to time your screen reader, so the game knows how long to wait before it speaks again, and nothing you hear later gets cut off half way through.";
+			float wordCount = testString.Split().Length;
+			Common.GenerateMenu(testString, new string[] { "Ok" });
+			SapiSpeech.screenReaderRate = w.ElapsedMilliseconds / wordCount;
 		}
 	}
 }
