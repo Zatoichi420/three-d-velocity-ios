@@ -5588,6 +5588,8 @@ weapon.firingRange);
 			// The spoken tutorial runs these same stages, with its own steps and hints (AircraftTutorial.cs).
 			if (TDV.Tutorial.TutorialSession.active && !isAI && tutorialTick())
 				return;
+			checkPracticeJetDown(); // shot down before the step that asks for it, so move on instead of waiting
+			checkLandedEarly(); // touched down before the landing step, so count it as the landing
 			if (currentStage == TrainingStages.turnedOnAfterburners) {
 				completedTrainingStage = DSound.isPlaying(afFlame);
 			}
