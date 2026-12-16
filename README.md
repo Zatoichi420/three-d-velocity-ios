@@ -463,7 +463,7 @@ Settings, in the main menu, has:
 * **Headphone 3D audio**: on or off. Best with headphones.
 * **Audio devices**: choose your speakers or headphones (takes effect when you restart the game), your microphone, and turn voice chat on or off.
 * **Settings profiles**: save your controls under a name and switch between setups, such as keyboard and gamepad (see [Settings profiles](#settings-profiles)).
-* **Auto-level when you let go**: on by default. When you let go of the bank keys (Shift + Left or Right), the wings ease back to level, and when you let go of Page Up or Page Down, the nose eases back to level, each in about a second, so the jet stops turning, climbing or diving. Turn it off to keep the bank and nose where you leave them, as in the original game, and level with Home. It works with the keyboard only (a stick or gamepad already centres), and training and the tutorial don't use it.
+* **Auto-level when you let go**: off by default. Turn it on and, when you let go of the bank keys (Shift + Left or Right), the wings ease back to level, and when you let go of Page Up or Page Down, the nose eases back to level, each in about a second, so the jet stops turning, climbing or diving. Left off, the bank and nose stay where you leave them, as in the original game, and you level with Home. It works with the keyboard only (a stick or gamepad already centres), and training and the tutorial don't use it.
 
 **Choose your jet**, also in the main menu, picks the jet you fly in every mode except training and the tutorial. The choice is saved, and saved games remember the jet they were played with.
 
