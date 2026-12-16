@@ -48,6 +48,19 @@ static class LandingRulesTests
 		t = good(true);
 		t.inverted = true;
 		check("Upside down is a crash", false, LandingRules.jetReady(t));
+		t = good(false);
+		t.carrier = true;
+		t.speed = 650f;
+		t.noseAngle = -40;
+		t.clearedToLand = false;
+		check("Classic carrier landing allows 700 mph and any nose angle", true, LandingRules.jetReady(t) && LandingRules.crashReason(t) == null);
+		t.speed = 720f;
+		why = LandingRules.crashReason(t);
+		check("Too fast for the carrier says its limit", true, why != null && why.Contains("605 or less") && !why.Contains("cleared"));
+		t.realistic = true;
+		t.speed = 240f;
+		t.noseAngle = -5;
+		check("Realistic carrier landing uses the realistic rules", true, LandingRules.jetReady(t));
 		check("A stall says the speed in knots", true, LandingRules.stallReason(115f).Contains("100 knots"));
 	}
 }

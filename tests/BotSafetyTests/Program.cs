@@ -552,14 +552,18 @@ static class Program
 			Aircraft racer = null;
 			WithSounds(() => racer = new Aircraft(0, 1500, "r1", true, new Track(Options.currentTrack)));
 			bool everAirborne = false;
+			int turns = 0;
 			float lowestAfterTakeoff = float.MaxValue;
 			int ticks = 0;
 			string error;
 			// Four minutes of the race.
 			int totalTicks = (int)(240000 / Common.intervalMS);
 			bool ok = Finishes(() => {
-				for (ticks = 0; ticks < totalTicks && racer.damage > 0; ticks++) {
+				for (ticks = 0; ticks < totalTicks && racer.damage > 0 && racer.cause == Interaction.Cause.none; ticks++) {
+					object before = GetField(racer, "m_currentStraightaway");
 					WithSounds(racer.move);
+					if (!ReferenceEquals(before, GetField(racer, "m_currentStraightaway")))
+						turns++;
 					if (!racer.isOnRunway)
 						everAirborne = true;
 					if (ticks * Common.intervalMS > 60000)
@@ -570,6 +574,8 @@ static class Program
 			Check("The racer takes off", everAirborne);
 			Check("It doesn't crash", racer.damage > 0, "cause " + racer.cause + " after " + (ticks * Common.intervalMS / 1000) + " s, height " + racer.z + ", speed " + racer.speed);
 			Check("It climbs away from the ground", lowestAfterTakeoff > 1000f, "lowest " + lowestAfterTakeoff);
+			Check("It races round the track", turns >= 3 || (byte)GetField(racer, "m_lap") > 1 || racer.cause == Interaction.Cause.finishedRace,
+				turns + " straights done, lap " + GetField(racer, "m_lap"));
 		} finally {
 			Options.realisticFlight = realistic;
 			Options.mode = mode;

@@ -25,6 +25,8 @@ namespace TDV
 		public const float ClassicMaxSpeed = 400f;
 		/// <summary>Classic flight: the furthest the nose may point down at touchdown, in degrees.</summary>
 		public const int ClassicMaxNoseDown = 30;
+		/// <summary>Classic flight: the fastest landing on the aircraft carrier, in mph (no nose rule).</summary>
+		public const float ClassicCarrierMaxSpeed = 700f;
 		/// <summary>The touchdown has to be this close to the landing beacon, in miles.</summary>
 		public const float BeaconMiles = 5f;
 
@@ -32,6 +34,8 @@ namespace TDV
 		public struct Touchdown
 		{
 			public bool realistic;
+			/// <summary>True for a landing on the aircraft carrier in the story, where the beacon and clearance don't apply.</summary>
+			public bool carrier;
 			public bool inverted;
 			public bool gearDown;
 			/// <summary>Airspeed in mph, as the game keeps it.</summary>
@@ -68,6 +72,8 @@ namespace TDV
 				return false;
 			if (t.realistic)
 				return t.speed <= RealisticMaxSpeed && t.noseAngle >= -RealisticMaxNoseDown;
+			if (t.carrier)
+				return t.speed <= ClassicCarrierMaxSpeed;
 			return t.speed <= ClassicMaxSpeed && t.noseAngle >= -ClassicMaxNoseDown;
 		}
 
@@ -82,13 +88,13 @@ namespace TDV
 				why.Add("you were upside down");
 			if (!t.gearDown)
 				why.Add("the landing gear was up");
-			float max = t.realistic ? RealisticMaxSpeed : ClassicMaxSpeed;
+			float max = t.realistic ? RealisticMaxSpeed : t.carrier ? ClassicCarrierMaxSpeed : ClassicMaxSpeed;
 			if (t.speed > max)
-				why.Add("you were too fast, " + knots(t.speed) + " knots; land at " + maxKnots(t.realistic) + " or less");
+				why.Add("you were too fast, " + knots(t.speed) + " knots; land at " + (int)(knots(max) / 5) * 5 + " or less");
 			int nose = maxNoseDown(t.realistic);
-			if (t.noseAngle < -nose)
+			if ((t.realistic || !t.carrier) && t.noseAngle < -nose)
 				why.Add("the nose was " + (-t.noseAngle) + " degrees down; keep it " + nose + " or less");
-			if (why.Count == 0) {
+			if (why.Count == 0 && !t.carrier) {
 				if (!t.clearedToLand)
 					why.Add("you weren't cleared to land. You can only land when the game sends you in to land, such as at the end of a race or a fight, or in training");
 				else if (t.milesFromBeacon > BeaconMiles)

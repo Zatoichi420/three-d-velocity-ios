@@ -8,6 +8,7 @@
 * Added in 2026: selectable jet types. Each jet is a preset (flight numbers, top speed, toughness, weapons, engine
 * pitch and a spoken description) applied to the player's jet; computer jets always fly the original jet.
 * No game state here, so the tests and the server can use this file on its own.
+* Changes (2026, forum report): top speeds are also said in knots, as the speed key says them.
 */
 using System;
 using System.Collections.Generic;
@@ -52,8 +53,9 @@ namespace TDV
 		public String statsText()
 		{
 			String toughness = Toughness >= 1.9f ? "very tough" : Toughness >= 1.15f ? "tough" : Toughness <= 0.75f ? "fragile" : Toughness < 0.95f ? "light armor" : "standard armor";
-			return String.Format("Top speed {0} miles per hour{1}. {2}. {3} missiles, {4} cruise missiles, {5} rounds for the guns.",
-				(int)TopSpeed, HasAfterburner ? "" : ", no afterburner", toughness, Missiles, CruiseMissiles, Guns);
+			// The speed key says knots, so the top speed is said in both.
+			return String.Format("Top speed {0} miles per hour, {6} knots{1}. {2}. {3} missiles, {4} cruise missiles, {5} rounds for the guns.",
+				(int)TopSpeed, HasAfterburner ? "" : ", no afterburner", toughness, Missiles, CruiseMissiles, Guns, (int)Math.Round(TopSpeed * 0.868976242f));
 		}
 
 		public override String ToString()
@@ -104,7 +106,7 @@ namespace TDV
 			Id = 3,
 			Name = "A-10 Thunderbolt 2",
 			Summary = "slow, very tough ground attack jet",
-			Description = "The Warthog: a slow, straight-winged ground attack jet with no afterburner and a top speed of 450 miles per hour. It takes twice the damage of the original jet, carries a huge gun, and eight cruise missiles for ground targets, but only four air-to-air missiles. Fighters will outrun it, but it turns tightly at low speed.",
+			Description = "The Warthog: a slow, straight-winged ground attack jet with no afterburner and a top speed of 450 miles per hour (390 knots). It takes twice the damage of the original jet, carries a huge gun, and eight cruise missiles for ground targets, but only four air-to-air missiles. Fighters will outrun it, but it turns tightly at low speed.",
 			Airframe = new Airframe {
 				EmptyWeight = 24959f, LoadScale = 0.6f, WingArea = 506f, MaxLiftClean = 1.9f, MaxLiftGearDown = 2.3f, MaxG = 7.33f,
 				MilitaryThrust = 18130f, AfterburnerThrust = 18130f
@@ -146,7 +148,7 @@ namespace TDV
 			Id = 6,
 			Name = "X-29",
 			Summary = "experimental forward-swept wing jet",
-			Description = "A one-off research jet with its wings swept forward. It turns tighter and stays flying at lower speeds than anything else, but it's fragile, tops out at 1100 miles per hour, carries only four missiles and no cruise missiles.",
+			Description = "A one-off research jet with its wings swept forward. It turns tighter and stays flying at lower speeds than anything else, but it's fragile, tops out at 1100 miles per hour (955 knots), carries only four missiles and no cruise missiles.",
 			NeedsUnlock = true,
 			UnlockHint = "Finish the story mission in Mission mode to unlock it for flying offline, or shoot down " + X29OnlineKills + " pilots on a server, counted in your stats there, to unlock it on that server.",
 			Airframe = new Airframe {
