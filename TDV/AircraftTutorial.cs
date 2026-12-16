@@ -427,6 +427,25 @@ namespace TDV
 				say("Got it. You shot it down before the end of that drill, and that's fine.");
 		}
 
+		/// <summary>
+		/// A good landing ends the flight, and the training only gets one more look at it (die calls doTraining
+		/// once). That look only finished the landing if the lesson had already reached its last step, so a player who
+		/// landed early, for example at 350 knots before the "slow down" step was done, or while still diving and
+		/// never levelling off, was left sitting silent on the runway. Any good landing once you're cleared to land
+		/// now counts as the landing step.
+		/// </summary>
+		private void checkLandedEarly()
+		{
+			if (isAI || cause != Interaction.Cause.successfulLanding)
+				return;
+			if (currentStage < TrainingStages.descendTo5000 || currentStage >= TrainingStages.land)
+				return;
+			currentStage = TrainingStages.land;
+			saidInstructions = false;
+			completedTrainingStage = false;
+			incorrectCommand = false;
+		}
+
 		private void removeTrainer()
 		{
 			Aircraft t = Mission.trainer;
