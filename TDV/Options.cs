@@ -107,9 +107,9 @@ namespace TDV
 
 		/// <summary>
 		/// The "Auto-level" setting (see <see cref="AutoLevel"/>): letting go of the bank or nose keys eases the jet
-		/// back to level. On by default; saved last in settings.tdv, so older settings files leave it on.
+		/// back to level. Off by default, as in the original game; saved last in settings.tdv, so older settings files leave it off.
 		/// </summary>
-		public static bool autoLevel = true;
+		public static bool autoLevel = false;
 
 		/// <summary>Turns Auto-level on or off and returns what to say about it.</summary>
 		public static String toggleAutoLevel()
