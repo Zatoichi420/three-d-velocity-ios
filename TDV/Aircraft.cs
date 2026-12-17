@@ -7,7 +7,7 @@
 * Changes (2026, race tracks): a track may set its laps; in an online race the jet flies on after the last lap and the server decides the finish.
 * Changes (2026, co-op strike): mission-fighter rules apply online only to the mission's own enemy jets, not other players' jets.
 * Changes (2026): a co-op strike's enemy jets and choppers are flown by each pilot's own game (flownHere).
-* Changes (2026, forum report): engine pitch follows airspeed as well as throttle (EnginePitch); strike-mission enemies chase at any height (chasesAnywhere).
+* Changes (2026, forum report): strike-mission enemies chase at any height (chasesAnywhere); refueler can be called 7 times (MaxRefuelCalls).
 * Changes (2026, training flight): training can fly with realistic flight; its stages and spoken notes allow for it.
 * Changes (2026, checkpoints): a crash in training records its section, and training can start again from it.
 * Changes (2026, forum report): computer jets wait for a safe speed before lifting off with realistic flight (racers
@@ -2325,32 +2325,14 @@ weapon.firingRange);
 		{
 			return (name);
 		}
+		/// <summary>How many times a story mission lets the player call the refueler (the original game allowed 5).</summary>
+		public const int MaxRefuelCalls = 7;
+
 		private float freqInterval()
 		{
-			return EnginePitch(engineSpeed, speed, base.maxSpeed) + m_jet.EngineSemitones; // each jet type pitches the shared engine sound up or down
-		}
-
-		/// <summary>Semitones the engine rises from idle to full afterburner thrust.</summary>
-		public const float EnginePitchFromThrottle = 3f;
-		/// <summary>Semitones the engine rises from standing still to top speed.</summary>
-		public const float EnginePitchFromAirspeed = 4f;
-
-		/// <summary>
-		/// How many semitones the engine sound is raised. The original game used the throttle alone (0 to 5
-		/// semitones), so a full-throttle takeoff roll sounded just like full throttle at top speed (forum report).
-		/// Now the throttle gives up to 3 and the jet's speed up to 4: full throttle on the runway is about 1.6, top
-		/// speed without afterburner about 3.7, full afterburner at top speed 7.
-		/// </summary>
-		/// <param name="engineSpeed">The speed the engine is pushing for, in mph (follows the throttle).</param>
-		/// <param name="airspeed">How fast the jet is going, in mph.</param>
-		/// <param name="maxSpeed">The jet's top speed, in mph.</param>
-		public static float EnginePitch(float engineSpeed, float airspeed, float maxSpeed)
-		{
-			if (maxSpeed <= 0f)
-				return 0f;
-			float throttle = Math.Clamp(engineSpeed / maxSpeed, 0f, 1f);
-			float moving = Math.Clamp(airspeed / maxSpeed, 0f, 1f);
-			return EnginePitchFromThrottle * throttle + EnginePitchFromAirspeed * moving;
+			// Original: the throttle alone sets the pitch, up to 5 semitones at full afterburner (players asked to keep it).
+			float coef = 5 / base.maxSpeed; // one semitone per speed change, clamped at 5 semitones.
+			return coef * engineSpeed + m_jet.EngineSemitones; // each jet type pitches the shared engine sound up or down
 		}
 
 		private void level()
@@ -4006,7 +3988,7 @@ weapon.firingRange);
 			}
 			Interaction.stopAndMute(false);
 			pauseInput();
-			String[] oArray = { (Mission.refuelCount < 5) ? "r.wav" : "", "ac.wav" };
+			String[] oArray = { (Mission.refuelCount < MaxRefuelCalls) ? "r.wav" : "", "ac.wav" };
 			int index = Common.sVGenerateMenu(null, oArray);
 			if (index == 0) {
 				callingRefueler = true;
