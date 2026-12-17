@@ -869,6 +869,12 @@ static class Program
 		int foeBefore = foe.weapon.ammunitionFor(WeaponTypes.cruiseMissile);
 		WithSounds(() => { foe.weapon.use(WeaponTypes.cruiseMissile, me, cruiseRange); foe.weapon.use(WeaponTypes.cruiseMissile, me, cruiseRange); });
 		Check("A computer jet can still fire two at once", foe.weapon.ammunitionFor(WeaponTypes.cruiseMissile) == foeBefore - 2 || foe.weapon.hasInfiniteAmmunition(WeaponTypes.cruiseMissile), foeBefore + " then " + foe.weapon.ammunitionFor(WeaponTypes.cruiseMissile));
+		JuliusAircraft julius = null;
+		WithSounds(() => julius = new JuliusAircraft(0f, 20f));
+		julius.z = 10000f;
+		julius.weapon.weaponIndex = WeaponTypes.cruiseMissile;
+		WithSounds(() => { julius.weapon.use(WeaponTypes.cruiseMissile, me, cruiseRange); julius.weapon.use(WeaponTypes.cruiseMissile, me, cruiseRange); });
+		Check("Julius has one cruise missile in flight at a time too", julius.weapon.cruiseMissileInFlight() && countCruise(julius.weapon) == 1, "in flight " + countCruise(julius.weapon));
 		Options.realisticFlight = oldRealistic;
 	}
 
@@ -1034,6 +1040,16 @@ static class Program
 			StrikeMission.current = null;
 			Options.realisticFlight = oldRealistic;
 		}
+	}
+
+	static int countCruise(Weapons w)
+	{
+		List<WeaponBase> list = (List<WeaponBase>)GetField(w, "validWeaponsArray");
+		int n = 0;
+		foreach (WeaponBase b in list)
+			if (b is CruiseMissile && !b.finished)
+				n++;
+		return n;
 	}
 
 	static List<Projector> HolderObjects()
