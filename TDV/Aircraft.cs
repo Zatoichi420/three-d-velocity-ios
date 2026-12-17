@@ -3432,6 +3432,7 @@ weapon.firingRange);
 				"o_7.wav",
 				"@Realistic flight",
 				"@Auto-level when you let go",
+				"@Missile guidance",
 				(Options.mode != Options.Modes.mission || Options.isDemo) ?
 				"" : "o_4.wav",
 				(Options.mode != Options.Modes.mission || Options.isDemo) ?
@@ -3443,6 +3444,7 @@ weapon.firingRange);
 				"RIO announcements",
 				"Realistic flight",
 				"Auto-level when you let go",
+				"Missile guidance",
 				(Options.mode != Options.Modes.mission || Options.isDemo) ?
 				"" : "Save game",
 				(Options.mode != Options.Modes.mission || Options.isDemo) ?
@@ -3533,7 +3535,15 @@ weapon.firingRange);
 							SapiSpeech.SpeakFlag.interruptable);
 						break;
 
-					case 6: //save
+					case 6: // Missile guidance (classic flight)
+						SapiSpeech.speak(Options.toggleMissileGuidance()
+							+ (Options.isPlayingOnline ? " In online games the host's setting applies, so this takes effect in your offline games and the games you host."
+								: Options.mode == Options.Modes.training ? " Training and the tutorial keep straight missiles."
+								: Options.useRealisticFlight ? " Realistic flight is on, and its missiles always steer." : ""),
+							SapiSpeech.SpeakFlag.interruptable);
+						break;
+
+					case 7: //save
 						int slotSave = Common.returnSvOrSr(() => Common.sVGenerateMenu("", new String[] {DSound.NumPath + "/1.wav", DSound.NumPath + "/2.wav", DSound.NumPath + "/3.wav"}), () => Common.GenerateMenu("", new string[] { "1", "2", "3" }), Options.menuVoiceMode)
 							+ 1;
 						if (slotSave == 0)
@@ -3541,7 +3551,7 @@ weapon.firingRange);
 						Common.saveGame(slotSave);
 						break;
 
-					case 7: //load game
+					case 8: //load game
 						int slotLoad = Common.returnSvOrSr(() => Common.sVGenerateMenu("", new String[] {DSound.NumPath + "/1.wav", DSound.NumPath + "/2.wav", DSound.NumPath + "/3.wav"}), () => Common.GenerateMenu("", new string[] { "1", "2", "3" }), Options.menuVoiceMode)
 							+ 1;
 						if (slotLoad == 0)

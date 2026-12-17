@@ -6,6 +6,7 @@ tells each game that knows jet types which jet the others fly; games that never 
 get nothing new. Unknown jet ids count as the original jet. The anti-cheat allows each jet's own missile load.
 The X-29 needs 25 kills in the server's own stats (guests never get it); a locked pick flies the original jet.
 A host can choose "same jet for everyone" (cmd_jets), which puts every player in the host's jet.
+Missile guidance (cmd_missileGuidance, 72): the host's classic-flight choice goes to newer games joining the game.
 
 Usage: server-jets-test.py <path-to-TDVServer>
 """
@@ -37,6 +38,8 @@ ONE_ON_ONE = 9
 JET_TYPES_FLAG = 65536
 JET_UNLOCKS_FLAG = 4194304
 ORIGINAL, F15, A10, GRIPEN, X29 = 0, 1, 3, 5, 6
+CMD_MISSILE_GUIDANCE = 72
+MISSILE_GUIDANCE_FLAG = 1 << 26
 s = mp.dotnet_string
 
 
@@ -52,6 +55,20 @@ def jets_heard(player, seconds=1.5):
         if len(f) >= 2 and f[0] == 1 and f[1] == CMD_JET_TYPE:
             tag, pos = mp.read_dotnet_string(f, 2)
             heard[tag] = f[pos]
+    return heard
+
+
+def guidance_heard(player, seconds=1.5):
+    """Every cmd_missileGuidance the player got, as a list of bools."""
+    heard = []
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        try:
+            f = player.frames.get(timeout=0.2)
+        except queue.Empty:
+            continue
+        if len(f) >= 3 and f[0] == 1 and f[1] == CMD_MISSILE_GUIDANCE:
+            heard.append(f[2] != 0)
     return heard
 
 
@@ -179,7 +196,34 @@ def main():
         frank2.send(mp.command(CMD_CREATE_GAME, bytes([1]) + struct.pack("<i", ONE_ON_ONE) + bytes([1])))
         assert jets_heard(frank2).get(frank2.tag) == A10, "with any jet, the host didn't fly his own"
 
-        for p in (alice, erin, frank, gina, frank2):
+        print("Missile guidance: the host's choice goes to newer games in the game, older games get nothing new")
+        assert frank.flags & MISSILE_GUIDANCE_FLAG, "the server doesn't say it knows missile guidance"
+        ivy = mp.Player(port, "Ivy", "ivypw123")
+        ivy.send(mp.command(CMD_MISSILE_GUIDANCE, bytes([1])))
+        ivy.send(mp.command(CMD_CREATE_GAME, bytes([1]) + struct.pack("<i", ONE_ON_ONE) + bytes([0])))
+        assert guidance_heard(ivy) == [True], "the host wasn't told the game has heat-seeking missiles"
+        jack = mp.Player(port, "Jack", "jackpw12")
+        jack.send(mp.command(CMD_MISSILE_GUIDANCE, bytes([0])))  # his own choice doesn't matter in Ivy's game
+        jack.drain()
+        jack.send(mp.command(CMD_GAME_LIST))
+        body = acc.response_body(jack)
+        count = struct.unpack("<h", body[:2])[0]
+        found = None
+        pos = 2
+        for _ in range(count):
+            gid, pos = mp.read_dotnet_string(body, pos)
+            desc, pos = mp.read_dotnet_string(body, pos)
+            pos += 4  # the game's type
+            if "Ivy" in desc:
+                found = (gid, desc)
+        assert found and "heat-seeking missiles" in found[1], "game list: %r" % body
+        jack.send(mp.command(CMD_JOIN_GAME, bytes([2]) + s(found[0]) + struct.pack("<i", 0)))
+        assert guidance_heard(jack, 2) == [True], "a joining newer game wasn't told the host's missile guidance"
+        kim = mp.Player(port, "Kimguest", "")  # a guest on an older game: never sends cmd_missileGuidance
+        kim.send(mp.command(CMD_CREATE_GAME, bytes([1]) + struct.pack("<i", ONE_ON_ONE) + bytes([0])))
+        assert guidance_heard(kim) == [], "an older game was sent cmd_missileGuidance"
+
+        for p in (alice, erin, frank, gina, frank2, ivy, jack, kim):
             p.sock.close()
         time.sleep(0.5)
         acc.stop(proc, output)

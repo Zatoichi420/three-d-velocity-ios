@@ -110,7 +110,9 @@ namespace TDVServer
 		/// A pilot shot down in a co-op strike stays in it to watch (cmd_strikeWatch), and spectators can ask how the
 		/// strike stands (cmd_strikeProgress).
 		/// </summary>
-		strikeWatch = 1 << 25
+		strikeWatch = 1 << 25,
+		/// <summary>Each game has a classic-flight missile guidance setting chosen by its host (cmd_missileGuidance).</summary>
+		missileGuidance = 1 << 26
 	}
 
 	[Flags]
@@ -272,6 +274,10 @@ namespace TDVServer
 		public volatile byte flyingJet = TDV.Jets.OriginalId;
 		/// <summary>The jet rule this player asked for (cmd_jets jets_setRule) for the next game they create.</summary>
 		public volatile bool wantsSameJet;
+		/// <summary>True once this player's game has sent cmd_missileGuidance, so it understands it from the server.</summary>
+		public volatile bool knowsMissileGuidance;
+		/// <summary>This player's missile guidance choice (true = heat-seeking) for the games they create.</summary>
+		public volatile bool wantsHeatSeeking;
 
 		/// <summary>True if this player may fly the jet on this server: open jets, or unlocked by their saved stats.</summary>
 		public bool mayFly(TDV.Jet jet)
@@ -909,7 +915,7 @@ namespace TDVServer
 				String loggedOnMessage = callSign + " has logged on.";
 				queueAction(() => sendChatMessage(null, loggedOnMessage, MessageType.enterRoom, true));
 				String serverTag = Guid.NewGuid().ToString();
-				LoginMessages responses = LoginMessages.serverAssignedTag | LoginMessages.realisticFlight | LoginMessages.statsAndAdmin | LoginMessages.changePassword | LoginMessages.messaging | LoginMessages.jetTypes | LoginMessages.racing | LoginMessages.jetUnlocks | LoginMessages.scoringModes | LoginMessages.coopStrike | LoginMessages.keepAlive | LoginMessages.serverName | LoginMessages.strikeWatch;
+				LoginMessages responses = LoginMessages.serverAssignedTag | LoginMessages.realisticFlight | LoginMessages.statsAndAdmin | LoginMessages.changePassword | LoginMessages.messaging | LoginMessages.jetTypes | LoginMessages.racing | LoginMessages.jetUnlocks | LoginMessages.scoringModes | LoginMessages.coopStrike | LoginMessages.keepAlive | LoginMessages.serverName | LoginMessages.strikeWatch | LoginMessages.missileGuidance;
 				if (admin)
 					responses |= LoginMessages.admin;
 				if (outcome == LoginOutcome.guest)
@@ -1209,6 +1215,13 @@ namespace TDVServer
 						case CSCommon.cmd_listPlayers:
 							sendPlayerList(client);
 							break;
+
+						case CSCommon.cmd_missileGuidance: {
+								Player guidancePlayer = clientList[tag];
+								guidancePlayer.wantsHeatSeeking = rcvData.ReadBoolean();
+								guidancePlayer.knowsMissileGuidance = true;
+								break;
+							}
 
 						case CSCommon.cmd_jetType: {
 								byte jetId = rcvData.ReadByte();
@@ -1518,6 +1531,8 @@ namespace TDVServer
 			String id = getID(gameList);
 			Game g = new Game(id, type);
 			g.realisticFlight = realisticFlight;
+			// The host's missile guidance for classic flight; free-for-all keeps the original straight missiles.
+			g.heatSeekingMissiles = tag != null && clientList[tag].knowsMissileGuidance && clientList[tag].wantsHeatSeeking;
 			if (raceTrack != null)
 				g.setRace(raceTrack, raceLaps);
 			if (tag != null && clientList[tag].wantsSameJet) // "same jet for everyone": the host's jet

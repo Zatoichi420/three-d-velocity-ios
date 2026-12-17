@@ -1067,6 +1067,7 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 							if (!JetMenu.askJetRule()) // any jet, or everyone flies the host's
 								break;
 							bool inGame = true;
+							Client.sendMissileGuidance(); // the host's missile guidance applies to the game
 							switch (t) {
 								case 0: //create one-on-one game
 									// How it's scored: last jet standing (as before), timed, or a kill target.
