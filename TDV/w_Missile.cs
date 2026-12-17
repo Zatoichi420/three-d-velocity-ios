@@ -4,7 +4,7 @@
 * - You state which parts of this source were changed in your work
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
-* Changes (2026, forum report): without realistic flight, a missile steers itself to a locked ground target (homesOnGround).
+* Changes (2026, forum report): a radar station aims its missile where the player will be (RadarTower.aimAt).
 */
 using System;
 using System.IO;
@@ -64,8 +64,6 @@ namespace TDV
 			playSound3d(missileSound, false, true);
 			if (Options.useRealisticFlight)
 				guide();
-			else if (homesOnGround(origTarget))
-				direction = Degrees.GetDegreesBetween(x, y, origTarget.x, origTarget.y);
 			base.onTick();
 			if (inFiringRange())
 			{
@@ -88,17 +86,6 @@ namespace TDV
 		/// Realistic flight: steers toward the locked target, no faster than the missile's g limit allows, and
 		/// slows down once the motor burns out. A hard enough turn by the target can make it miss.
 		/// </summary>
-		/// <summary>
-		/// True if a missile without realistic flight steers itself to this target: a locked ground target, such as a
-		/// SAM battery, guard tower, radar, tank or ship. Without it, the missile flew straight along the jet's heading,
-		/// so from 15 miles the jet had to point within about half a degree of a SAM to hit it (forum report).
-		/// Jets and choppers still have to be aimed at, as before.
-		/// </summary>
-		public static bool homesOnGround(Projector target)
-		{
-			return target != null && target.isObject && !(target is Aircraft) && Weapons.isValidLock(target);
-		}
-
 		private void guide()
 		{
 			flightSeconds += Common.interval;

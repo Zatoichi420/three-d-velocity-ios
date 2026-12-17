@@ -303,7 +303,7 @@ namespace TDV
 				switch (weaponIndex) {
 					case WeaponTypes.missile:
 					case WeaponTypes.explosiveMissile:
-						r = new Range(15f, (creator is GuardTower) ? 50000f : 300f);
+						r = new Range(15f, (creator is GuardTower || creator is RadarTower) ? 50000f : 300f); // radars too (2026 forum report): before, they only fired at a jet within 300 ft of their height
 						break;
 					case WeaponTypes.guns:
 						r = new Range(4f, 300f);

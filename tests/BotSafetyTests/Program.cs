@@ -733,11 +733,8 @@ static class Program
 	static void ForumReportFixes()
 	{
 		Console.WriteLine("Forum report fixes");
-		float runway = Aircraft.EnginePitch(800f, 0f, 1500f);
-		float cruise = Aircraft.EnginePitch(800f, 800f, 1500f);
-		Check("Idle on the runway is the engine's lowest pitch", Aircraft.EnginePitch(30f, 0f, 1500f) < 0.1f);
-		Check("Top speed sounds clearly higher than full throttle on the runway", cruise - runway >= 2f, runway + " then " + cruise);
-		Check("Full afterburner at top speed is the highest", Aircraft.EnginePitch(1500f, 1500f, 1500f) > cruise);
+		// The engine pitch is the original one again (players preferred it), and so are classic missiles at ground targets.
+		Check("The refueler can be called 7 times", Aircraft.MaxRefuelCalls == 7);
 
 		bool oldRealistic = Options.realisticFlight;
 		Options.realisticFlight = false;
@@ -804,12 +801,31 @@ static class Program
 		WithSounds(() => sam = new SAM(5f, 8.66f)); // 10 miles off, 30 degrees right
 		Missile atSam = null;
 		WithSounds(() => { atSam = new Missile(jet.weapon); atSam.lockOn(sam); atSam.use(); atSam.onTick(); });
-		Check("A missile steers itself to a locked SAM", Degrees.getDifference(atSam.direction, 30) <= 1, "heading " + atSam.direction);
+		Check("A classic missile at a SAM flies where it was aimed, as in the original", atSam.direction == 0, "heading " + atSam.direction);
 		Aircraft other = NewComputerJet("f2");
 		other.x = 5f; other.y = 8.66f; other.z = 5000f;
 		Missile atJet = null;
 		WithSounds(() => { atJet = new Missile(jet.weapon); atJet.lockOn(other); atJet.use(); atJet.onTick(); });
 		Check("A missile at a jet still flies where it was aimed", atJet.direction == 0, "heading " + atJet.direction);
+
+		// Radar stations: they fire at any height and aim where the jet will be.
+		Check("A radar aims straight at a jet that isn't moving", RadarTower.aimAt(0f, 0f, 5f, 8.66f, 0, 0f, 1500f) == 30);
+		int lead = RadarTower.aimAt(0f, 0f, 0f, 10f, 90, 500f, 1500f);
+		Check("A radar leads a jet crossing in front of it", lead > 10 && lead < 30, "heading " + lead);
+		Check("A radar aims straight at a jet it can't catch", RadarTower.aimAt(0f, 0f, 0f, 10f, 0, 3000f, 1500f) == 0);
+		RadarTower radar = null;
+		WithSounds(() => radar = new RadarTower(0f, 0f, false));
+		Check("A radar's missiles reach a jet far above it", radar.weapon.firingRange.verticalDistance >= 40000f);
+		NewGame();
+		AddPlayer();
+		Mission.player.x = 3f; Mission.player.y = 4f; Mission.player.z = 20000f;
+		Mission.player.damage = 1000000;
+		WithSounds(() => radar = new RadarTower(0f, 0f, false));
+		int before = radar.weapon.ammunitionFor(WeaponTypes.missile);
+		for (int i = 0; i < 400 && radar.weapon.ammunitionFor(WeaponTypes.missile) == before; i++)
+			WithSounds(radar.move);
+		Check("A radar fires at a jet 20,000 feet up", radar.weapon.ammunitionFor(WeaponTypes.missile) < before, "missiles " + before + " then " + radar.weapon.ammunitionFor(WeaponTypes.missile));
+		Check("It turned toward the jet to fire", Degrees.getDifference(radar.direction, Degrees.GetDegreesBetween(0f, 0f, 3f, 4f)) <= 2, "heading " + radar.direction);
 		Options.realisticFlight = oldRealistic;
 	}
 
