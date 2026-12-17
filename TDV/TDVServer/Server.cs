@@ -798,7 +798,9 @@ namespace TDVServer
 				String countIp = ip;
 				int fromAddress = online.Values.Count(o => o.ip == countIp);
 				if (!Limits.TryStartLogin(ip, fromAddress)) {
-					output(LoggingLevels.info, "Turned away a connection from " + ip + ": too many connections.");
+					int turnedAway = Limits.CountTurnedAway(ip);
+					if (turnedAway > 0)
+						output(LoggingLevels.info, "Turned away " + (turnedAway == 1 ? "a connection" : turnedAway + " connections") + " from " + ip + ": too many connections.");
 					return;
 				}
 				counted = true;
@@ -845,7 +847,7 @@ namespace TDVServer
 					return;
 				}
 				if (clientProtocol < CSCommon.protocolVersion) {
-					output(LoggingLevels.info, callSign + " has an older version of the game (protocol " + clientProtocol + "); asked to update.");
+					output(LoggingLevels.info, (callSign.Length == 0 ? "A connection with no call sign" : callSign) + " from " + ip + " has an older version of the game (protocol " + clientProtocol + "); asked to update.");
 					sendConnectResponse(c, LoginMessages.badVersion, "", "");
 					return;
 				}
@@ -940,7 +942,8 @@ namespace TDVServer
 				int port = ((IPEndPoint)listener.LocalEndpoint).Port;
 				listener.BeginAcceptTcpClient(new AsyncCallback(whenConnectionMade),
 				   listener);
-				output(LoggingLevels.info, "Listening for connection on port " + port);
+				// Said once per port at startup; repeating it after every connection only floods the log.
+				output(LoggingLevels.debug, "Listening for connection on port " + port);
 			}
 			catch (Exception e) when (e is ObjectDisposedException || e is InvalidOperationException || e is SocketException) {
 				output(LoggingLevels.debug, "Listener closed: " + e.Message);

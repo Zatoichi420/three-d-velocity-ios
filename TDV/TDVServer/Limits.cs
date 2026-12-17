@@ -76,6 +76,32 @@ namespace TDVServer
 			}
 		}
 
+		private static readonly Dictionary<string, (DateTime logged, int count)> turnedAway = new Dictionary<string, (DateTime, int)>();
+		/// <summary>How often "turned away" is logged for one address; the ones in between are counted into the next line.</summary>
+		public static readonly TimeSpan TurnedAwayLogEvery = TimeSpan.FromMinutes(1);
+
+		/// <summary>
+		/// Counts a connection turned away from this address. Returns how many to log now (this one plus any since the
+		/// last line), or 0 to stay quiet, so a flood from one address is one log line a minute.
+		/// </summary>
+		public static int CountTurnedAway(string address)
+		{
+			address = address ?? "";
+			DateTime now = DateTime.UtcNow;
+			lock (sync) {
+				if (turnedAway.Count > 1000)
+					turnedAway.Clear();
+				(DateTime logged, int count) entry;
+				if (turnedAway.TryGetValue(address, out entry) && now - entry.logged < TurnedAwayLogEvery) {
+					turnedAway[address] = (entry.logged, entry.count + 1);
+					return 0;
+				}
+				int pending = turnedAway.ContainsKey(address) ? entry.count : 0;
+				turnedAway[address] = (now, 0);
+				return pending + 1;
+			}
+		}
+
 		/// <summary>Called once for every TryStartLogin that returned true, when the login has finished either way.</summary>
 		public static void EndLogin(string address)
 		{

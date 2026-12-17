@@ -29,7 +29,7 @@ s = mp.dotnet_string
 
 DAMAGE, DIRECTION, X, Y, Z, SPEED, RUNWAY = 1, 2, 3, 4, 5, 6, 8
 REGISTER_LOCK, FIRE_WEAPON = 15, 16
-MISSILE = 1
+GUNS, MISSILE = 0, 1
 
 
 def update(tag, damage=100, x=None, y=None, z=None, speed=None, lock=None, fire=()):
@@ -98,9 +98,14 @@ def main():
         for i in range(5):
             mallory.send(update(mallory.tag, x=10 + i * 0.05, y=10, z=10000, speed=600))
             time.sleep(0.2)
+        # Holding the trigger with the guns: one burst per 100 ms tick, then a lag spike delivers 5 seconds' worth at once.
+        for i in range(30):
+            alice.send(update(alice.tag, x=12, y=12, z=9000, speed=500, fire=[GUNS]))
+            time.sleep(0.1)
+        alice.send(update(alice.tag, x=12, y=12, z=9000, speed=500, fire=[GUNS] * 50))
         alice.send(update(alice.tag, x=12, y=12, z=9000, speed=500, lock=mallory.tag, fire=[MISSILE]))
         time.sleep(0.5)
-        assert not logged(output, "Anti-cheat (watch)"), "honest flying was reported"
+        assert not logged(output, "Anti-cheat (watch)"), "honest flying (or held gunfire over a laggy connection) was reported"
         alice.drain()
         mallory.send(mp.command(CMD_UPDATE_POINTS, s(alice.tag)))
         assert got_points(alice), "a real kill (Alice fired at Mallory) wasn't credited"
@@ -126,6 +131,8 @@ def main():
         mallory.drain()
         bob.send(mp.command(CMD_UPDATE_POINTS, s(mallory.tag)))
         assert logged(output, "hadn't fired"), "kill credit for someone who never fired at them wasn't logged"
+        mallory.send(update(mallory.tag, x=400.2, y=400, z=10000, speed=600, fire=[GUNS] * 300))
+        assert logged(output, "Mallory fired faster than any gun can"), "gunfire far faster than the guns can fire wasn't logged"
         for p in (alice, mallory, bob):
             p.sock.close()
         time.sleep(0.5)
