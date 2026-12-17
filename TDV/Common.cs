@@ -5,6 +5,7 @@
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
 *
+* Changes (2026): a recorded-speech menu says a plain-text item instead of crashing on a missing recording.
 * Changes (2026, forum request): a gamepad's left stick moves through menus (DXInput.menuStickStep).
 * Changes (2026, multiplayer stability): added logError, which writes an error log without ending the program.
 * Changes (2026): the optional trace log (TraceLog.cs) is started here; menu requests to the server use Client.tryGetResponse,
@@ -471,6 +472,10 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 						if (menu[menuPos].StartsWith("@"))
 							// An item with no recorded voice yet: "@" followed by text, read by the speech engine.
 							SapiSpeech.speak(menu[menuPos].Substring(1), SapiSpeech.SpeakFlag.interruptable);
+						else if (menu[menuPos].IndexOf('.') < 0 && menu[menuPos].IndexOf('&') < 0)
+							// Plain text, not a sound file (a list made for the screen reader): say it rather than crash
+							// looking for a recording that doesn't exist.
+							SapiSpeech.speak(menu[menuPos], SapiSpeech.SpeakFlag.interruptable);
 						else if (hasDirectory(menu[menuPos]))
 							SelfVoice.NLS(menu[menuPos], true, true);
 						else

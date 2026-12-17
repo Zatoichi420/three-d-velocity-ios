@@ -269,7 +269,9 @@ namespace TDV
 					Options.mode = Options.Modes.deathMatch;
 				} //if we didn't get a specific action to perform
 			} else { //if not ACB
-				string[] m1 = Common.returnSvOrSr(() => new string[] { "mainmenu_1.wav", "mainmenu_7.wav", "mainmenu_2.wav", "mainmenu_3.wav", "mainmenu_5.wav", "@Tutorial and controls", "@Race track editor", "mainmenu_6.wav", "@Choose your jet", "mainmenu_4.wav" },
+				// Built again each time round, since Settings, Speech, Game speech can switch between recorded speech and the
+				// screen reader while the menu is open (a list built for one, read by the other, crashed the game).
+				Func<string[]> mainItems = () => Common.returnSvOrSr(() => new string[] { "mainmenu_1.wav", "mainmenu_7.wav", "mainmenu_2.wav", "mainmenu_3.wav", "mainmenu_5.wav", "@Tutorial and controls", "@Race track editor", "mainmenu_6.wav", "@Choose your jet", "mainmenu_4.wav" },
 				() => new string[] { "Start a new game", "Load a saved game", "Mode selection", "Test speakers", "Settings", "Tutorial and controls", "Race track editor", "Sound description", "Choose your jet", "Exit" }, Options.menuVoiceMode);
 				bool exitMenu = false;
 				int index = 0;
@@ -288,6 +290,7 @@ namespace TDV
 				if (!exitMenu && TrackEditor.afterGame())
 					exitMenu = true;
 				while (!exitMenu) {
+					string[] m1 = mainItems();
 					index = Common.returnSvOrSr(() => Common.sVGenerateMenu(!DXInput.isJSEnabled() ? "mainmenu_i.wav" : "mainmenu_ijs.wav", m1, index, Common.getIncDecVol()), () => Common.GenerateMenu(!DXInput.isJSEnabled() ? "Main Menu. Use your arrow keys to navigate the options. Press ESCAPE to back out of any menu. Pressing HOME or END will move you to the top or bottom of a menu." : DXInput.isGamepad() ? $"Main Menu. Press down or right on the D-pad to move forward, and up or left to move backward through a menu. {DXInput.getJSButtonName(0)} selects a choice, and {DXInput.getJSButtonName(1)} backs out of any menu." : "Main Menu. Press down or right on the View Finder to move forward, and up or left to move backward through a menu. The fire button will select a choice, and the switch weapons button will back out of any menu.", m1, index, Common.getIncDecVol()), Options.menuVoiceMode);
 					switch (index) {
 						case 0: //start game
@@ -319,10 +322,11 @@ namespace TDV
 							Common.playUntilKeyPress(DSound.SoundPath + "/speakertest.ogg");
 							break;
 						case 4: //options
-							string[] oArray = Common.returnSvOrSr(() => new string[] { "mainmenu_5_1.wav", "mainmenu_5_2.wav", "mainmenu_5_3.wav", "mainmenu_5_4.wav", "@Headphone 3D audio", "@Audio devices", "@Settings profiles", "@Check for updates", "@Auto-level when you let go" }, () => new string[] { "Map keys", "Change input device", "Change performance options", "Speech", "Headphone 3D audio", "Audio devices", "Settings profiles", "Check for updates", "Auto-level when you let go" }, Options.menuVoiceMode);
+							Func<string[]> settingsItems = () => Common.returnSvOrSr(() => new string[] { "mainmenu_5_1.wav", "mainmenu_5_2.wav", "mainmenu_5_3.wav", "mainmenu_5_4.wav", "@Headphone 3D audio", "@Audio devices", "@Settings profiles", "@Check for updates", "@Auto-level when you let go" }, () => new string[] { "Map keys", "Change input device", "Change performance options", "Speech", "Headphone 3D audio", "Audio devices", "Settings profiles", "Check for updates", "Auto-level when you let go" }, Options.menuVoiceMode);
 
 							int oIndex = 0;
 							while (oIndex != -1) {
+								string[] oArray = settingsItems(); // again each time: Game speech may have changed how menus speak
 								oIndex = Common.returnSvOrSr(() => Common.sVGenerateMenu(null, oArray, oIndex, Common.getIncDecVol()), () => Common.GenerateMenu(null, oArray, oIndex, Common.getIncDecVol()), Options.menuVoiceMode);
 								switch (oIndex) {
 									case 0: //map keys
