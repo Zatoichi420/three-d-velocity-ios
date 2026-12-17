@@ -206,6 +206,7 @@ static class Program
 			PrivateMessagesAndMutes();
 			StrikeMissions();
 			CoopStrike();
+			ForumReportFixes();
 			ReadoutButtonTests.run((what, expected, actual) => Check(what, expected == actual));
 		} finally {
 			Directory.SetCurrentDirectory(Path.GetTempPath());
@@ -642,6 +643,94 @@ static class Program
 			Options.strikeMission = false;
 			StrikeMission.current = null;
 		}
+	}
+
+	/// <summary>
+	/// Forum reports, Dec 2026: the engine sounded the same on the runway as at top speed; strike-mission choppers
+	/// flew away from the player below 10,000 ft; strike-mission tanks used up their 10 shells in about 20 seconds;
+	/// classic-flight missiles had to be aimed within half a degree at a SAM 15 miles away.
+	/// </summary>
+	static void ForumReportFixes()
+	{
+		Console.WriteLine("Forum report fixes");
+		float runway = Aircraft.EnginePitch(800f, 0f, 1500f);
+		float cruise = Aircraft.EnginePitch(800f, 800f, 1500f);
+		Check("Idle on the runway is the engine's lowest pitch", Aircraft.EnginePitch(30f, 0f, 1500f) < 0.1f);
+		Check("Top speed sounds clearly higher than full throttle on the runway", cruise - runway >= 2f, runway + " then " + cruise);
+		Check("Full afterburner at top speed is the highest", Aircraft.EnginePitch(1500f, 1500f, 1500f) > cruise);
+
+		bool oldRealistic = Options.realisticFlight;
+		Options.realisticFlight = false;
+		MethodInfo place = typeof(StrikeMission).GetMethod("place", BindingFlags.Static | BindingFlags.NonPublic);
+		MethodInfo reset = typeof(StrikeMission).GetMethod("reset", BindingFlags.Static | BindingFlags.NonPublic);
+		Options.strikeMission = true;
+		try {
+			// A patrolling tank and a chopper, with the player 3 miles off, low, and behind the chopper.
+			StrikeMissionSpec m = StrikeMissionSpec.parse("name: Forum\ngoal: destroy\ntank: course 0, 3 miles, count 1, spread 0, patrol 2\nchopper: course 0, 4 miles, count 1, spread 0\n");
+			StrikeMission.current = m;
+			NewGame();
+			AddPlayer();
+			WithSounds(() => { reset.Invoke(null, null); foreach (StrikeMissionSpec.Placement p in m.placements) place.Invoke(null, new object[] { Interaction.holderAt(0), p }); });
+			NewGame();
+			AddPlayer();
+			Mission.player.x = 0f; Mission.player.y = 0f; Mission.player.z = 3000f;
+			Mission.player.damage = 1000000;
+			reset.Invoke(null, null);
+			foreach (StrikeMissionSpec.Placement p in m.placements)
+				WithSounds(() => place.Invoke(null, new object[] { Interaction.holderAt(0), p }));
+			StrikeMission.startClock();
+			Tank tank = null;
+			Chopper chopper = null;
+			foreach (Projector o in HolderObjects()) {
+				if (o is Tank) tank = (Tank)o;
+				if (o is Chopper) chopper = (Chopper)o;
+			}
+			Check("The test mission has a tank and a chopper", tank != null && chopper != null);
+			if (tank == null || chopper == null)
+				return;
+			Check("A strike mission's tank has endless shells", tank.weapon.hasInfiniteAmmunition(WeaponTypes.tankMissile) && tank.fireChance == Tank.StrikeFireChance);
+			bool chased = false;
+			string error;
+			bool ok = Finishes(() => {
+				int ticks = (int)(60000 / Common.intervalMS);
+				for (int t = 0; t < ticks; t++) {
+					foreach (Projector o in HolderObjects())
+						WithSounds(o.move);
+					StrikeMission.tick();
+					if (!chased && chopper.weapon.isValidLock()
+						&& Degrees.getDifference(chopper.direction, Degrees.GetDegreesBetween(chopper.x, chopper.y, Mission.player.x, Mission.player.y)) <= 60)
+						chased = true;
+				}
+			}, 120000, out error);
+			Check("A minute of the mission runs without an error", ok, error);
+			Check("The tank still has shells after a minute in range", tank.weapon.hasInfiniteAmmunition(WeaponTypes.tankMissile));
+			Check("The chopper turns round to chase the player below the hard deck", chased, "direction " + chopper.direction + ", height " + chopper.z);
+		} finally {
+			Options.strikeMission = false;
+			StrikeMission.current = null;
+		}
+
+		// Outside strike missions a tank keeps the original 10 shells.
+		Tank story = null;
+		WithSounds(() => story = new Tank());
+		Check("Outside strike missions a tank still has 10 shells", story.weapon.ammunitionFor(WeaponTypes.tankMissile) == 10 && story.fireChance == 5);
+
+		// Classic-flight missiles: one at a SAM 30 degrees off the jet's nose steers to it; one at a jet flies straight.
+		NewGame();
+		AddPlayer();
+		Aircraft jet = NewComputerJet("f1");
+		jet.x = 0f; jet.y = 0f; jet.z = 5000f; jet.direction = 0;
+		SAM sam = null;
+		WithSounds(() => sam = new SAM(5f, 8.66f)); // 10 miles off, 30 degrees right
+		Missile atSam = null;
+		WithSounds(() => { atSam = new Missile(jet.weapon); atSam.lockOn(sam); atSam.use(); atSam.onTick(); });
+		Check("A missile steers itself to a locked SAM", Degrees.getDifference(atSam.direction, 30) <= 1, "heading " + atSam.direction);
+		Aircraft other = NewComputerJet("f2");
+		other.x = 5f; other.y = 8.66f; other.z = 5000f;
+		Missile atJet = null;
+		WithSounds(() => { atJet = new Missile(jet.weapon); atJet.lockOn(other); atJet.use(); atJet.onTick(); });
+		Check("A missile at a jet still flies where it was aimed", atJet.direction == 0, "heading " + atJet.direction);
+		Options.realisticFlight = oldRealistic;
 	}
 
 	static List<Projector> HolderObjects()

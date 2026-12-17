@@ -235,6 +235,18 @@ namespace TDV
 			m_ammunition[(int)w] = value;
 		}
 
+		/// <summary>Gives endless ammunition for one weapon.</summary>
+		public void setInfiniteAmmunition(WeaponTypes w)
+		{
+			setAmmunitionFor(w, infiniteAmmunition);
+		}
+
+		/// <summary>True if this weapon never runs out.</summary>
+		public bool hasInfiniteAmmunition(WeaponTypes w)
+		{
+			return m_ammunition[(int)w] == infiniteAmmunition;
+		}
+
 		public void setInfiniteAmmunition()
 		{
 			for (int i = 0; i < getMaxWeaponIndex(); i++)

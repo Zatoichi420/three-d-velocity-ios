@@ -6,6 +6,7 @@
 * Copyright (C) Munawar Bijani
 * Changes (2026, race tracks): a track may set its laps; in an online race the jet flies on after the last lap and the server decides the finish.
 * Changes (2026, co-op strike): mission-fighter rules apply online only to the mission's own enemy jets, not other players' jets.
+* Changes (2026, forum report): engine pitch follows airspeed as well as throttle (EnginePitch); strike-mission enemies chase at any height (chasesAnywhere).
 * Changes (2026, training flight): training can fly with realistic flight; its stages and spoken notes allow for it.
 * Changes (2026, checkpoints): a crash in training records its section, and training can start again from it.
 * Changes (2026, forum report): computer jets wait for a safe speed before lifting off with realistic flight (racers
@@ -1077,8 +1078,12 @@ namespace TDV
 						Degrees.Rotation r = Degrees.getShortestRotation(direction, targetDegrees());
 						RelativePosition w = getPosition(weapon.getLockedTarget());
 
-						if (z > minAltitude) {
-							if (!w.isBehind) {
+						// In a strike mission the enemy chases at any height and turns round when the player is behind it;
+						// the original rules (no fighting below the 10,000 ft hard deck, no turning toward a target behind)
+						// left its choppers flying straight away from the player (forum report).
+						bool strikeChase = chasesAnywhere();
+						if (z > minAltitude || strikeChase) {
+							if (!w.isBehind || strikeChase) {
 								if (Degrees.getDifference(direction, d) > 45
 									&& Common.getRandom(100) <= (this is JuliusAircraft ? 20 : 80)) {
 									if (speed >= 600.0)
@@ -1160,6 +1165,15 @@ namespace TDV
 			//See iterateActions and switchWeapon method for complete implementation of condition below.
 			if (gunFireCount == 0 && Common.getRandom(100) <= 5)
 				actionsArray.Add(Action.switchWeapon);
+		}
+
+		/// <summary>
+		/// True for a strike mission's own enemy jets and choppers: they chase the player at any height.
+		/// Everywhere else (story mission, death match, races, training) the original rules stay.
+		/// </summary>
+		private bool chasesAnywhere()
+		{
+			return isAI && !isReceiver() && Options.isStrikeMission && StrikeMission.isMissionEnemy(this);
 		}
 
 		/// <summary>
@@ -2297,8 +2311,30 @@ weapon.firingRange);
 		}
 		private float freqInterval()
 		{
-			float coef = 5 / base.maxSpeed; // one semitone per speed change, clamped at 5 semitones.
-			return coef * engineSpeed + m_jet.EngineSemitones; // each jet type pitches the shared engine sound up or down
+			return EnginePitch(engineSpeed, speed, base.maxSpeed) + m_jet.EngineSemitones; // each jet type pitches the shared engine sound up or down
+		}
+
+		/// <summary>Semitones the engine rises from idle to full afterburner thrust.</summary>
+		public const float EnginePitchFromThrottle = 3f;
+		/// <summary>Semitones the engine rises from standing still to top speed.</summary>
+		public const float EnginePitchFromAirspeed = 4f;
+
+		/// <summary>
+		/// How many semitones the engine sound is raised. The original game used the throttle alone (0 to 5
+		/// semitones), so a full-throttle takeoff roll sounded just like full throttle at top speed (forum report).
+		/// Now the throttle gives up to 3 and the jet's speed up to 4: full throttle on the runway is about 1.6, top
+		/// speed without afterburner about 3.7, full afterburner at top speed 7.
+		/// </summary>
+		/// <param name="engineSpeed">The speed the engine is pushing for, in mph (follows the throttle).</param>
+		/// <param name="airspeed">How fast the jet is going, in mph.</param>
+		/// <param name="maxSpeed">The jet's top speed, in mph.</param>
+		public static float EnginePitch(float engineSpeed, float airspeed, float maxSpeed)
+		{
+			if (maxSpeed <= 0f)
+				return 0f;
+			float throttle = Math.Clamp(engineSpeed / maxSpeed, 0f, 1f);
+			float moving = Math.Clamp(airspeed / maxSpeed, 0f, 1f);
+			return EnginePitchFromThrottle * throttle + EnginePitchFromAirspeed * moving;
 		}
 
 		private void level()

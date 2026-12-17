@@ -55,7 +55,8 @@ namespace BPCSharedComponent.Platform.Windows
 				RotationZ = r.RotationZ,
 				Sliders = r.Sliders,
 				Buttons = new bool[r.Buttons.Length],
-				PointOfViewControllers = hats
+				PointOfViewControllers = hats,
+				Hidden = true
 			};
 		}
 

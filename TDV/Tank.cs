@@ -4,6 +4,7 @@
 * - You state which parts of this source were changed in your work
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
+* Changes (2026, forum report): armForStrikeMission gives a strike mission's tank endless shells, fired less often.
 */
 using System;
 using System.Threading;
@@ -31,6 +32,26 @@ namespace TDV
 		public Tank()
 			: this(0f, 0f, new Instructions())
 		{ }
+
+		/// <summary>How often, in percent per tick, a strike mission's tank fires: about one shell every 5 seconds.</summary>
+		public const int StrikeFireChance = 2;
+
+		/// <summary>
+		/// A strike mission's tank never runs out of shells and fires a little less often. With the original 10 shells
+		/// at 5 percent a tick, a tank used them all up in about 20 seconds once the player came within 10 miles, and
+		/// never fired again (forum report: patrolling tanks didn't fire when attacked).
+		/// </summary>
+		public void armForStrikeMission()
+		{
+			weapon.setInfiniteAmmunition(WeaponTypes.tankMissile);
+			maxProbability = StrikeFireChance;
+		}
+
+		/// <summary>The chance, in percent, that this tank fires on a tick when it may.</summary>
+		public int fireChance
+		{
+			get { return maxProbability; }
+		}
 
 		public override void move()
 		{

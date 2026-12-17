@@ -70,6 +70,11 @@ namespace BPCSharedComponent.Platform
 		/// Point-of-view hats in hundredths of a degree clockwise from up, or -1 when centered.
 		/// </summary>
 		public int[] PointOfViewControllers = new int[0];
+		/// <summary>
+		/// True when another program is in front, so the buttons and hats were hidden (Windows). The axes are still
+		/// read for flying, but menus ignore the stick then.
+		/// </summary>
+		public bool Hidden;
 	}
 
 	/// <summary>

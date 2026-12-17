@@ -5,6 +5,7 @@
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
 *
+* Changes (2026, forum request): a gamepad's left stick moves through menus (DXInput.menuStickStep).
 * Changes (2026, multiplayer stability): added logError, which writes an error log without ending the program.
 * Changes (2026): the optional trace log (TraceLog.cs) is started here; menu requests to the server use Client.tryGetResponse,
 * which gives up when the server doesn't answer instead of waiting forever.
@@ -393,6 +394,7 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 			DXInput.resetJSDP();
 			DXInput.resetKeys();
 			DXInput.resetJSB();
+			DXInput.primeMenuStick();
 			//prevents menu from starting on blank option
 			while (menu[menuPos].Equals("")) {
 				menuPos++;
@@ -400,12 +402,13 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 
 			while (!DXInput.isFirstPress(Key.Return) && !DXInput.isFirstPressJSB(0)) {
 				DXInput.updateJSState();
+				int stick = DXInput.menuStickStep(); // a gamepad's left stick works like the D-pad
 				if (exitMenus || DXInput.isFirstPress(Key.Escape, false) || DXInput.isFirstPressJSB(1)) {
 					SapiSpeech.purge();
 					SelfVoice.purge(true);
 					return -1;
 				}
-				if (DXInput.isFirstPress(Key.Up, false) || DXInput.isFirstPress(Key.Left, false) || DXInput.isFirstPressJSDP(DXInput.DirectionalPadPositions.up) || DXInput.isFirstPressJSDP(DXInput.DirectionalPadPositions.left)) {
+				if (DXInput.isFirstPress(Key.Up, false) || DXInput.isFirstPress(Key.Left, false) || DXInput.isFirstPressJSDP(DXInput.DirectionalPadPositions.up) || DXInput.isFirstPressJSDP(DXInput.DirectionalPadPositions.left) || stick < 0) {
 					justEntered = false;
 					menuPos--;
 					if (menuPos < 0) {
@@ -422,7 +425,7 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 					HasSaid = false;
 				}
 
-				if (DXInput.isFirstPress(Key.Down, false) || DXInput.isFirstPress(Key.Right, false) || DXInput.isFirstPressJSDP(DXInput.DirectionalPadPositions.down) || DXInput.isFirstPressJSDP(DXInput.DirectionalPadPositions.right)) {
+				if (DXInput.isFirstPress(Key.Down, false) || DXInput.isFirstPress(Key.Right, false) || DXInput.isFirstPressJSDP(DXInput.DirectionalPadPositions.down) || DXInput.isFirstPressJSDP(DXInput.DirectionalPadPositions.right) || stick > 0) {
 					justEntered = false;
 					wrap = (menuPos = (menuPos + 1) % length) == 0;
 
