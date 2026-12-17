@@ -5,7 +5,7 @@
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
 * Changes (2026, co-op strike): the computer-enemy radar rule applies online only to the mission's own enemies.
-* Changes (2026, forum report): the player can have one cruise missile in flight at a time, as the manual says (cruiseMissileInFlight).
+* Changes (2026, forum report): the player (and Julius) can have one cruise missile in flight at a time, as the manual says (cruiseMissileInFlight).
 * Changes (2026, forum request): in a strike mission the player's weapons don't fire at their own carrier (aimsAtOwnCarrier).
 */
 using System;
@@ -752,8 +752,8 @@ Range reachRange)
 						break;
 					case WeaponTypes.cruiseMissile:
 						// The manual says a pilot can have only one cruise missile in flight; the original never checked.
-						// Only the player's own jet follows it, so Julius and computer jets still fire them in bursts.
-						if (Options.isLoading || !(creator == Mission.player && cruiseMissileInFlight()))
+						// The player's own jet and Julius follow it; other computer jets still fire them in bursts.
+						if (Options.isLoading || !((creator == Mission.player || creator is JuliusAircraft) && cruiseMissileInFlight()))
 							validWeapons.Add(w = new CruiseMissile(this));
 						break;
 					case WeaponTypes.missileInterceptor:
