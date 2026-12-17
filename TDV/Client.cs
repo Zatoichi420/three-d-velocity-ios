@@ -155,7 +155,9 @@ namespace TDV
 			/// <summary>The server skips and answers keep-alives, so the game sends one every 30 seconds while connected.</summary>
 			keepAlive = 1 << 23,
 			/// <summary>The server's name follows everything else in the login response.</summary>
-			serverName = 1 << 24
+			serverName = 1 << 24,
+			/// <summary>A pilot shot down in a co-op strike stays to watch it, and spectators can ask how it stands (cmd_strikeWatch, cmd_strikeProgress).</summary>
+			strikeWatch = 1 << 25
 		}
 
 		/// <summary>True if the last connection attempt reached the server but it didn't answer the log on in time.</summary>
@@ -225,6 +227,12 @@ namespace TDV
 		}
 
 		/// <summary>True if the server can pass private messages to anyone on it, wherever they are.</summary>
+		/// <summary>True if a pilot shot down in a co-op strike can stay in it to watch (see StrikeMission.canWatchAfterDown).</summary>
+		public static bool serverHasStrikeWatch
+		{
+			get { return (m_messages & LoginMessages.strikeWatch) == LoginMessages.strikeWatch; }
+		}
+
 		/// <summary>True if the server runs co-op strike missions.</summary>
 		public static bool serverHasCoopStrike
 		{
@@ -830,6 +838,7 @@ namespace TDV
 									case CSCommon.cmd_gameEnded:
 										Options.serverEndedGame = true;
 										OnlineRules.gameEnded();
+										Interaction.serverEndedOnlineGame();
 										break;
 
 									case CSCommon.cmd_gameRules:
@@ -874,6 +883,16 @@ namespace TDV
 										short strikeEnemy = cmds.ReadInt16();
 										StrikeMission.remoteDestroyed(strikeEnemy, cmds.ReadString());
 										break;
+
+									case CSCommon.cmd_strikeProgress: { // How the co-op strike we're watching stands: its clock and what's gone.
+											int strikeElapsedMs = cmds.ReadInt32();
+											int strikeGone = cmds.ReadInt16();
+											List<int> strikeGoneList = new List<int>();
+											for (int g = 0; g < strikeGone; g++)
+												strikeGoneList.Add(cmds.ReadInt16());
+											StrikeMission.serverProgress(strikeElapsedMs, strikeGoneList);
+											break;
+										}
 
 									case CSCommon.cmd_raceFinished: // The server decided a racer's place.
 										announceRaceFinish(cmds.ReadString(), cmds.ReadString(), cmds.ReadByte(), cmds.ReadInt32());

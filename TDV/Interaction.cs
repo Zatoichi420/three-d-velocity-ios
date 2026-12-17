@@ -8,6 +8,8 @@
 * Changes (2026, multiplayer stability): lookups in the object table are locked, and code that loops over it from
 * the network or spectator thread works on a snapshot, so missiles being fired or destroyed can't crash it.
 * Changes (2026, co-op strike): the mission's targets come in when the host starts a co-op strike; its end is said by the server.
+* Changes (2026, watching games): a pilot shot down in a co-op strike watches the rest of it; in a strike the spectator
+* list holds only pilots, and Tab then O gives the mission status. Escape works even when nobody can be tracked.
 */
 using BPCSharedComponent.ExtendedAudio;
 using BPCSharedComponent.Input;
@@ -443,6 +445,10 @@ namespace TDV
 					break;
 			} //switch
 
+			// Shot down in a co-op strike: stay and watch the rest of it (the game already treats us as a spectator).
+			if (v == Mission.player && StrikeMission.isWatchingAfterDown)
+				StrikeMission.watchAfterDown();
+
 			System.Diagnostics.Trace.WriteLine(v.name + " evaluating isGameFinished...");
 			System.Diagnostics.Trace.WriteLine("Length is " + length + ", nonlisted is " + numberOfNonlisted
 				+ ". isRaceFinished is " + isRaceFinished(true));
@@ -466,6 +472,11 @@ namespace TDV
 		//rather than the main game thread
 		public static void endGame()
 		{
+			// Online, a game ends once: the server's end, a spectator leaving and a last kill can all get here.
+			if (Interlocked.Exchange(ref endGameStarted, 1) != 0 && Options.isPlayingOnline) {
+				System.Diagnostics.Trace.WriteLine("End game called again; already ending.");
+				return;
+			}
 			System.Diagnostics.Trace.WriteLine("End game called.");
 			if (Options.isPlayingOnline && Options.mode == Options.Modes.oneOnOne)
 				OnlineRules.noteLocalGameOver(Mission.player != null && Mission.player.damage <= 0); // come back if shot down
@@ -522,6 +533,27 @@ namespace TDV
 				Common.playUntilKeyPress(DSound.SoundPath + "/c.ogg");
 			}
 			repop();
+		}
+
+		// Set once endGame has run for this game; cleared by clearData.
+		private static int endGameStarted;
+
+		/// <summary>
+		/// The server ended our online game (cmd_gameEnded). Usually something in the game ends it here too, such as a
+		/// jet going down. But when the server ends it with nothing happening in our game (a co-op strike won by the
+		/// last kill, a timed match, the host leaving), nothing did, and the game sat there after the result was read.
+		/// So if the game hasn't ended itself shortly after, end it, back to the hangar.
+		/// </summary>
+		public static void serverEndedOnlineGame()
+		{
+			new Thread(() => {
+				Thread.Sleep(1500);
+				if (Volatile.Read(ref endGameStarted) != 0 || !inOnlineGame || Options.requestedShutdown)
+					return;
+				System.Diagnostics.Trace.WriteLine("The server ended the game and nothing here did; ending it.");
+				terminateAllProjectors(false);
+				endGame();
+			}) { IsBackground = true }.Start();
 		}
 
 		/// <summary>
@@ -708,6 +740,7 @@ namespace TDV
 			Mission.reset(Options.Modes.mission);
 			Common.exitMenus = false;
 			Options.entryMode = 0;
+			Interlocked.Exchange(ref endGameStarted, 0);
 			currentTrack = null;
 			rankArray = new List<Aircraft>();
 			DSound.setListener(); //reset the listener, or create it
@@ -1391,62 +1424,99 @@ namespace TDV
 		/// <summary>
 		///  Starts spectator mode. This method creates a new thread so the calling emthod doesn't block.
 		/// </summary>
-		public static void startSpectatorMode()
+		/// <param name="intro">Said first, with the first player being tracked (or null).</param>
+		public static void startSpectatorMode(String intro = null)
 		{
-			spectatorThread = new Thread(startSpectatorModeThread);
+			spectatorThread = new Thread(() => startSpectatorModeThread(intro));
 			spectatorThread.Start();
 		}
-		private static void startSpectatorModeThread()
+		private static void startSpectatorModeThread(String intro)
 		{
 			bool endSpectatorMode = false;
+			bool leftWithEscape = false;
 			bool dirtyTrack = true; //Pick random player to spectate when first entering mode.
-			if (m_objectCount == 0)
-				SapiSpeech.speak("There are no players currently in the game. You can wait for players or press ESCAPE to exit.", SapiSpeech.SpeakFlag.interruptable);
+			// In a co-op strike the list holds the other pilots' jets, not the mission's targets, and the mission goes on
+			// (kills, waves, Tab then O) while we watch.
+			bool strike = Options.mode == Options.Modes.onlineStrike;
+			if (m_objectCount == 0 && !strike) {
+				SapiSpeech.speak((intro == null ? "" : intro + " ") + "There are no players currently in the game. You can wait for players or press ESCAPE to exit.", SapiSpeech.SpeakFlag.interruptable);
+				intro = null;
+			}
 			while (!endSpectatorMode)
 			{
+				bool picked = true;
 				if (m_objectCount > 0 //in case spectator has entered game with 0 players, IE: empty FFA
 					&& (DXInput.isFirstPress(Key.L) || dirtyTrack))
-				{
-					// Players can join or leave while this runs, so size the menu from one snapshot of the table.
-					String[] ids = getAllNonWeaponIDs();
-					String[] names = new String[ids.Length];
-					for (int i = 0; i < ids.Length; i++)
-					{
-						Projector tracked = objectAt(ids[i]);
-						//Make current id tracked a blank option so it can't be selected.
-						names[i] = (tracked == null || (!String.IsNullOrEmpty(currentTrack) && currentTrack.Equals(ids[i]))) ? "" : tracked.name;
-					} //for
-					if (ids.Length == 0) {
-						Thread.Sleep(50);
-						continue;
-					}
-					if (ids.Length == 1 && !string.IsNullOrEmpty(currentTrack) && currentTrack.Equals(ids[0]))
-						continue;			//No need to present menu if we're spectating a craft and its the only craft in the game.
-
-					int choice = (dirtyTrack) ? Common.getRandomItem(names) : Common.GenerateMenu(null, names);
-					if (choice == -1)
-						continue;
-					Projector chosen = objectAt(ids[choice]);
-					if (chosen == null)
-						continue; // Left the game while the menu was open.
-					Projector previous = String.IsNullOrEmpty(currentTrack) ? null : objectAt(currentTrack);
-					if (previous != null && !dirtyTrack)
-						previous.removeSpectator();
-					currentTrack = ids[choice];
-					chosen.setSpectator();
-					SapiSpeech.speak("You are now tracking " + names[choice], SapiSpeech.SpeakFlag.interruptable);
-					dirtyTrack = false;
-				} //if l
-				dirtyTrack = !String.IsNullOrEmpty(currentTrack) && objectAt(currentTrack) == null;
-				if (DXInput.isFirstPress(Key.Escape) || isGameFinished())
+					picked = chooseTracked(strike, dirtyTrack, ref intro);
+				if (picked) // otherwise try again next time round, as before
+					dirtyTrack = !String.IsNullOrEmpty(currentTrack) && objectAt(currentTrack) == null;
+				if (strike) {
+					StrikeMission.spectatorTick();
+					if (DXInput.isKeyHeldDown(Key.Tab) && DXInput.isFirstPress(Key.O))
+						SapiSpeech.speak(StrikeMission.statusText(null), SapiSpeech.SpeakFlag.interruptableButStop);
+				}
+				leftWithEscape = DXInput.isFirstPress(Key.Escape);
+				if (leftWithEscape || isGameFinished())
 					endSpectatorMode = true;
 				Common.executeExtraCommands(Common.getServerItems());
 				Thread.Sleep(50);
 			} //while !endSpectatorMode
 			if (Options.requestedShutdown)
 				return;
-			Options.abortGame = true; //force local game to end and send disconnectMe command to server (see Common.repop)
+			// Leaving with Escape tells the server we're leaving the game (see Common.repop). When the server ended a
+			// co-op strike, it has already put us back in the lobby, where "leaving" would log us off; so go back to the
+			// hangar like the pilots do.
+			if (leftWithEscape || !strike)
+				Options.abortGame = true; //force local game to end and send disconnectMe command to server (see Common.repop)
 			endGame();
+		}
+
+		/// <summary>
+		/// The spectator's player list (L): picks who to follow, at random the first time. In a co-op strike only
+		/// the other pilots' jets are listed. False if nobody was picked and it should be tried again.
+		/// </summary>
+		private static bool chooseTracked(bool strike, bool dirtyTrack, ref String intro)
+		{
+			// Players can join or leave while this runs, so size the menu from one snapshot of the table.
+			String[] ids = strike ? getWatchablePilotIDs() : getAllNonWeaponIDs();
+			if (ids.Length == 0) {
+				if (strike && intro != null) {
+					SapiSpeech.speak(intro + " No other pilots are flying right now.", SapiSpeech.SpeakFlag.interruptable);
+					intro = null;
+				}
+				return false;
+			}
+			String[] names = new String[ids.Length];
+			for (int i = 0; i < ids.Length; i++)
+			{
+				Projector tracked = objectAt(ids[i]);
+				//Make current id tracked a blank option so it can't be selected.
+				names[i] = (tracked == null || (!String.IsNullOrEmpty(currentTrack) && currentTrack.Equals(ids[i]))) ? "" : tracked.name;
+			} //for
+			if (ids.Length == 1 && !string.IsNullOrEmpty(currentTrack) && currentTrack.Equals(ids[0]))
+				return false;			//No need to present menu if we're spectating a craft and its the only craft in the game.
+
+			int choice = (dirtyTrack) ? Common.getRandomItem(names) : Common.GenerateMenu(null, names);
+			if (choice == -1)
+				return false;
+			Projector chosen = objectAt(ids[choice]);
+			if (chosen == null)
+				return false; // Left the game while the menu was open.
+			Projector previous = String.IsNullOrEmpty(currentTrack) ? null : objectAt(currentTrack);
+			if (previous != null && !dirtyTrack)
+				previous.removeSpectator();
+			currentTrack = ids[choice];
+			chosen.setSpectator();
+			SapiSpeech.speak((intro == null ? "" : intro + " ") + "You are now tracking " + names[choice], SapiSpeech.SpeakFlag.interruptable);
+			intro = null;
+			return true;
+		}
+
+		/// <summary>In a co-op strike: the other pilots' jets still flying, without the mission's own enemies.</summary>
+		private static String[] getWatchablePilotIDs()
+		{
+			return getObjectsSnapshot().Where(e => e.Value is Aircraft && e.Value != Mission.player
+				&& e.Value.damage > 0 && !StrikeMission.isMissionEnemy(e.Value)).Select(e => e.Key).ToArray();
 		}
 
 		/// <summary>
@@ -1543,8 +1613,12 @@ namespace TDV
 				StrikeMission.startOnline(holderAt(0));
 			if (Options.entryMode == 1)
 			{
+				// Watching a co-op strike: follow the mission from its file and what the server says.
+				String intro = null;
+				if (Options.mode == Options.Modes.onlineStrike && Client.hostStartedGame && !isGameFinished())
+					intro = StrikeMission.startWatchingOnly();
 				startMultiplayerGame(); //Since spectators never receive a requestCreate command, see Client class for case CSCommon.cmd_requestCreate
-				startSpectatorMode();
+				startSpectatorMode(intro);
 			}
 		}
 

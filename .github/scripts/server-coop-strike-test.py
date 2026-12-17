@@ -7,7 +7,9 @@ says it destroyed an enemy, the first report counts and the other pilots' games 
 or a made-up enemy number is ignored. The host can leave without ending it. Once every enemy is destroyed everyone,
 including a pilot who left, hears "Mission complete" with who destroyed what, and the win is in their stats.
 A timed mission runs out of time on the server's own clock, an attacker at the carrier fails a defend mission, and a
-strike with no pilots left fails. Bots can't join, non-admins can't add missions, and the server window lists, adds
+strike with no pilots left fails. A pilot who is shot down stays to watch: they stop counting as a pilot, the others'
+games drop their jet, and they hear the result; a spectator joining a strike under way is started at once and can ask how
+it stands. Bots can't join, non-admins can't add missions, and the server window lists, adds
 and removes missions.
 
 Usage: server-coop-strike-test.py <path-to-TDVServer>
@@ -41,6 +43,8 @@ CMD_STRIKE_MISSIONS, CMD_STRIKE_MISSION, CMD_STRIKE_DESTROYED = 64, 65, 66
 CMD_STRIKE_CARRIER_REACHED, CMD_ADD_STRIKE_MISSION, CMD_REMOVE_STRIKE_MISSION = 67, 68, 69
 COOP_STRIKE = 13
 COOP_FLAG = 1 << 21
+CMD_START_GAME, CMD_FORCE_DISCONNECT, CMD_STRIKE_WATCH, CMD_STRIKE_PROGRESS = 2, 11, 70, 71
+WATCH_FLAG = 1 << 25
 
 TEST_STRIKE = """name: Test Strike
 difficulty: 1
@@ -82,7 +86,7 @@ def create(host, mission):
     return w
 
 
-def join(player, watcher_of=None):
+def join(player, spectator=False):
     body = race.ask(player, CMD_REQUEST_GAME_LIST)
     count = struct.unpack("<h", body[:2])[0]
     assert count >= 1, "the co-op strike isn't in the game list"
@@ -90,7 +94,7 @@ def join(player, watcher_of=None):
     description, pos = mp.read_dotnet_string(body, pos)
     game_type = struct.unpack("<i", body[pos:pos + 4])[0]
     player.drain()
-    player.send(mp.command(CMD_JOIN_GAME, bytes([2]) + s(game_id) + struct.pack("<i", 0)))
+    player.send(mp.command(CMD_JOIN_GAME, bytes([2]) + s(game_id) + struct.pack("<i", 1 if spectator else 0)))
     return description, game_type
 
 
@@ -207,6 +211,16 @@ def main():
         assert wait_for([host], lambda: any(m.startswith("Mission complete") for m in host.messages()), 3), \
             "the host who left didn't hear the result"
 
+        print("Late packets from the ended strike don't knock anyone off the server")
+        # A flight update and a strike kill that were on their way as the game ended reach the lobby instead. The
+        # update's bytes include a 1 (the command marker), which the lobby used to read as a command and fail on.
+        carol.send(mp.frame(bytes([0]) + struct.pack("<I", 40) + s(carol.tag) + bytes([1, 5, 9, 9, 1, 44]) + bytes(20)))
+        report(carol, 2)
+        carol.send(mp.command(CMD_STRIKE_WATCH))
+        time.sleep(1.0)
+        title, stats = acc.lines(carol, 44, s(""))
+        assert stats and not carol.closed, "Carol was disconnected by late packets"
+
         print("Back in the lobby, Bob's stats count the win")
         time.sleep(0.5)
         title, stats = acc.lines(bob, 44, s(""))
@@ -233,6 +247,80 @@ def main():
         race.ask(bob, CMD_REQUEST_START)
         bob.send(mp.command(CMD_DISCONNECT_ME))
         assert wait_for([host], lambda: any("no pilots are left" in m for m in host.messages()), 5), host.messages()
+
+        print("Carol is shot down and watches: the others' games drop her jet, the strike goes on")
+        assert boss.flags & WATCH_FLAG, "the login doesn't say shot-down pilots can watch"
+        time.sleep(0.5)
+        host = create(bob, "Test Strike")
+        join(carol)
+        time.sleep(1.0)
+        c = Watcher(carol)
+        body = race.ask(bob, CMD_REQUEST_START)
+        assert body[0] == 1
+        carol.send(mp.command(CMD_STRIKE_WATCH))
+        report(bob, 0)
+        assert wait_for([host], lambda: any(mp.read_dotnet_string(f, 2)[0] == carol.tag for f in host.commands(CMD_FORCE_DISCONNECT)), 3), \
+            "Bob's game wasn't told Carol's jet is gone"
+        c.pump(0.5)
+        assert not c.commands(CMD_GAME_ENDED), "the strike ended when Carol went down"
+        assert destroyed(c) == [(0, "Bob")], "Carol, watching, didn't hear Bob's kill: %s" % destroyed(c)
+
+        print("Boss joins as a spectator while it's under way: started at once, and told the clock and what's gone")
+        join(boss, spectator=True)
+        sp = Watcher(boss)
+        assert wait_for([sp], lambda: sp.commands(CMD_STRIKE_MISSION) and sp.commands(CMD_START_GAME), 3), \
+            "the late spectator wasn't sent the mission and the start"
+        boss.send(mp.command(CMD_STRIKE_PROGRESS))
+        assert wait_for([sp], lambda: sp.commands(CMD_STRIKE_PROGRESS), 3), "no answer to the progress request"
+        f = sp.commands(CMD_STRIKE_PROGRESS)[0]
+        elapsed, count = struct.unpack("<ih", f[2:8])
+        gone = list(struct.unpack("<%dh" % count, f[8:8 + 2 * count]))
+        print("  %d ms in, gone: %s" % (elapsed, gone))
+        assert elapsed > 0 and gone == [0], (elapsed, gone)
+
+        print("Bob finishes it: Carol (watching) and Boss (spectating) hear the result")
+        report(bob, 1)
+        report(bob, 2)
+        assert wait_for([host, c, sp], lambda: any(m.startswith("Mission complete") for m in c.messages())
+                        and any(m.startswith("Mission complete") for m in sp.messages()), 5), (c.messages(), sp.messages())
+        assert wait_for([c], lambda: c.commands(CMD_GAME_ENDED), 3)
+
+        print("Both pilots shot down and watching: no pilots are left, and both hear it")
+        time.sleep(0.5)
+        host = create(bob, "Test Strike")
+        join(carol)
+        time.sleep(1.0)
+        c = Watcher(carol)
+        race.ask(bob, CMD_REQUEST_START)
+        carol.send(mp.command(CMD_STRIKE_WATCH))
+        c.pump(0.5)
+        assert not any("no pilots" in m for m in c.messages()), "it ended with Bob still flying"
+        bob.send(mp.command(CMD_STRIKE_WATCH))
+        assert wait_for([host, c], lambda: any("no pilots are left" in m for m in host.messages())
+                        and any("no pilots are left" in m for m in c.messages()), 5), (host.messages(), c.messages())
+
+        print("A death match under way: listed for watching, a pilot can't join, a spectator starts at once")
+        time.sleep(1.5)  # everyone back in the lobby from the last strike
+        bob.drain()
+        bob.send(mp.command(CMD_CREATE_GAME, bytes([1]) + struct.pack("<i", 9) + bytes([1])))
+        host = Watcher(bob)
+        host.pump(1.0)
+        join(carol)
+        time.sleep(1.0)
+        c = Watcher(carol)
+        assert race.ask(bob, CMD_REQUEST_START)[0] == 1
+        description, _ = join(boss)  # as a pilot: refused, with the reason
+        assert "Under way" in description, description
+        sp = Watcher(boss)
+        assert wait_for([sp], lambda: any("under way" in m for m in sp.messages()), 3), sp.messages()
+        join(boss, spectator=True)
+        sp = Watcher(boss)
+        assert wait_for([sp], lambda: sp.commands(CMD_START_GAME), 3), "the late spectator wasn't started"
+
+        print("Carol is shot down: Bob is the last jet standing even with Boss watching")
+        carol.send(mp.command(13))  # cmd_deleteFromGame, as a shot-down game sends
+        assert wait_for([host, sp], lambda: any("last jet standing" in m for m in host.messages())
+                        and sp.commands(CMD_GAME_ENDED), 5), (host.messages(), sp.messages())
 
         for p in (boss, bob, carol):
             p.sock.close()

@@ -13,6 +13,8 @@
 * Changes (2026, saved servers): multiplayer starts with a list of saved servers (SavedServers.cs).
 * Changes (2026): ESCAPE cancels creating or joining a chat room at every step, and cancels the online login password.
 * Changes (2026, co-op strike): hosts can create a co-op strike with a mission from the server's list.
+* Changes (2026, watching games): the hangar asks before logging out, and a spectator isn't logged off when the server
+* ends the game.
 */
 using BPCSharedComponent.ExtendedAudio;
 using BPCSharedComponent.Input;
@@ -663,7 +665,9 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 		{
 			if (Options.isPlayingOnline) {
 				onlineMenuNotifier.Set();
-				if (Options.abortGame)
+				// Once the server has ended the game it has put us back in the lobby already, where "disconnect me"
+				// means leaving the server. Spectators used to be logged off that way when a game ended.
+				if (Options.abortGame && !Options.serverEndedGame && !Client.closed)
 					Client.sendCommand(CSCommon.cmd_disconnectMe);
 				else if (!Options.serverEndedGame && !Client.closed) //Don't send a command if the server shut down.
 					Client.sendCommand(CSCommon.cmd_deleteFromGame); //if serverEndedGame, client has already been removed from game so no need to send delete command, or player may be removed from server since game removes player anyway.
@@ -963,8 +967,10 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 						}
 					} //if doesn't want spectator
 
-					if (DXInput.isFirstPress(Key.Escape))
+					if (DXInput.isFirstPress(Key.Escape) && confirmLogOut()) {
 						exitOnline = true;
+						break;
+					}
 
 					// Shot down in a death match where pilots come back: straight back in, unless they press Escape.
 					bool respawned = OnlineRules.respawnPending && OnlineRules.tryRespawn();
@@ -1207,8 +1213,8 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 							JetMenu.choose();
 							break;
 
-						default:
-							exitOnline = true;
+						default: // Escape in the hangar menu: log out, if they mean it
+							exitOnline = confirmLogOut();
 							break;
 					} //switch choice
 					if (Interaction.inOnlineGame || Interaction.inChat) {
@@ -1234,6 +1240,17 @@ Answering 'Yes' will also delete your joystick calibration data if you have your
 			} //parent loop to control data clearing
 		}
 
+
+		/// <summary>
+		/// Asks before leaving the server from the hangar, so a stray Escape doesn't log the player out. True to log
+		/// out. No question if the connection is already gone or the game is closing.
+		/// </summary>
+		private static bool confirmLogOut()
+		{
+			if (Client.closed || Options.requestedShutdown)
+				return true;
+			return GenerateMenu("Are you sure you want to log out?", new String[] { "No", "Yes" }) == 1;
+		}
 
 		/// <summary>The hangar's "choice" when a shot-down pilot goes straight back into their game.</summary>
 		private const int RespawnChoice = 1000;

@@ -20,6 +20,8 @@
 * Changes (2026, co-op strike): co-op strikes (GameType coopStrike) are created with a mission from ServerMissions (LoginMessages.coopStrike).
 * Changes (2026, chat rooms): the permanent rooms come from rooms.json (SavedRooms.cs) instead of being built in; admins
 * can add permanent rooms and remove any room, which sends anyone in it back to the lobby.
+* Changes (2026, watching games): games under way are listed for spectators, and late packets from a game that just
+* ended no longer disconnect the player (the lobby used to read a flight update's bytes as commands).
 */
 #define DEBUG
 using System;
@@ -102,7 +104,12 @@ namespace TDVServer
 		/// </summary>
 		keepAlive = 1 << 23,
 		/// <summary>The server's name (server-name in its config) follows everything else in the login response.</summary>
-		serverName = 1 << 24
+		serverName = 1 << 24,
+		/// <summary>
+		/// A pilot shot down in a co-op strike stays in it to watch (cmd_strikeWatch), and spectators can ask how the
+		/// strike stands (cmd_strikeProgress).
+		/// </summary>
+		strikeWatch = 1 << 25
 	}
 
 	[Flags]
@@ -880,7 +887,7 @@ namespace TDVServer
 				String loggedOnMessage = callSign + " has logged on.";
 				queueAction(() => sendChatMessage(null, loggedOnMessage, MessageType.enterRoom, true));
 				String serverTag = Guid.NewGuid().ToString();
-				LoginMessages responses = LoginMessages.serverAssignedTag | LoginMessages.realisticFlight | LoginMessages.statsAndAdmin | LoginMessages.changePassword | LoginMessages.messaging | LoginMessages.jetTypes | LoginMessages.racing | LoginMessages.jetUnlocks | LoginMessages.scoringModes | LoginMessages.coopStrike | LoginMessages.keepAlive | LoginMessages.serverName;
+				LoginMessages responses = LoginMessages.serverAssignedTag | LoginMessages.realisticFlight | LoginMessages.statsAndAdmin | LoginMessages.changePassword | LoginMessages.messaging | LoginMessages.jetTypes | LoginMessages.racing | LoginMessages.jetUnlocks | LoginMessages.scoringModes | LoginMessages.coopStrike | LoginMessages.keepAlive | LoginMessages.serverName | LoginMessages.strikeWatch;
 				if (admin)
 					responses |= LoginMessages.admin;
 				if (outcome == LoginOutcome.guest)
@@ -1102,6 +1109,10 @@ namespace TDVServer
 				if (!clientList.ContainsKey(tag))
 					return;
 				c = rcvData.ReadSByte();
+				// Not a command: a flight update from a game that has just ended reaching the lobby late. Its bytes used
+				// to be read as commands, which could throw and disconnect the player when a game ended.
+				if (c != 1)
+					return;
 				if (c == 1) {
 					byte command = rcvData.ReadByte();
 					if (ServerCommands.TryHandle(command, rcvData, clientList[tag]))
@@ -1260,11 +1271,14 @@ namespace TDVServer
 								gLWriter.Write((byte)0);
 								gLWriter.Write((byte)0);
 								foreach (Game g in gameList.Values) {
-									if (g.type == Game.GameType.freeForAll || !g.isOpen(tag, 0))
+									// A game under way is listed too, for spectators: it can be watched, not joined as a pilot.
+									bool watchOnly = g.type != Game.GameType.freeForAll && g.hasStarted;
+									if (g.type == Game.GameType.freeForAll || (!g.isOpen(tag, 0) && !watchOnly))
 										continue;
 									numberOfGames++;
 									gLWriter.Write(g.id);
-									gLWriter.Write(g.ToString() + (g.forcedJet.HasValue ? ". Everyone flies the " + TDV.Jets.byId(g.forcedJet.Value).Name : ""));
+									gLWriter.Write(g.ToString() + (g.forcedJet.HasValue ? ". Everyone flies the " + TDV.Jets.byId(g.forcedJet.Value).Name : "")
+										+ (watchOnly ? ". Under way: you can watch as a spectator" : ""));
 									gLWriter.Write((int)g.type);
 								}
 								gLWriter.Flush();
@@ -1350,6 +1364,11 @@ namespace TDVServer
 							if (voice != null)
 								sendVoice(tag, voice);
 							break;
+
+						default:
+							// A command the lobby doesn't take, such as one a game sent just before it ended (a strike
+							// kill, a flight event). Its arguments can't be read as commands, so the rest is dropped.
+							return;
 					} //switch
 				} //if explicit command
 			} //foreach serverCommand
@@ -1382,6 +1401,9 @@ namespace TDVServer
 			}
 			p.host = false;
 			p.location = null;
+			// Back in the lobby as a pilot: someone who watched their last game used to create their next one as a
+			// spectator, with no jet of their own.
+			p.entryMode = 0;
 			lock (returnLock) {
 				returns.Add(p);
 			}
@@ -1534,6 +1556,9 @@ namespace TDVServer
 			}
 			String name = gameList[id].ToString();
 			if (!gameList[id].isOpen(tag, clientList[tag].entryMode)) {
+				if (gameList[id].type != Game.GameType.freeForAll && gameList[id].hasStarted)
+					CSCommon.sendData(clientList[tag].client, CSCommon.buildCMDString(CSCommon.cmd_serverMessage,
+						"That game is under way, so you can only watch it as a spectator."));
 				CSCommon.sendResponse(clientList[tag].client, false);
 				return null;
 			}

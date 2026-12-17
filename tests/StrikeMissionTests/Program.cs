@@ -50,6 +50,19 @@ static class Program
 			&& text.Contains("3 of 3 enemies in 2 minutes 30 seconds") && text.EndsWith("Ann 2, Bob 1."));
 		check("Co-op: valor is 2 an enemy and 10 for a win", r.valorFor("Ann", o) == 14 && r.valorFor("Cy", o) == 10);
 
+		check("Co-op: the server lists the destroyed enemies for spectators", String.Join(",", r.destroyedIndices()) == "0,1,2");
+
+		// Watching a co-op strike: what a spectator hears from the mission file and the server's reports.
+		check("Watch: enemy numbers follow the file, skipping the carrier",
+			StrikeRules.enemyAt(m, 0).kind == Kind.sam && StrikeRules.enemyAt(m, 1).kind == Kind.sam
+			&& StrikeRules.enemyAt(m, 2).kind == Kind.tank && StrikeRules.enemyAt(m, 3) == null && StrikeRules.enemyAt(m, -1) == null);
+		String w = StrikeRules.watchStatus(m, new List<int> { 0 }, 0.5);
+		check("Watch: status before the wave (" + w + ")", w.StartsWith("1 SAM") && w.Contains("1 more enemy is on the way") && w.Contains("flown"));
+		w = StrikeRules.watchStatus(m, new List<int> { 0 }, 2);
+		check("Watch: status after the wave (" + w + ")", w.Contains("1 tank") && !w.Contains("on the way"));
+		w = StrikeRules.watchStatus(m, new List<int> { 0, 1, 2 }, 2);
+		check("Watch: nothing left (" + w + ")", w.StartsWith("No enemies left"));
+
 		StrikeMissionSpec timed = StrikeMissionSpec.parse("name: T\ntime limit: 5\nsam: course 0, 5 miles\n");
 		r = new TDVServer.StrikeReferee(timed);
 		r.begin(t0);
