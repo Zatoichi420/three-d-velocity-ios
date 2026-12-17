@@ -33,6 +33,8 @@ namespace TDV
 		public static readonly float[] Distances = { 5, 8, 10, 12, 15, 20, 25, 30, 35, 40, 50 };
 		public static readonly float[] Spreads = { 0.5f, 1, 2, 3, 5 };
 		public static readonly float[] Patrols = { 1, 2, 3 };
+		/// <summary>Patrol squares for choppers and fighters, which need more room to turn.</summary>
+		public static readonly float[] AircraftPatrols = { 5, 10, 20 };
 		public static readonly float[] Arrivals = { 0, 1, 2, 3, 4, 5, 8, 10, 15 };
 		public static readonly float[] TimeLimits = { 0, 3, 5, 8, 10, 15, 20, 30 };
 
@@ -50,8 +52,8 @@ namespace TDV
 				case StrikeMissionSpec.Kind.radar: return "Radar station: fires missiles";
 				case StrikeMissionSpec.Kind.tank: return "Tank: drives about and fires missiles; can patrol or attack the carrier";
 				case StrikeMissionSpec.Kind.battleship: return "Battleship: big guns; can patrol or attack the carrier";
-				case StrikeMissionSpec.Kind.chopper: return "Chopper: slow, tough and chases you";
-				case StrikeMissionSpec.Kind.fighter: return "Fighter: an enemy jet";
+				case StrikeMissionSpec.Kind.chopper: return "Chopper: slow and tough; can chase you, patrol or run away";
+				case StrikeMissionSpec.Kind.fighter: return "Fighter: an enemy jet; can chase you, patrol or run away";
 				case StrikeMissionSpec.Kind.carrier: return "Aircraft carrier: yours, to defend";
 			}
 			return k.ToString();
@@ -90,6 +92,8 @@ namespace TDV
 				s += ", spread " + miles(p.spread);
 			if (p.patrol > 0f)
 				s += ", patrolling " + miles(p.patrol);
+			if (p.flees)
+				s += ", running away";
 			if (p.attacks)
 				s += ", attacking the carrier";
 			if (p.after > 0f)

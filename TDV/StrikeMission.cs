@@ -6,6 +6,7 @@
 * Copyright (C) Munawar Bijani
 *
 * Changes (2026, forum report): mission tanks get endless shells (Tank.armForStrikeMission).
+* Changes (2026, forum request): choppers and fighters get their pursue, patrol or flee orders (giveStrikeOrder).
 * Changes (2026, co-op strike): online co-op strikes (Options.Modes.onlineStrike). Every pilot's game runs the same
 * mission; enemies are numbered in file order, a destroyed enemy is reported to the server and removed from everyone
 * else's game, and the server ends the mission.
@@ -450,7 +451,7 @@ namespace TDV
 				}
 				if (!p.isFriendly)
 					lock (sync)
-						enemies[o.id] = new Live { obj = o, kind = p.kind, attacks = p.attacks, patrols = p.patrol > 0f, index = mine };
+						enemies[o.id] = new Live { obj = o, kind = p.kind, attacks = p.attacks, patrols = p.patrol > 0f && !p.isAircraft, index = mine };
 			}
 		}
 
@@ -470,14 +471,18 @@ namespace TDV
 					}
 				case StrikeMissionSpec.Kind.battleship:
 					return new BattleShip(x, y, route(p, x, y));
-				case StrikeMissionSpec.Kind.chopper:
-					return new Chopper(x, y);
+				case StrikeMissionSpec.Kind.chopper: {
+						Chopper c = new Chopper(x, y);
+						c.giveStrikeOrder(p.order, p.patrol);
+						return c;
+					}
 				case StrikeMissionSpec.Kind.fighter: {
 						nextFighter = nextFighter % 6 + 1;
 						Aircraft f = new Aircraft(0, 1500, "f" + nextFighter, true, new Track(Options.currentTrack));
 						f.x = x;
 						f.y = y;
 						f.startAtHeight(15000f);
+						f.giveStrikeOrder(p.order, p.patrol);
 						return f;
 					}
 				case StrikeMissionSpec.Kind.carrier: {

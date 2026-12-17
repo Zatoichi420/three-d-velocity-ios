@@ -1,0 +1,139 @@
+/* This source is provided under the GNU AGPLv3  license. You are free to modify and distribute this source and any containing work (such as sound files) provided that:
+* - You make available complete source code of modifications, even if the modifications are part of a larger project, and make the modified work available under the same license (GNU AGPLv3).
+* - You include all copyright and license notices on the modified source.
+* - You state which parts of this source were changed in your work
+* Note that containing works (such as SharpDX) may be available under a different license.
+* Added in 2026 (forum request): a strike mission's choppers and fighters can patrol or flee instead of chasing.
+*/
+using System;
+using BPCSharedComponent.VectorCalculation;
+
+namespace TDV
+{
+	public partial class Aircraft
+	{
+		private StrikeOrders.AircraftOrder strikeOrder = StrikeOrders.AircraftOrder.pursue;
+		private float orderHomeX, orderHomeY, orderPatrolMiles;
+		private float orderAltitude = -1f;
+		private int orderLeg;
+		private bool orderEngaged;
+
+		/// <summary>What this aircraft was told to do in a strike mission; pursue unless the mission file says otherwise.</summary>
+		public StrikeOrders.AircraftOrder order
+		{
+			get { return strikeOrder; }
+		}
+
+		/// <summary>True while a fleeing aircraft is running from the player (for tests).</summary>
+		public bool isFleeing { get; private set; }
+
+		/// <summary>True while a patrolling aircraft has spotted the player and is attacking.</summary>
+		public bool isEngaged
+		{
+			get { return orderEngaged; }
+		}
+
+		/// <summary>Gives a strike mission's chopper or fighter its orders; its square starts where it is now.</summary>
+		public void giveStrikeOrder(StrikeOrders.AircraftOrder o, float patrolMiles)
+		{
+			strikeOrder = o;
+			orderHomeX = x;
+			orderHomeY = y;
+			orderPatrolMiles = patrolMiles;
+			orderLeg = 0;
+			orderEngaged = false;
+		}
+
+		/// <summary>
+		/// Flies this tick's patrol or flight from the player, if its orders say so and it isn't attacking. Returns
+		/// false when the usual combat pilot should fly instead (pursue orders, or a patrol that spotted the player).
+		/// While it follows orders it doesn't fire or look for a new lock.
+		/// </summary>
+		private bool followStrikeOrder()
+		{
+			isFleeing = false;
+			if (strikeOrder == StrikeOrders.AircraftOrder.pursue || !isAI || isReceiver() || inSplitS || Mission.player == null)
+				return false;
+			StrikeOrders.OrderStep s = StrikeOrders.orderStep(strikeOrder, x, y, orderHomeX, orderHomeY, orderPatrolMiles,
+				orderLeg, orderEngaged, Mission.player.x, Mission.player.y);
+			orderLeg = s.leg;
+			orderEngaged = s.engaged;
+			isFleeing = s.fleeing;
+			if (s.pursue)
+				return false;
+			if (isOnRunway)
+				return false;
+			if (orderAltitude < 0f)
+				orderAltitude = z;
+			flyToward(Degrees.GetDegreesBetween(x, y, s.toX, s.toY));
+			return true;
+		}
+
+		/// <summary>Turns toward a course and holds the height it had when it started following orders.</summary>
+		private void flyToward(int course)
+		{
+			if (maxThrottlePosition - throttlePosition > 1)
+				actionsArray.Add(Action.throttleUp);
+			int off = Degrees.getDifference(direction, course);
+			Degrees.Rotation r = Degrees.getShortestRotation(direction, course);
+			int turn = r == Degrees.Rotation.clockwise ? 1 : r == Degrees.Rotation.counterClockwise ? -1 : 0;
+			if (usesRealisticPilot()) {
+				ComputerPilot.Situation s = new ComputerPilot.Situation();
+				s.speed = speed;
+				s.stallSpeed = realisticStallSpeed();
+				s.availableG = FlightModel.availableG(speed, z, currentWeight(), !isLandingGearRetracted, airframe);
+				s.altitude = z;
+				s.hardDeck = minAltitude;
+				s.onRunway = isOnRunway;
+				s.groundAttackRules = Options.groundAttackRules;
+				s.followsAnyHeight = true;
+				s.hasAfterburner = m_jet.HasAfterburner && !enginesOff;
+				s.afterburnerOn = afterburnersActive;
+				s.fuelFraction = getMaxFuelWeight() > 0f ? getFuelWeight() / getMaxFuelWeight() : 1f;
+				s.bank = bankAngle;
+				// The point it flies to stands in for a target at its own patrol height.
+				s.hasTarget = true;
+				s.targetAltitude = orderAltitude;
+				s.targetDistance = 5f;
+				s.angleOff = off;
+				s.turnDirection = turn;
+				s.targetBehind = off > 90;
+				s.reacts = true;
+				s.considersSplitS = false;
+				ComputerPilot.Decision d = ComputerPilot.decide(s);
+				pilotWantsAfterburner = d.afterburner;
+				bankAngle = d.bank;
+				if (d.brake)
+					actionsArray.Add(Action.brake);
+				if (d.rudder > 0)
+					actionsArray.Add(Action.turnRight);
+				else if (d.rudder < 0)
+					actionsArray.Add(Action.turnLeft);
+				if (d.climb > 0)
+					actionsArray.Add(facingState == FacingState.inverted ? Action.descend : Action.ascend);
+				else if (d.climb < 0)
+					actionsArray.Add(facingState == FacingState.inverted ? Action.ascend : Action.descend);
+				if (pilotWantsAfterburner)
+					actionsArray.Add(Action.activateAfterburners);
+			} else {
+				if (off > 45) {
+					bankAngle = turn > 0 ? 60 : -60;
+				} else {
+					bankAngle = 0;
+					if (turn > 0)
+						actionsArray.Add(Action.turnRight);
+					else if (turn < 0)
+						actionsArray.Add(Action.turnLeft);
+				}
+				if (z < orderAltitude - 500f)
+					actionsArray.Add(facingState == FacingState.inverted ? Action.descend : Action.ascend);
+				else if (z > orderAltitude + 500f)
+					actionsArray.Add(facingState == FacingState.inverted ? Action.ascend : Action.descend);
+				else if (noseAngle != 0 && !isLeveling)
+					actionsArray.Add(Action.level);
+			}
+			if (!isLandingGearRetracted)
+				actionsArray.Add(Action.retractLandingGear);
+		}
+	}
+}
