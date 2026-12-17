@@ -838,6 +838,7 @@ namespace TDV
 									case CSCommon.cmd_gameEnded:
 										Options.serverEndedGame = true;
 										OnlineRules.gameEnded();
+										Interaction.serverEndedOnlineGame();
 										break;
 
 									case CSCommon.cmd_gameRules:

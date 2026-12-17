@@ -472,6 +472,11 @@ namespace TDV
 		//rather than the main game thread
 		public static void endGame()
 		{
+			// Online, a game ends once: the server's end, a spectator leaving and a last kill can all get here.
+			if (Interlocked.Exchange(ref endGameStarted, 1) != 0 && Options.isPlayingOnline) {
+				System.Diagnostics.Trace.WriteLine("End game called again; already ending.");
+				return;
+			}
 			System.Diagnostics.Trace.WriteLine("End game called.");
 			if (Options.isPlayingOnline && Options.mode == Options.Modes.oneOnOne)
 				OnlineRules.noteLocalGameOver(Mission.player != null && Mission.player.damage <= 0); // come back if shot down
@@ -528,6 +533,27 @@ namespace TDV
 				Common.playUntilKeyPress(DSound.SoundPath + "/c.ogg");
 			}
 			repop();
+		}
+
+		// Set once endGame has run for this game; cleared by clearData.
+		private static int endGameStarted;
+
+		/// <summary>
+		/// The server ended our online game (cmd_gameEnded). Usually something in the game ends it here too, such as a
+		/// jet going down. But when the server ends it with nothing happening in our game (a co-op strike won by the
+		/// last kill, a timed match, the host leaving), nothing did, and the game sat there after the result was read.
+		/// So if the game hasn't ended itself shortly after, end it, back to the hangar.
+		/// </summary>
+		public static void serverEndedOnlineGame()
+		{
+			new Thread(() => {
+				Thread.Sleep(1500);
+				if (Volatile.Read(ref endGameStarted) != 0 || !inOnlineGame || Options.requestedShutdown)
+					return;
+				System.Diagnostics.Trace.WriteLine("The server ended the game and nothing here did; ending it.");
+				terminateAllProjectors(false);
+				endGame();
+			}) { IsBackground = true }.Start();
 		}
 
 		/// <summary>
@@ -714,6 +740,7 @@ namespace TDV
 			Mission.reset(Options.Modes.mission);
 			Common.exitMenus = false;
 			Options.entryMode = 0;
+			Interlocked.Exchange(ref endGameStarted, 0);
 			currentTrack = null;
 			rankArray = new List<Aircraft>();
 			DSound.setListener(); //reset the listener, or create it
