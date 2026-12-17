@@ -172,6 +172,42 @@ static class Program
 		Check("messages: a call sign with a colon in a chat line", Messaging.senderOfChat("Ace: the: best") == "Ace");
 	}
 
+	/// <summary>
+	/// Forum report: in the tutorial's throttle step, a player at idle heard the speed keep rising. The flight itself
+	/// slows at idle in both realistic and classic flight (the speed came from the stick's lever overriding the keys).
+	/// </summary>
+	static void TrainingIdleSlowsDown()
+	{
+		Console.WriteLine("Training at idle slows down");
+		Options.Modes oldMode = Options.mode;
+		bool oldRealistic = Options.trainingRealisticFlight;
+		try {
+			NewGame();
+			AddPlayer();
+			Options.mode = Options.Modes.training;
+			var bf = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+			foreach (bool realistic in new[] { true, false }) {
+				Options.trainingRealisticFlight = realistic;
+				Aircraft j = NewComputerJet("x1");
+				j.isOnRunway = false; j.z = 2000f; j.speed = 300f;
+				typeof(Aircraft).GetField("throttlePosition", bf).SetValue(j, typeof(Aircraft).GetProperty("minThrottlePosition", bf).GetValue(j));
+				MethodInfo thr = typeof(Aircraft).GetMethod("throttle", bf);
+				float last = j.speed;
+				bool rose = false;
+				for (int t = 0; t < 600; t++) {
+					thr.Invoke(j, null);
+					if (j.speed > last + 0.01f)
+						rose = true;
+					last = j.speed;
+				}
+				Check((realistic ? "realistic" : "classic") + " training: at idle in level flight the speed only falls", !rose && j.speed < 150f, "speed after a minute " + j.speed);
+			}
+		} finally {
+			Options.mode = oldMode;
+			Options.trainingRealisticFlight = oldRealistic;
+		}
+	}
+
 	static int Main()
 	{
 		soundRoot = Path.Combine(Path.GetTempPath(), "tdv-bot-tests-" + Environment.ProcessId);
@@ -207,6 +243,7 @@ static class Program
 			StrikeMissions();
 			CoopStrike();
 			ForumReportFixes();
+			TrainingIdleSlowsDown();
 			ReadoutButtonTests.run((what, expected, actual) => Check(what, expected == actual));
 		} finally {
 			Directory.SetCurrentDirectory(Path.GetTempPath());

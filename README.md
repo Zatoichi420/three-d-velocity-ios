@@ -234,7 +234,7 @@ Then try a **Strike mission** under Mode selection. Pick one from the list (easi
 
 To take off: throttle up with Up Arrow, and once you pass 150 mph (press F2 to hear your speed), hold Page Down to climb. Raise the landing gear with G once you are off the ground, and press Home to level off.
 
-The speed key (F2) says your airspeed in knots, as a real cockpit does: 100 knots is about 115 mph. It is your speed along your flight path, so it reads true in steep climbs and dives too. The speeds the game asks for while you fly are in knots too.
+The speed key (F2) says your airspeed in knots, as a real cockpit does: 100 knots is about 115 mph. It is your speed along your flight path, so it reads true in steep climbs and dives too. The speeds the game asks for while you fly are in knots too. With a screen reader it also says your throttle as a percentage (0 is idle, 100 is full power).
 
 To land: you can only land when the game sends you in to land, such as at the end of a race, when a fight ends, or in training and the tutorial. Your target is then the landing beacon at the runway. Touch down within 5 miles of it, right way up, with the gear down (G). With realistic flight, be at 215 knots or less with the nose no more than 10 degrees down; with classic flight, 345 knots or less with the nose no more than 30 degrees down. Descending speeds the jet up, so pull the throttle back as you go down. If a landing goes wrong, the game says why.
 
@@ -408,7 +408,7 @@ Everything else stays on the keyboard. To change a button, go to Settings, Map k
 
 ### Flight sticks
 
-The stick banks and pitches the jet, the rudder (or a twist of the stick) turns, the throttle lever sets the throttle, and the hat switch changes the point of view (left and right) and the music volume (up and down). Default buttons:
+The stick banks and pitches the jet, the rudder (or a twist of the stick) turns, the throttle lever sets the throttle (the throttle keys work too, until you next move the lever), and the hat switch changes the point of view (left and right) and the music volume (up and down). Default buttons:
 
 | Action | Button |
 | --- | --- |
