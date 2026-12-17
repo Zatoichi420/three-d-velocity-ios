@@ -20,6 +20,7 @@
 * Changes (2026, co-op strike): co-op strikes (GameType coopStrike) are created with a mission from ServerMissions (LoginMessages.coopStrike).
 * Changes (2026, chat rooms): the permanent rooms come from rooms.json (SavedRooms.cs) instead of being built in; admins
 * can add permanent rooms and remove any room, which sends anyone in it back to the lobby.
+* Changes (2026): prints its release version (such as v1.2.0, or dev) at startup, with --version and the version command.
 * Changes (2026, watching games): games under way are listed for spectators, and late packets from a game that just
 * ended no longer disconnect the player (the lobby used to read a flight update's bytes as commands).
 */
@@ -456,6 +457,25 @@ namespace TDVServer
 	public static class Server
 	{
 		private static String serverVersion = "";
+
+		/// <summary>
+		/// The release this server was built as, such as v1.2.0, or "dev" for a build the Release workflow didn't
+		/// make (ReleaseTag in TDVServer.csproj).
+		/// </summary>
+		public static String ReleaseTag
+		{
+			get
+			{
+				foreach (AssemblyMetadataAttribute a in typeof(Server).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()) {
+					if (a.Key == "ReleaseTag" && !String.IsNullOrWhiteSpace(a.Value))
+						return a.Value.Trim();
+				}
+				return "dev";
+			}
+		}
+
+		/// <summary>What the server says about its version: the release, then the server's own build number.</summary>
+		public static String VersionText => "Three-D Velocity server " + ReleaseTag + " (build " + serverVersion + ")";
 		public delegate void gameFinishedHandler(Game sender);
 		private static ServerConfig config;
 
@@ -568,7 +588,7 @@ namespace TDVServer
 				return 0;
 			}
 			if (config.ShowVersion) {
-				Console.WriteLine(serverVersion);
+				Console.WriteLine(VersionText);
 				return 0;
 			}
 			logLevel = config.LogLevel;
@@ -583,7 +603,7 @@ namespace TDVServer
 				Console.Error.WriteLine("Cannot use data directory " + dataDir + ": " + e.Message);
 				return 1;
 			}
-			output(LoggingLevels.indiscriminate, "Running server version " + serverVersion);
+			output(LoggingLevels.indiscriminate, "Running " + VersionText);
 			output(LoggingLevels.indiscriminate, "Configuration: " + config.Describe());
 			if (config.DataDirectoryNote != null)
 				output(LoggingLevels.indiscriminate, config.DataDirectoryNote);

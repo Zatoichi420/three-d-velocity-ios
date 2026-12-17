@@ -37,6 +37,8 @@ concurrency:
 jobs:
   server:
     uses: ./.github/workflows/server.yml
+    with:
+      release-tag: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
 
   client:
     uses: ./.github/workflows/client-windows.yml

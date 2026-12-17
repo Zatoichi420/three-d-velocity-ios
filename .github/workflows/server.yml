@@ -61,9 +61,20 @@ on:
   workflow_dispatch:
   # Lets the Release workflow build and test the server as part of a release.
   workflow_call:
+    inputs:
+      release-tag:
+        description: 'The release being built, such as v1.2.0. The server prints it when it starts.'
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
+
+env:
+  # Read by the server's project file (MSBuild takes environment variables as properties). Empty outside a
+  # release, so the server says "dev".
+  ReleaseTag: ${{ inputs.release-tag }}
 
 jobs:
   build:
@@ -101,6 +112,15 @@ jobs:
 
       - name: Smoke test (start, log in, shut down cleanly)
         run: ${{ matrix.python }} .github/scripts/server-smoke-test.py out/TDVServer-${{ matrix.rid }}/${{ matrix.exe }}
+
+      - name: Check the server reports its version
+        shell: bash
+        env:
+          EXPECTED: ${{ inputs.release-tag || 'dev' }}
+        run: |
+          out="$(out/TDVServer-${{ matrix.rid }}/${{ matrix.exe }} --version)"
+          echo "$out"
+          case "$out" in *" $EXPECTED "*) ;; *) echo "::error::Expected version $EXPECTED"; exit 1 ;; esac
 
       - name: Multiplayer robustness test (dropped pilot, bad packets)
         run: ${{ matrix.python }} .github/scripts/server-multiplayer-test.py out/TDVServer-${{ matrix.rid }}/${{ matrix.exe }}
