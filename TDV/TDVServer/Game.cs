@@ -854,6 +854,7 @@ namespace TDVServer
 		{
 			antiCheat.Forget(tag);
 			Player leaving = clientList[tag];
+			bool wasSpectator = leaving.entryMode == 1; // returnFromGame resets it
 			if (referee != null)
 				referee.leave(tag);
 			// Shot down in a game with respawns: they'll be back, so the game goes on, even for the host.
@@ -885,11 +886,16 @@ namespace TDVServer
 			//now game is unbalanced, so call it quit since players may cheat this way,
 			//by starting a team death, disconnecting, and the other team gets all the points.
 			//Or if there's a death match and only one player remains after this disconnect, just end the game since one player in a deth match is pointless!
-			if (type == GameType.teamDeath && d == DisconnectMethod.midGame)
+			// Spectators don't count: one leaving doesn't end a team death, and a death match is down to its last jet
+			// when one pilot is left, however many are watching.
+			List<Player> pilotsLeft = clientList.Values.Where(p => p.entryMode != 1).ToList();
+			if (wasSpectator) {
+				// a spectator leaving changes nothing for the pilots
+			} else if (type == GameType.teamDeath && d == DisconnectMethod.midGame)
 				forceGameEnd = true;
-			else if (type == GameType.oneOnOne && clientList.Count == 1 && !scoring.respawns) {
+			else if (type == GameType.oneOnOne && pilotsLeft.Count == 1 && !scoring.respawns) {
 				// Last jet standing: say who it is.
-				Player last = clientList.Values.First();
+				Player last = pilotsLeft[0];
 				if (!forceGameEnd && gameStarted && last.entryMode != 1 && participants.Count >= 2)
 					resultMessage = last.name + " is the last jet standing and wins!";
 				forceGameEnd = true;
@@ -968,7 +974,8 @@ namespace TDVServer
 				return false;
 			if (type == GameType.freeForAll)
 				return false;
-			if (clientList.Count == 0) {
+			// No pilots left (spectators alone don't keep a game going).
+			if (!clientList.Values.Any(p => p.entryMode != 1)) {
 				// Everyone may just have been shot down at once; give them time to come back.
 				if (scoring.respawns && gameStarted && (DateTime.UtcNow - lastRespawnLeave).TotalSeconds < RespawnWaitSeconds)
 					return false;

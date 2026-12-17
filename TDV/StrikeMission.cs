@@ -631,8 +631,8 @@ namespace TDV
 			left = enemiesAlive() + wavesToCome();
 			if (isOnline) {
 				left -= goneBeforeArrivalCount();
-				// A pilot who was shot down and is watching doesn't claim kills: the pilot who made it reports it.
-				if (l.remoteBy == null && !downedWatching)
+				// Also after we were shot down: a missile we fired before that can still destroy something.
+				if (l.remoteBy == null)
 					Client.sendData(CSCommon.buildCMDString(CSCommon.cmd_strikeDestroyed, (short)l.index));
 				say((l.remoteBy == null ? "" : l.remoteBy + ": ") + StrikeRules.destroyedText(l.kind, Math.Max(0, left)));
 				return; // the server decides when the mission is won

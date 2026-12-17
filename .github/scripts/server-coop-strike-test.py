@@ -299,6 +299,29 @@ def main():
         assert wait_for([host, c], lambda: any("no pilots are left" in m for m in host.messages())
                         and any("no pilots are left" in m for m in c.messages()), 5), (host.messages(), c.messages())
 
+        print("A death match under way: listed for watching, a pilot can't join, a spectator starts at once")
+        time.sleep(1.5)  # everyone back in the lobby from the last strike
+        bob.drain()
+        bob.send(mp.command(CMD_CREATE_GAME, bytes([1]) + struct.pack("<i", 9) + bytes([1])))
+        host = Watcher(bob)
+        host.pump(1.0)
+        join(carol)
+        time.sleep(1.0)
+        c = Watcher(carol)
+        assert race.ask(bob, CMD_REQUEST_START)[0] == 1
+        description, _ = join(boss)  # as a pilot: refused, with the reason
+        assert "Under way" in description, description
+        sp = Watcher(boss)
+        assert wait_for([sp], lambda: any("under way" in m for m in sp.messages()), 3), sp.messages()
+        join(boss, spectator=True)
+        sp = Watcher(boss)
+        assert wait_for([sp], lambda: sp.commands(CMD_START_GAME), 3), "the late spectator wasn't started"
+
+        print("Carol is shot down: Bob is the last jet standing even with Boss watching")
+        carol.send(mp.command(13))  # cmd_deleteFromGame, as a shot-down game sends
+        assert wait_for([host, sp], lambda: any("last jet standing" in m for m in host.messages())
+                        and sp.commands(CMD_GAME_ENDED), 5), (host.messages(), sp.messages())
+
         for p in (boss, bob, carol):
             p.sock.close()
         time.sleep(0.5)

@@ -1401,6 +1401,9 @@ namespace TDVServer
 			}
 			p.host = false;
 			p.location = null;
+			// Back in the lobby as a pilot: someone who watched their last game used to create their next one as a
+			// spectator, with no jet of their own.
+			p.entryMode = 0;
 			lock (returnLock) {
 				returns.Add(p);
 			}
