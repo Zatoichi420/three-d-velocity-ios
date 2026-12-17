@@ -5,6 +5,7 @@
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
 * Changes (2026, forum report): a radar station aims its missile where the player will be (RadarTower.aimAt).
+* Changes (2026, forum request): with classic flight, "Missile guidance: heat-seeking" steers locked missiles (steer).
 */
 using System;
 using System.IO;
@@ -64,6 +65,8 @@ namespace TDV
 			playSound3d(missileSound, false, true);
 			if (Options.useRealisticFlight)
 				guide();
+			else if (Options.missilesSeekHeat)
+				steer(); // classic flight with "Missile guidance: heat-seeking"
 			base.onTick();
 			if (inFiringRange())
 			{
@@ -94,6 +97,12 @@ namespace TDV
 				speed = FlightModel.missileSpeed(speed, flightSeconds, Common.interval);
 				maxSpeed = speed;
 			}
+			steer();
+		}
+
+		/// <summary>Turns toward the locked target, no faster than the missile's g limit allows.</summary>
+		private void steer()
+		{
 			if (origTarget == null || !Weapons.isValidLock(origTarget))
 				return;
 			int want = Degrees.GetDegreesBetween(x, y, origTarget.x, origTarget.y);

@@ -812,6 +812,24 @@ static class Program
 		WithSounds(() => { atJet = new Missile(jet.weapon); atJet.lockOn(other); atJet.use(); atJet.onTick(); });
 		Check("A missile at a jet still flies where it was aimed", atJet.direction == 0, "heading " + atJet.direction);
 
+		// "Missile guidance: heat-seeking" (classic flight): a locked missile turns toward its target, a little each
+		// tick, jets and ground targets alike. Training keeps straight missiles; online the game's setting applies.
+		bool oldSeek = Options.heatSeekingMissiles;
+		Options.heatSeekingMissiles = true;
+		Missile seeker = null;
+		WithSounds(() => { seeker = new Missile(jet.weapon); seeker.lockOn(other); seeker.use(); });
+		int startHeading = seeker.direction;
+		for (int i = 0; i < 20; i++)
+			WithSounds(seeker.onTick);
+		Check("A heat-seeking missile turns toward a jet 30 degrees off the nose", Degrees.getDifference(seeker.direction, 30) < Degrees.getDifference(startHeading, 30) && seeker.direction != 0, "heading " + startHeading + " then " + seeker.direction);
+		Options.Modes oldMode = Options.mode;
+		Options.mode = Options.Modes.training;
+		Check("Training keeps straight missiles", !Options.missilesSeekHeat);
+		Options.mode = oldMode;
+		Options.heatSeekingMissiles = false;
+		Check("Missile guidance is straight by default (the original)", !Options.missilesSeekHeat);
+		Options.heatSeekingMissiles = oldSeek;
+
 		// Radar stations: they fire at any height and aim where the jet will be.
 		Check("A radar aims straight at a jet that isn't moving", RadarTower.aimAt(0f, 0f, 5f, 8.66f, 0, 0f, 1500f) == 30);
 		int lead = RadarTower.aimAt(0f, 0f, 0f, 10f, 90, 500f, 1500f);

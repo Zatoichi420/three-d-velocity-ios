@@ -157,7 +157,9 @@ namespace TDV
 			/// <summary>The server's name follows everything else in the login response.</summary>
 			serverName = 1 << 24,
 			/// <summary>A pilot shot down in a co-op strike stays to watch it, and spectators can ask how it stands (cmd_strikeWatch, cmd_strikeProgress).</summary>
-			strikeWatch = 1 << 25
+			strikeWatch = 1 << 25,
+			/// <summary>Each game has a missile guidance setting chosen by its host (cmd_missileGuidance).</summary>
+			missileGuidance = 1 << 26
 		}
 
 		/// <summary>True if the last connection attempt reached the server but it didn't answer the log on in time.</summary>
@@ -191,6 +193,19 @@ namespace TDV
 		public static bool serverKnowsJets
 		{
 			get { return (m_messages & LoginMessages.jetTypes) == LoginMessages.jetTypes; }
+		}
+
+		/// <summary>True if the server passes on each game's missile guidance setting.</summary>
+		public static bool serverHasMissileGuidance
+		{
+			get { return (m_messages & LoginMessages.missileGuidance) == LoginMessages.missileGuidance; }
+		}
+
+		/// <summary>Tells the server this player's missile guidance choice, for the games they create.</summary>
+		public static void sendMissileGuidance()
+		{
+			if (serverHasMissileGuidance)
+				sendCommand(CSCommon.cmd_missileGuidance, Options.heatSeekingMissiles);
 		}
 
 		/// <summary>Tells the server which jet this player has picked, for the next game they join.</summary>
@@ -534,6 +549,8 @@ namespace TDV
 			processThread = new Thread(processRCV);
 			processThread.Start();
 			sendJetType(); // so the server can tell the other players which jet we fly
+			Options.onlineHeatSeekingMissiles = false; // until a game we join says otherwise
+			sendMissileGuidance();
 			if (voiceToken != 0) {
 				try {
 					VoiceChat.start(voiceToken, (IPEndPoint)client.Client.RemoteEndPoint);
@@ -794,6 +811,10 @@ namespace TDV
 										if (pToTerm != null)
 											pToTerm.requestingTerminate();
 										Interaction.clearLocks(idToTerminate);
+										break;
+
+									case CSCommon.cmd_missileGuidance: // The game we're joining: do classic-flight missiles steer?
+										Options.onlineHeatSeekingMissiles = cmds.ReadBoolean();
 										break;
 
 									case CSCommon.cmd_requestCreate: //Response from server for requestCreate command sent by client.

@@ -111,6 +111,39 @@ namespace TDV
 		/// </summary>
 		public static bool autoLevel = false;
 
+		/// <summary>
+		/// The "Missile guidance" setting for classic flight (2026, forum request): false flies missiles straight along
+		/// the jet's heading, as in the original game; true makes a missile with a lock steer toward its target, as it
+		/// does with realistic flight. Off by default; saved last in settings.tdv. Online, the game's host decides.
+		/// </summary>
+		public static bool heatSeekingMissiles = false;
+
+		/// <summary>The missile guidance of the online game being played, chosen by its host and sent by the server.</summary>
+		public static bool onlineHeatSeekingMissiles;
+
+		/// <summary>
+		/// True if classic-flight missiles with a lock steer to their target right now. Online it follows the game's
+		/// setting; training and the tutorial keep the original straight missiles.
+		/// </summary>
+		public static bool missilesSeekHeat
+		{
+			get
+			{
+				if (isPlayingOnline)
+					return onlineHeatSeekingMissiles;
+				return mode != Modes.training && heatSeekingMissiles;
+			}
+		}
+
+		/// <summary>Switches missile guidance and returns what to say about it.</summary>
+		public static String toggleMissileGuidance()
+		{
+			heatSeekingMissiles = !heatSeekingMissiles;
+			return heatSeekingMissiles
+				? "Missile guidance: heat-seeking. With classic flight, a missile with a lock steers toward its target, yours and the enemy's."
+				: "Missile guidance: straight, as in the original. With classic flight, missiles fly straight along your heading, so line the target up before you fire.";
+		}
+
 		/// <summary>Turns Auto-level on or off and returns what to say about it.</summary>
 		public static String toggleAutoLevel()
 		{
@@ -473,6 +506,7 @@ namespace TDV
 			s.Write(onlinePassword ?? "");
 			s.Write(jetType);
 			s.Write(autoLevel);
+			s.Write(heatSeekingMissiles);
 			s.Flush();
 		}
 		public static void readFromFile()
@@ -532,6 +566,7 @@ namespace TDV
 				byte jt = s.ReadByte();
 				jetType = Jets.find(jt) != null ? jt : Jets.OriginalId;
 				autoLevel = s.ReadBoolean();
+				heatSeekingMissiles = s.ReadBoolean();
 			}
 			catch (Exception e)
 			{

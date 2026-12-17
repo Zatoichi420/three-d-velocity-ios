@@ -112,6 +112,8 @@ namespace TDVServer
 		/// uses the server's realistic-flight option. Sent to each player as they join.
 		/// </summary>
 		public bool realisticFlight = true;
+		/// <summary>Classic-flight missiles with a lock steer to their target (the host's "Missile guidance").</summary>
+		public bool heatSeekingMissiles;
 		/// <summary>Set when the host chose "same jet for everyone": the jet everyone in this game flies. Null means any jet.</summary>
 		public byte? forcedJet;
 
@@ -219,6 +221,8 @@ namespace TDVServer
 							referee.addRacer(tag, p.name, true);
 						int maxWeight = 0;
 						CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_position, next++, (short)0));
+						if (p.knowsMissileGuidance) // older games don't know the command
+							CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_missileGuidance, heatSeekingMissiles));
 						CSCommon.sendData(p.client,
 						CSCommon.buildCMDString(CSCommon.cmd_requestCreate, p.name, maxWeight, realisticFlight));
 						// The jet they fly here: the host's if the host chose "same jet for everyone", else their own
@@ -924,7 +928,7 @@ namespace TDVServer
 				foreach (String name in names)
 					r += name + ", ";
 			}
-			r += realisticFlight ? " (realistic flight)" : " (classic flight)";
+			r += realisticFlight ? " (realistic flight)" : heatSeekingMissiles ? " (classic flight, heat-seeking missiles)" : " (classic flight)";
 			return r;
 		}
 
