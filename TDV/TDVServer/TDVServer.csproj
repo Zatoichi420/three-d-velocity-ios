@@ -5,8 +5,20 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>TDVServer</RootNamespace>
     <AssemblyName>TDVServer</AssemblyName>
-    <!-- Version and assembly attributes come from Properties/AssemblyInfo.cs and shared/GlobalAssemblyInfo.cs. -->
-    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <!--
+      Version and assembly attributes come from Properties/AssemblyInfo.cs and shared/GlobalAssemblyInfo.cs, so
+      the SDK doesn't write those. It still writes AssemblyMetadata (the release tag below).
+    -->
+    <GenerateAssemblyTitleAttribute>false</GenerateAssemblyTitleAttribute>
+    <GenerateAssemblyDescriptionAttribute>false</GenerateAssemblyDescriptionAttribute>
+    <GenerateAssemblyCompanyAttribute>false</GenerateAssemblyCompanyAttribute>
+    <GenerateAssemblyProductAttribute>false</GenerateAssemblyProductAttribute>
+    <GenerateAssemblyCopyrightAttribute>false</GenerateAssemblyCopyrightAttribute>
+    <GenerateAssemblyTrademarkAttribute>false</GenerateAssemblyTrademarkAttribute>
+    <GenerateAssemblyConfigurationAttribute>false</GenerateAssemblyConfigurationAttribute>
+    <GenerateAssemblyVersionAttribute>false</GenerateAssemblyVersionAttribute>
+    <GenerateAssemblyFileVersionAttribute>false</GenerateAssemblyFileVersionAttribute>
+    <GenerateAssemblyInformationalVersionAttribute>false</GenerateAssemblyInformationalVersionAttribute>
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <!-- The server needs no culture data; this keeps the self-contained binary free of an ICU dependency. -->
@@ -21,6 +33,18 @@
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <DebugType>embedded</DebugType>
   </PropertyGroup>
+
+  <!--
+    The release this build is, such as v1.2.0. The Release workflow sets it
+    (`dotnet publish ... -p:ReleaseTag=v1.2.0`); any other build says "dev". Printed when the server starts,
+    with the version option and the version console command.
+  -->
+  <PropertyGroup>
+    <ReleaseTag Condition="'$(ReleaseTag)' == ''">dev</ReleaseTag>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="ReleaseTag" Value="$(ReleaseTag)" />
+  </ItemGroup>
 
   <ItemGroup>
     <Compile Include="..\..\shared\GlobalAssemblyInfo.cs" Link="Properties\GlobalAssemblyInfo.cs" />

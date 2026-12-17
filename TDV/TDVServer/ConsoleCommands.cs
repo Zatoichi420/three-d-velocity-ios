@@ -10,6 +10,7 @@
 * Changes (2026): motd shows, sets or clears the message of the day. rooms, addroom and removeroom manage chat rooms.
 * Changes (2026, online racing): tracks, addtrack and removetrack.
 * Changes (2026, co-op strike): missions, addmission and removemission.
+* Changes (2026): version says which release of the server this is.
 * Changes (2026): accounts lists every registered account; deleteaccount deletes one (asks to confirm).
 */
 using System;
@@ -62,6 +63,7 @@ namespace TDVServer
   options                      Change how long a half-sent packet may take (not an idle timeout).
   shutdown                     Shut down after a five minute warning.
   exit                         Shut down now.
+  version                      Which release of the server this is.
   help                         This list.";
 
 		/// <summary>
@@ -78,6 +80,8 @@ namespace TDVServer
 				case "help":
 				case "?":
 					return new List<string> { Help };
+				case "version":
+					return lines(Server.VersionText);
 				case "players":
 				case "who":
 					return players();
