@@ -208,6 +208,49 @@ namespace TDV
 			return String.Join(", ", parts.GetRange(0, parts.Count - 1)) + " and " + parts[parts.Count - 1];
 		}
 
+		/// <summary>
+		/// The group enemy number <paramref name="index"/> belongs to (enemies are numbered in file order, as the
+		/// server counts them), or null for a number the mission doesn't have.
+		/// </summary>
+		public static StrikeMissionSpec.Placement enemyAt(StrikeMissionSpec spec, int index)
+		{
+			if (spec == null || index < 0)
+				return null;
+			int n = 0;
+			foreach (StrikeMissionSpec.Placement p in spec.placements) {
+				if (p.isFriendly)
+					continue;
+				if (index < n + p.count)
+					return p;
+				n += p.count;
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// A co-op strike as a spectator hears it, from the mission file alone: who is left by kind (waves that have
+		/// arrived by <paramref name="elapsedMinutes"/> count, later ones are "on the way") and the clock.
+		/// <paramref name="destroyed"/> holds the numbers of the enemies destroyed so far.
+		/// </summary>
+		public static String watchStatus(StrikeMissionSpec spec, ICollection<int> destroyed, double elapsedMinutes)
+		{
+			SortedDictionary<StrikeMissionSpec.Kind, int> left = new SortedDictionary<StrikeMissionSpec.Kind, int>();
+			int toCome = 0, index = 0;
+			foreach (StrikeMissionSpec.Placement p in spec.placements) {
+				if (p.isFriendly)
+					continue;
+				for (int i = 0; i < p.count; i++, index++) {
+					if (destroyed.Contains(index))
+						continue;
+					if (p.after > elapsedMinutes)
+						toCome++;
+					else
+						left[p.kind] = (left.TryGetValue(p.kind, out int k) ? k : 0) + 1;
+				}
+			}
+			return status(spec, left, toCome, elapsedMinutes, Single.MaxValue);
+		}
+
 		/// <summary>Minutes as said aloud, such as "5 minutes" or "1 minute 30 seconds".</summary>
 		public static String spokenMinutes(float minutes)
 		{

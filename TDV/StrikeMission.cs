@@ -8,6 +8,9 @@
 * Changes (2026, co-op strike): online co-op strikes (Options.Modes.onlineStrike). Every pilot's game runs the same
 * mission; enemies are numbered in file order, a destroyed enemy is reported to the server and removed from everyone
 * else's game, and the server ends the mission.
+* Changes (2026, watching a co-op strike): a pilot shot down in a co-op strike stays in it as a spectator, and their game
+* keeps running the mission so they hear the kills, Tab then O and the result. A spectator who joins a co-op strike
+* follows it from the mission file and what the server says (cmd_strikeProgress, cmd_strikeDestroyed).
 */
 using System;
 using System.Collections.Concurrent;
@@ -67,6 +70,18 @@ namespace TDV
 		private static readonly ConcurrentQueue<KeyValuePair<int, String>> remoteKills = new ConcurrentQueue<KeyValuePair<int, String>>();
 		private static bool reportedCarrier;
 
+		// Watching a co-op strike. A pilot who was shot down stays to watch, and their game keeps running the mission
+		// (downedWatching). A spectator who joined has no mission objects; they follow it from the mission file and
+		// the server's reports (watchOnly).
+		private static volatile bool downedWatching;
+		private static int watchStarted;
+		private static volatile bool watchOnly;
+		private static volatile bool progressKnown;
+		private static bool wavesPrimed;
+		private static readonly HashSet<int> watchDestroyed = new HashSet<int>();
+		private static readonly HashSet<StrikeMissionSpec.Placement> wavesSaid = new HashSet<StrikeMissionSpec.Placement>();
+		private static long lastWatchTickMs;
+
 		/// <summary>True while flying an online co-op strike.</summary>
 		public static bool isOnline
 		{
@@ -104,7 +119,15 @@ namespace TDV
 			lock (sync) {
 				goneBeforeArrival.Clear();
 				placedIndices.Clear();
+				watchDestroyed.Clear();
+				wavesSaid.Clear();
 			}
+			downedWatching = false;
+			watchStarted = 0;
+			watchOnly = false;
+			progressKnown = false;
+			wavesPrimed = false;
+			lastWatchTickMs = 0;
 			while (remoteKills.TryDequeue(out _)) { }
 			return current != null;
 		}
@@ -136,6 +159,122 @@ namespace TDV
 		public static void remoteDestroyed(int index, String pilot)
 		{
 			remoteKills.Enqueue(new KeyValuePair<int, String>(index, pilot));
+		}
+
+		/// <summary>
+		/// True if the player's jet, going down now in a co-op strike, can stay in it to watch: the server keeps
+		/// shot-down pilots in the strike (older servers send them back to the hangar instead).
+		/// </summary>
+		public static bool canWatchAfterDown
+		{
+			get { return isOnline && current != null && Client.serverHasStrikeWatch && Client.hostStartedGame && Options.entryMode != 1; }
+		}
+
+		/// <summary>True once the player was shot down in this co-op strike and is watching the rest of it.</summary>
+		public static bool isWatchingAfterDown
+		{
+			get { return downedWatching; }
+		}
+
+		/// <summary>
+		/// The player's jet is going down (from Aircraft.hit, before its damage drops): from now on the game treats them
+		/// as a spectator, so it doesn't end when their jet does. Their game keeps running the mission.
+		/// </summary>
+		public static void beginWatchingAfterDown()
+		{
+			downedWatching = true;
+			Options.entryMode = 1;
+		}
+
+		/// <summary>
+		/// The player's jet has gone (from Interaction.kill): tells the server they're watching now, and starts the
+		/// spectator keys. Once only.
+		/// </summary>
+		public static void watchAfterDown()
+		{
+			if (!downedWatching || Interlocked.Exchange(ref watchStarted, 1) != 0)
+				return;
+			if (Interaction.isGameFinished())
+				return; // the strike ended as the jet went down; the game is already on its way back to the hangar
+			Client.sendCommand(CSCommon.cmd_strikeWatch);
+			Interaction.startSpectatorMode("You were shot down. You're watching the rest of your flight: L chooses whose jet you hear, Tab then O gives the mission status, and Escape takes you back to the hangar.");
+		}
+
+		/// <summary>
+		/// A spectator who joined a co-op strike: once it has started, follow it from the mission file and what the
+		/// server says. Returns what to say first, or null if there is no mission to follow.
+		/// </summary>
+		public static String startWatchingOnly()
+		{
+			if (!isOnline || current == null)
+				return null;
+			startClock();
+			watchOnly = true;
+			if (Client.serverHasStrikeWatch)
+				Client.sendCommand(CSCommon.cmd_strikeProgress); // the clock and what's gone come back as cmd_strikeProgress
+			else
+				progressKnown = true; // an older server can't say; count from now
+			return "You're watching the strike mission " + current.name + ". " + StrikeRules.goalText(current)
+				+ " L chooses whose jet you hear, Tab then O gives the mission status, and Escape takes you back to the hangar.";
+		}
+
+		/// <summary>The server says how the strike we're watching stands. Called on the network thread.</summary>
+		public static void serverProgress(int elapsedMs, List<int> destroyedSoFar)
+		{
+			lock (sync) {
+				foreach (int i in destroyedSoFar)
+					watchDestroyed.Add(i);
+				startedAtMs = Environment.TickCount64 - Math.Max(0, elapsedMs);
+			}
+			progressKnown = true;
+		}
+
+		/// <summary>
+		/// Keeps a watched co-op strike going while there is no jet of our own to do it: called over and over by the
+		/// spectator loop. A shot-down pilot's game runs the mission as before; a spectator who joined hears the kills,
+		/// waves and the clock warning.
+		/// </summary>
+		public static void spectatorTick()
+		{
+			if (!isOnline || current == null)
+				return;
+			long now = Environment.TickCount64;
+			if (now - lastWatchTickMs < Common.intervalMS)
+				return;
+			lastWatchTickMs = now;
+			if (downedWatching) {
+				tick(null);
+				return;
+			}
+			if (!watchOnly || !progressKnown)
+				return; // the kills wait in the queue until we know what had gone before we joined
+			double minutes = elapsedMinutes;
+			while (remoteKills.TryDequeue(out KeyValuePair<int, String> k)) {
+				StrikeMissionSpec.Placement p = StrikeRules.enemyAt(current, k.Key);
+				int left;
+				lock (sync) {
+					if (p == null || !watchDestroyed.Add(k.Key))
+						continue;
+					left = current.enemyCount - watchDestroyed.Count;
+				}
+				say((String.IsNullOrEmpty(k.Value) ? "" : k.Value + ": ") + StrikeRules.destroyedText(p.kind, left));
+			}
+			List<StrikeMissionSpec.Placement> arrived = new List<StrikeMissionSpec.Placement>();
+			lock (sync) {
+				foreach (StrikeMissionSpec.Placement p in current.placements)
+					if (p.isWave && !p.isFriendly && p.after <= minutes && wavesSaid.Add(p))
+						arrived.Add(p);
+			}
+			if (!wavesPrimed) {
+				wavesPrimed = true; // waves that came before we started watching aren't news
+				arrived.Clear();
+			}
+			foreach (StrikeMissionSpec.Placement p in arrived)
+				say(StrikeRules.waveText(p));
+			if (!warnedMinute && current.timeLimit >= 2f && current.timeLimit - minutes <= 1.0 && current.timeLimit - minutes > 0) {
+				warnedMinute = true;
+				say("One minute left.");
+			}
 		}
 
 		/// <summary>Removes the enemies other pilots destroyed. On the game thread, from tick().</summary>
@@ -492,7 +631,8 @@ namespace TDV
 			left = enemiesAlive() + wavesToCome();
 			if (isOnline) {
 				left -= goneBeforeArrivalCount();
-				if (l.remoteBy == null)
+				// A pilot who was shot down and is watching doesn't claim kills: the pilot who made it reports it.
+				if (l.remoteBy == null && !downedWatching)
 					Client.sendData(CSCommon.buildCMDString(CSCommon.cmd_strikeDestroyed, (short)l.index));
 				say((l.remoteBy == null ? "" : l.remoteBy + ": ") + StrikeRules.destroyedText(l.kind, Math.Max(0, left)));
 				return; // the server decides when the mission is won
@@ -533,6 +673,12 @@ namespace TDV
 		{
 			if (current == null)
 				return "";
+			if (watchOnly) {
+				List<int> gone;
+				lock (sync)
+					gone = new List<int>(watchDestroyed);
+				return StrikeRules.watchStatus(current, gone, elapsedMinutes);
+			}
 			SortedDictionary<StrikeMissionSpec.Kind, int> left = new SortedDictionary<StrikeMissionSpec.Kind, int>();
 			lock (sync)
 				foreach (Live l in enemies.Values)
@@ -554,6 +700,8 @@ namespace TDV
 			Projector p = Mission.player;
 			if (isOnline) {
 				// The server says how the mission went, to everyone at once.
+				if (downedWatching || watchOnly)
+					return; // they were watching; the server's result is what they hear
 				if (!Options.serverEndedGame && p != null && p.damage <= 0 && p.cause != Interaction.Cause.quitGame)
 					SapiSpeech.speak("You were shot down. The rest of your flight fights on; you'll hear how the mission ends.", SapiSpeech.SpeakFlag.interruptable);
 				return;

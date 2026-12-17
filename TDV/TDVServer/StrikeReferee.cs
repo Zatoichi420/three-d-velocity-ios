@@ -69,6 +69,16 @@ namespace TDVServer
 			return true;
 		}
 
+		/// <summary>The numbers of the enemies destroyed so far.</summary>
+		public List<int> destroyedIndices()
+		{
+			List<int> list = new List<int>();
+			for (int i = 0; i < destroyed.Length; i++)
+				if (destroyed[i])
+					list.Add(i);
+			return list;
+		}
+
 		/// <summary>How many enemies this pilot destroyed.</summary>
 		public int destroyedBy(string pilot)
 		{

@@ -2034,9 +2034,14 @@ namespace TDV
 			//after player's health drops
 			//Also after the first spectatorPending run the method may check again, so block it from reevaluating the condition
 			// In a death match where shot-down pilots come back, they come back instead of watching.
+			// In a co-op strike, a shot-down pilot stays in it to watch the rest of their flight (on servers that allow it).
 			if (Options.isPlayingOnline && !isAI && damage - decrementValue <= 0 && !Client.spectatorPending
-				&& !(Options.mode == Options.Modes.oneOnOne && OnlineRules.respawns))
-				askForSpectatorMode();
+				&& !(Options.mode == Options.Modes.oneOnOne && OnlineRules.respawns)) {
+				if (StrikeMission.canWatchAfterDown)
+					StrikeMission.beginWatchingAfterDown();
+				else if (!StrikeMission.isWatchingAfterDown)
+					askForSpectatorMode();
+			}
 			if (Options.mode == Options.Modes.training && !isAI && cause == Interaction.Cause.destroyedByWeapon)
 				return; //make player invincible
 			base.hit(decrementValue, cause);

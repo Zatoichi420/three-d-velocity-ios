@@ -120,7 +120,10 @@ namespace TDV
 		cmd_strikeDestroyed = 66, // game to server: short enemy number. Server to the others: short enemy number, string pilot name
 		cmd_strikeCarrierReached = 67, // game to server: an attacker reached the carrier in a defend mission
 		cmd_addStrikeMission = 68, // admin: string mission text -> bool added, string message
-		cmd_removeStrikeMission = 69; // admin: string mission name -> bool removed, string message
+		cmd_removeStrikeMission = 69, // admin: string mission name -> bool removed, string message
+		// Watching a co-op strike (servers that set LoginMessages.strikeWatch; no protocol change).
+		cmd_strikeWatch = 70, // game to server: this pilot was shot down and stays in the strike to watch it
+		cmd_strikeProgress = 71; // game to server: no arguments. Server to game: int milliseconds since the start, short count, then each destroyed enemy's short number
 		public const byte jets_setRule = 0, jets_unlocked = 1;
 		/// <summary>
 		/// Version of the messages between game and server. 2 added the "realistic flight" setting to games,

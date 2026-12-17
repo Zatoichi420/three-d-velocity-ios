@@ -15,6 +15,8 @@
 * enemies destroyed (StrikeReferee), keeps the clock, and ends the mission for everyone with the result.
 * Changes (2026, online racing): GameType race. The server sends the track, follows every racer with RaceReferee,
 * announces laps and finishes, and ends the race with results and valor points for the places.
+* Changes (2026, watching games): spectators can join a game under way and are started at once; a pilot shot down
+* in a co-op strike can stay to watch (cmd_strikeWatch) and spectators can ask how it stands (cmd_strikeProgress).
 */
 #define SERVER
 using System;
@@ -76,6 +78,8 @@ namespace TDVServer
 		private readonly AntiCheat antiCheat = new AntiCheat();
 		private int bColor, rColor, gColor, yColor;
 		private bool gameStarted;
+		/// <summary>True once the host has started the game.</summary>
+		public bool hasStarted { get { return gameStarted; } }
 		private Object lockObject;
 		private String m_id;
 		private Thread ticker;
@@ -275,6 +279,10 @@ namespace TDVServer
 						output(LoggingLevels.debug, "FFA, Starting local player...");
 						CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_startGame));
 					} //if FFA
+					// A spectator joining a game that's under way: start watching now. Otherwise they'd wait for a start
+					// that has already happened.
+					if (type != GameType.freeForAll && gameStarted && p.entryMode == 1)
+						CSCommon.sendData(p.client, CSCommon.buildCMDString(CSCommon.cmd_startGame));
 					clientList[tag] = p;
 					updatePlayerNames();
 					lock (participants)
@@ -551,6 +559,27 @@ namespace TDVServer
 							case CSCommon.cmd_strikeCarrierReached:
 								if (type == GameType.coopStrike && strike != null)
 									strike.attackerAtCarrier();
+								break;
+
+							case CSCommon.cmd_strikeWatch: {
+									// Shot down in a co-op strike: they stay in it to watch, and no longer count as a pilot
+									// (so "no pilots are left" still ends it), but they still get the result and the credit.
+									Player watcher = clientList[tag];
+									if (type != GameType.coopStrike || !gameStarted || forceGameEnd || watcher.entryMode == 1)
+										break;
+									watcher.entryMode = 1;
+									watcher.location = "watching " + describeType();
+									antiCheat.Forget(tag);
+									// Their jet is gone; make sure it's gone from everyone else's game too.
+									propogate(CSCommon.buildCMDString(CSCommon.cmd_forceDisconnect, tag), client);
+									output(LoggingLevels.info, watcher.name + " was shot down and is watching the strike.");
+									break;
+								}
+
+							case CSCommon.cmd_strikeProgress:
+								// A spectator asks how the strike stands: the clock and which enemies are gone.
+								if (type == GameType.coopStrike && strike != null)
+									CSCommon.sendData(client, strikeProgress(DateTime.UtcNow));
 								break;
 
 							case CSCommon.cmd_startGame:
@@ -988,6 +1017,18 @@ namespace TDVServer
 				reason = null;
 				endWithResult("Everyone else has left. ");
 			}
+		}
+
+		/// <summary>cmd_strikeProgress for a spectator: milliseconds since the start, then the destroyed enemies' numbers.</summary>
+		private MemoryStream strikeProgress(DateTime now)
+		{
+			List<int> gone = strike.destroyedIndices();
+			MemoryStream numbers = new MemoryStream();
+			using (BinaryWriter w = new BinaryWriter(numbers, System.Text.Encoding.UTF8, true))
+				foreach (int i in gone)
+					w.Write((short)i);
+			return CSCommon.buildCMDString(CSCommon.cmd_strikeProgress, (int)Math.Min(Int32.MaxValue, strike.minutes(now) * 60000.0),
+				(short)gone.Count, numbers);
 		}
 
 		/// <summary>Ends a co-op strike when the referee says it's over, recording everyone's result.</summary>
