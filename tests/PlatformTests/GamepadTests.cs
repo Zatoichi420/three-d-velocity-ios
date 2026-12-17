@@ -118,6 +118,16 @@ internal static unsafe partial class Program
 		check("D-pad right reads 90 degrees", r.PointOfViewControllers[0] == 9000);
 		SDL_SetJoystickVirtualButton(raw, 14, 0);
 
+		// Many of the game's "wait until the button is let go" loops only read, never Poll. On Windows nothing else
+		// takes in SDL's new data, so a read alone has to: otherwise A looked held for ever after a menu choice.
+		read();
+		SDL_SetJoystickVirtualButton(raw, 0, 1);
+		Thread.Sleep(20);
+		check("a read without Poll sees A pressed", pad.Read().Buttons[0]);
+		SDL_SetJoystickVirtualButton(raw, 0, 0);
+		Thread.Sleep(20);
+		check("a read without Poll sees A let go (Windows menus froze after A)", !pad.Read().Buttons[0]);
+
 		check("Xbox button names", pad.GetButtonName(0) == "A" && pad.GetButtonName(3) == "Y" && pad.GetButtonName(9) == "Left bumper"
 			&& pad.GetButtonName(4) == "View" && pad.GetButtonName(6) == "Menu" && pad.GetButtonName(7) == "Left stick click");
 		Console.WriteLine("     Xbox: " + string.Join(", ", new[] { 0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 15 }.Select(pad.GetButtonName)));
