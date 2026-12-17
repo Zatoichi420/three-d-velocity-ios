@@ -951,6 +951,37 @@ static class Program
 			sent = nextCommand();
 			Check("co-op: an attacker at the carrier is reported", sent != null && sent.Length >= 2 && sent[1] == CSCommon.cmd_strikeCarrierReached,
 				sent == null ? "nothing sent" : BitConverter.ToString(sent));
+
+			// Enemy choppers and jets: each pilot's game flies them itself. They used to wait for moves from the server
+			// like other players' jets, so they never turned, climbed or locked on (choppers stayed far below).
+			StrikeMission.setOnlineMission("name: Choppers\ngoal: destroy\nchopper: course 0, 4 miles, count 1\nfighter: course 90, 6 miles, count 1\n");
+			WithSounds(() => { NewGame(); AddPlayer(); BeginOnline(); });
+			List<Projector> flyers = HolderObjects();
+			Check("co-op: the enemy chopper and jet are in", flyers.Count == 2 && flyers.TrueForAll(o => o is Aircraft), flyers.Count + " objects");
+			Check("co-op: this game flies the enemy chopper and jet itself", flyers.TrueForAll(o => ((Aircraft)o).flownHere()));
+			// Their computer pilots run online without trying to send anything to the server, and the chopper climbs
+			// to the player (it starts 1,000 feet below).
+			Mission.player.z = 20000f;
+			Mission.player.damage = 1000000;
+			Mission.player.setID("me", true); // online the server names the player
+			Client.hostStartedGame = true;
+			SetStatic(typeof(Client), "live", true); // connected
+			Aircraft ch = (Aircraft)flyers.Find(o => o is Chopper);
+			string pilotError;
+			bool piloted = Finishes(() => {
+				for (int t = 0; t < 100; t++)
+					foreach (Projector o in flyers)
+						WithSounds(o.move);
+			}, 30000, out pilotError);
+			Check("co-op: the enemy pilots fly for 10 seconds without an error", piloted, pilotError);
+			Check("co-op: the enemy chopper locks on to the player", ch.weapon.lockIndex == Mission.player.id, "lock " + ch.weapon.lockIndex);
+			Check("co-op: the enemy chopper climbs to the player", Math.Abs(ch.z - Mission.player.z) < 1f, "chopper at " + ch.z);
+			Check("co-op: nothing about them is sent to the server", server.Available == 0, server.Available + " bytes");
+			Client.hostStartedGame = false;
+			SetStatic(typeof(Client), "live", false);
+			Aircraft someoneElse = NewComputerJet("Ann");
+			someoneElse.role = OnlineRole.receiver;
+			Check("co-op: another player's jet is still flown by their own game", !someoneElse.flownHere());
 		} finally {
 			SetStatic(typeof(Client), "client", null);
 			mine.Close();
