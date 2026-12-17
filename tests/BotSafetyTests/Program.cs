@@ -208,6 +208,48 @@ static class Program
 		}
 	}
 
+	/// <summary>
+	/// Cory, keyboard only: level flight after the afterburners, throttle to 0 percent, and the jet kept speeding up for
+	/// about a minute. The engine wound down 100 rpm a tick, so from full afterburner it took about 40 seconds to reach
+	/// idle, at full power for the first 20 of them. A real fighter's engines spool down in a few seconds.
+	/// </summary>
+	static void IdleAfterAfterburner()
+	{
+		Console.WriteLine("Throttle to idle straight after the afterburners");
+		Options.Modes oldMode = Options.mode;
+		bool oldRealistic = Options.realisticFlight;
+		try {
+			NewGame();
+			AddPlayer();
+			Options.mode = Options.Modes.deathMatch;
+			var bf = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
+			foreach (bool realistic in new[] { true, false }) {
+				Options.realisticFlight = realistic;
+				Aircraft j = NewComputerJet("x2");
+				j.isOnRunway = false; j.z = 15000f; j.speed = 500f;
+				typeof(Aircraft).GetField("m_isLandingGearRetracted", bf).SetValue(j, true);
+				j.rpm = Projector.maxRPM; // afterburners just switched off
+				typeof(Aircraft).GetField("throttlePosition", bf).SetValue(j, typeof(Aircraft).GetProperty("minThrottlePosition", bf).GetValue(j));
+				MethodInfo thr = typeof(Aircraft).GetMethod("throttle", bf);
+				float start = j.speed, top = j.speed, risingSeconds = 0f;
+				for (int t = 0; t < 600; t++) {
+					float before = j.speed;
+					thr.Invoke(j, null);
+					if (j.speed > before + 0.01f)
+						risingSeconds = (t + 1) * Common.interval;
+					top = Math.Max(top, j.speed);
+				}
+				string mode = realistic ? "realistic" : "classic";
+				Check(mode + ": at idle the engines wind down within 10 seconds of the afterburners", risingSeconds <= 10f, "speed still rising after " + risingSeconds + " s, top " + top + " mph from " + start);
+				// Classic flight goes straight to the engine's speed at a fixed rate, so it still gains a little more while they wind down.
+				Check(mode + ": idle after the afterburners gains only a little speed", top - start < (realistic ? 40f : 160f), "top " + top + " mph from " + start);
+			}
+		} finally {
+			Options.mode = oldMode;
+			Options.realisticFlight = oldRealistic;
+		}
+	}
+
 	static int Main()
 	{
 		soundRoot = Path.Combine(Path.GetTempPath(), "tdv-bot-tests-" + Environment.ProcessId);
@@ -244,6 +286,7 @@ static class Program
 			CoopStrike();
 			ForumReportFixes();
 			TrainingIdleSlowsDown();
+			IdleAfterAfterburner();
 			ReadoutButtonTests.run((what, expected, actual) => Check(what, expected == actual));
 		} finally {
 			Directory.SetCurrentDirectory(Path.GetTempPath());

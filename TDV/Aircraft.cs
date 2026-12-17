@@ -3061,6 +3061,9 @@ weapon.firingRange);
 				bankAngle = 50;
 		}
 
+		/// <summary>How fast the engines wind down, in rpm a tick: full afterburner to idle in about 8 seconds, full power to idle in about 4.</summary>
+		private const int SpoolDownPerTick = 500;
+
 		/// <summary>The stick's throttle lever when it last set the throttle, or int.MinValue before its first reading.</summary>
 		private int lastThrottleLever = int.MinValue;
 
@@ -3099,8 +3102,11 @@ weapon.firingRange);
 						rpm += 100; //increase engine sspeed
 									//which will increase airspeed
 				} else {
+					// Winding down: a real fighter's engines go from full power to idle in a few seconds. This used to drop
+					// 100 rpm a tick, so after the afterburners the engines took about 40 seconds to reach idle and gave full
+					// power for the first 20, and the jet kept speeding up for half a minute with the throttle at 0 percent.
 					if (rpm > throttlePosition * throttleSpan)
-						rpm -= 100;
+						rpm = Math.Max(throttlePosition * throttleSpan, rpm - SpoolDownPerTick);
 					else
 						rpm = throttlePosition * throttleSpan;
 				}
