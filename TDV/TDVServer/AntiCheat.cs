@@ -100,8 +100,23 @@ namespace TDVServer
 		public const float MaxSpeedMph = 3000f;
 		/// <summary>How far behind updates can bunch up on a slow connection, so a burst isn't mistaken for a jump.</summary>
 		public static readonly TimeSpan LagAllowance = TimeSpan.FromSeconds(3);
-		/// <summary>Weapons fired per second that no game sends, even strafing with the guns.</summary>
-		public const int MaxShotsPerSecond = 15;
+		/// <summary>
+		/// The most fire actions a game sends per second for one plane: holding the trigger with the guns sends one
+		/// burst per game tick (a tick is at least 100 ms), the same for every jet type. Other weapons fire slower.
+		/// </summary>
+		public const int MaxShotsPerSecond = 10;
+		/// <summary>
+		/// How long a stretch fire is counted over. Updates bunch up on the way (a laggy connection can deliver a few
+		/// seconds of gunfire at once), so a short stretch would flag honest players holding the trigger.
+		/// </summary>
+		public static readonly TimeSpan ShotWindow = TimeSpan.FromSeconds(20);
+		/// <summary>How many seconds of late, bunched-up fire a slow connection can deliver on top of the stretch.</summary>
+		public static readonly TimeSpan ShotLagAllowance = TimeSpan.FromSeconds(5);
+		/// <summary>
+		/// Fire actions allowed in any ShotWindow: full-rate gunfire for the whole stretch, plus a lag spike's worth.
+		/// A game sending fire faster than the guns can (13 or more a second, held) goes over it.
+		/// </summary>
+		public static int MaxShotsPerWindow => (int)Math.Ceiling(MaxShotsPerSecond * (ShotWindow + ShotLagAllowance).TotalSeconds);
 		/// <summary>How long after firing at someone a player can still be credited with shooting them down.</summary>
 		public static readonly TimeSpan KillCreditWindow = TimeSpan.FromSeconds(120);
 		/// <summary>Problems in StrikeWindow before an enforcing server kicks the player.</summary>
@@ -217,11 +232,12 @@ namespace TDVServer
 			foreach (string lockId in u.Locks)
 				t.lockId = lockId;
 			foreach (byte weapon in u.Fired) {
-				while (t.recentShots.Count > 0 && now - t.recentShots.Peek() > TimeSpan.FromSeconds(1))
+				while (t.recentShots.Count > 0 && now - t.recentShots.Peek() > ShotWindow)
 					t.recentShots.Dequeue();
 				t.recentShots.Enqueue(now);
-				if (t.recentShots.Count > MaxShotsPerSecond) {
-					report(sender, "fired more than " + MaxShotsPerSecond + " times in a second");
+				if (t.recentShots.Count > MaxShotsPerWindow) {
+					report(sender, String.Format("fired faster than any gun can ({0} times in {1:0} seconds; the most possible is {2})",
+						t.recentShots.Count, ShotWindow.TotalSeconds, MaxShotsPerWindow));
 					drop = true;
 				}
 				int count;
