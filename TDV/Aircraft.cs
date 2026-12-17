@@ -2547,7 +2547,7 @@ weapon.firingRange);
 						+ "&es.wav&#"
 						+ rpm + "&rpm.wav",
 						true, true);
-					}, () => SapiSpeech.speak($"Airspeed: {airspeed} knots; Engine speed: {rpm} rpm", flag), Options.statusVoiceMode);
+					}, () => SapiSpeech.speak($"Airspeed: {airspeed} knots; throttle {throttlePercent()} percent" + (afterburnersActive ? ", afterburners on" : "") + $"; Engine speed: {rpm} rpm", flag), Options.statusVoiceMode);
 					return true;
 				case Status.angleOfAttack:
 					Common.executeSvOrSr(() => SelfVoice.VoiceNumber(virtualNoseAngle, true), () => SapiSpeech.speak("" + virtualNoseAngle, flag), Options.statusVoiceMode);
@@ -3061,6 +3061,16 @@ weapon.firingRange);
 				bankAngle = 50;
 		}
 
+		/// <summary>The stick's throttle lever when it last set the throttle, or int.MinValue before its first reading.</summary>
+		private int lastThrottleLever = int.MinValue;
+
+		/// <summary>The throttle setting as a percentage: 0 at idle, 100 at full power (the afterburners then light).</summary>
+		private int throttlePercent()
+		{
+			int span = maxThrottlePosition - minThrottlePosition;
+			return span <= 0 ? 0 : (int)Math.Round(100.0 * (throttlePosition - minThrottlePosition) / span);
+		}
+
 		//Will accelerate or decelerate the craft
 		//based on the position of the throttle
 		private void throttle()
@@ -3068,10 +3078,14 @@ weapon.firingRange);
 			if (!enginesOff) {
 				// A stick with no throttle lever (neither a slider nor a Z axis) leaves the throttle to the keys.
 				if (!isAI && DXInput.isJSEnabled() && (DXInput.useSlider || DXInput.useZ)) {
-					if (DXInput.useSlider)
-						throttlePosition = DXInput.JSSlider();
-					else
-						throttlePosition = DXInput.JSZAxis();
+					int lever = DXInput.useSlider ? DXInput.JSSlider() : DXInput.JSZAxis();
+					// The lever sets the throttle when it moves. Until then the throttle keys work too: this used to copy the
+					// lever over the throttle every tick, so with a stick plugged in the keys did nothing at all, and pulling
+					// the throttle back to idle on the keyboard left the jet speeding up to wherever the lever sat.
+					if (lastThrottleLever == int.MinValue || Math.Abs(lever - lastThrottleLever) >= 2) {
+						lastThrottleLever = lever;
+						throttlePosition = lever;
+					}
 					if (throttlePosition < minThrottlePosition)
 						throttlePosition = minThrottlePosition;
 					else if (throttlePosition > maxThrottlePosition)
