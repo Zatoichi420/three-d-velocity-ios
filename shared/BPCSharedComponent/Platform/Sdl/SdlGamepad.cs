@@ -5,6 +5,7 @@
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
 * Gamepad support added for the cross-platform port (2026).
+* Changes (2026, forum report): every read takes in new data from SDL, so Windows menus no longer freeze after A.
 */
 using System;
 using System.Collections.Generic;
@@ -183,6 +184,9 @@ namespace BPCSharedComponent.Platform.Sdl
 		private double throttle; // 0 idle to 1 full
 		private readonly Stopwatch clock = Stopwatch.StartNew();
 		private double lastRead;
+		private double lastUpdate = -1;
+		/// <summary>How often a read takes in new data from SDL, in seconds.</summary>
+		internal const double UpdateEverySeconds = 0.004;
 
 		private readonly object rumbleLock = new object();
 		private readonly Dictionary<ForceFeedbackEffect, long> playingUntil = new Dictionary<ForceFeedbackEffect, long>();
@@ -277,6 +281,16 @@ namespace BPCSharedComponent.Platform.Sdl
 
 		public JoystickReading Read()
 		{
+			// SDL only takes in new button and stick data when it is asked to. On the Mac and Linux the game's window
+			// does that many times a second, but on Windows there is no SDL window, so nothing did unless the game
+			// called Poll first. Many "wait until the button is let go" loops (a menu waits for A to be let go before
+			// it starts) never call Poll, so on Windows they saw A held for ever and the game froze. Taking in new
+			// data here, at most every few milliseconds, means every read is up to date.
+			double fresh = clock.Elapsed.TotalSeconds;
+			if (fresh - lastUpdate >= UpdateEverySeconds) {
+				lastUpdate = fresh;
+				SDL.SDL_UpdateJoysticks();
+			}
 			JoystickReading r = new JoystickReading();
 			r.Buttons = new bool[128];
 			r.PointOfViewControllers = new int[] { -1, -1, -1, -1 };
