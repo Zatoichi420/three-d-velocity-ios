@@ -5,6 +5,7 @@
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
 * Changes (2026, co-op strike): the computer-enemy radar rule applies online only to the mission's own enemies.
+* Changes (2026, forum report): the player can have one cruise missile in flight at a time, as the manual says (cruiseMissileInFlight).
 */
 using System;
 using System.IO;
@@ -399,6 +400,17 @@ namespace TDV
 			get { return (m_creator); }
 		}
 
+		/// <summary>True while a cruise missile this launcher fired is still flying (not yet hit or spent).</summary>
+		public bool cruiseMissileInFlight()
+		{
+			lock (validWeapons) {
+				foreach (WeaponBase w in validWeapons)
+					if (w is CruiseMissile && !w.finished)
+						return true;
+			}
+			return false;
+		}
+
 		//The method below is the event handler for the explosive.readyToDispose event
 		private void freeWeapon(WeaponBase sender)
 		{
@@ -716,7 +728,10 @@ Range reachRange)
 						}
 						break;
 					case WeaponTypes.cruiseMissile:
-						validWeapons.Add(w = new CruiseMissile(this));
+						// The manual says a pilot can have only one cruise missile in flight; the original never checked.
+						// Only the player's own jet follows it, so Julius and computer jets still fire them in bursts.
+						if (Options.isLoading || !(creator == Mission.player && cruiseMissileInFlight()))
+							validWeapons.Add(w = new CruiseMissile(this));
 						break;
 					case WeaponTypes.missileInterceptor:
 						Projector iLock = getInterceptorLock();

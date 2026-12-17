@@ -826,6 +826,27 @@ static class Program
 			WithSounds(radar.move);
 		Check("A radar fires at a jet 20,000 feet up", radar.weapon.ammunitionFor(WeaponTypes.missile) < before, "missiles " + before + " then " + radar.weapon.ammunitionFor(WeaponTypes.missile));
 		Check("It turned toward the jet to fire", Degrees.getDifference(radar.direction, Degrees.GetDegreesBetween(0f, 0f, 3f, 4f)) <= 2, "heading " + radar.direction);
+
+		// Cruise missiles: the player can have one in flight at a time (as the manual says); computer jets can fire more.
+		NewGame();
+		Aircraft me = NewComputerJet("me");
+		Mission.player = me; // the rule follows whichever jet is the player's
+		me.x = 0f; me.y = 0f; me.z = 10000f; me.direction = 0;
+		Aircraft foe = NewComputerJet("f1");
+		foe.x = 0f; foe.y = 10f; foe.z = 10000f;
+		BPCSharedComponent.VectorCalculation.Range cruiseRange = new BPCSharedComponent.VectorCalculation.Range(30f, 1000f);
+		Aircraft warm = NewComputerJet("warm"); // first launch makes any sound files the missile asks for
+		warm.weapon.weaponIndex = WeaponTypes.cruiseMissile;
+		WithSounds(() => warm.weapon.use(WeaponTypes.cruiseMissile, foe, cruiseRange));
+		me.weapon.weaponIndex = WeaponTypes.cruiseMissile;
+		foe.weapon.weaponIndex = WeaponTypes.cruiseMissile;
+		int cruiseBefore = me.weapon.ammunitionFor(WeaponTypes.cruiseMissile);
+		WithSounds(() => { me.weapon.use(WeaponTypes.cruiseMissile, foe, cruiseRange); me.weapon.use(WeaponTypes.cruiseMissile, foe, cruiseRange); });
+		Check("The player can't fire a second cruise missile while one is flying", me.weapon.ammunitionFor(WeaponTypes.cruiseMissile) == cruiseBefore - 1, cruiseBefore + " then " + me.weapon.ammunitionFor(WeaponTypes.cruiseMissile));
+		Check("The player's cruise missile counts as in flight", me.weapon.cruiseMissileInFlight());
+		int foeBefore = foe.weapon.ammunitionFor(WeaponTypes.cruiseMissile);
+		WithSounds(() => { foe.weapon.use(WeaponTypes.cruiseMissile, me, cruiseRange); foe.weapon.use(WeaponTypes.cruiseMissile, me, cruiseRange); });
+		Check("A computer jet can still fire two at once", foe.weapon.ammunitionFor(WeaponTypes.cruiseMissile) == foeBefore - 2 || foe.weapon.hasInfiniteAmmunition(WeaponTypes.cruiseMissile), foeBefore + " then " + foe.weapon.ammunitionFor(WeaponTypes.cruiseMissile));
 		Options.realisticFlight = oldRealistic;
 	}
 

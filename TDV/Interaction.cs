@@ -832,8 +832,9 @@ namespace TDV
 				repop();
 				return;
 			}
-			// Julius's scenes now lower the sound like the others, so the engine keeps going (2026 forum report); the music still stops.
-			muteAllObjects(Mission.missionNumber == Mission.Stage.discovery);
+			// The discovery and Julius scenes used to silence everything; now they lower the sound like the others, so the
+			// engine keeps going (2026 forum report). The music still stops for them.
+			muteAllObjects(false);
 			Common.fadeMusic(Mission.missionNumber == Mission.Stage.discovery
 				|| Mission.missionNumber == Mission.Stage.juliusBattle);
 			System.Diagnostics.Trace.WriteLine("Made it past suspend threads");
