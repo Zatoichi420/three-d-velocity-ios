@@ -3,7 +3,8 @@
 * - You include all copyright and license notices on the modified source.
 * - You state which parts of this source were changed in your work
 * Note that containing works (such as SharpDX) may be available under a different license.
-* Added in 2026 (forum request): a strike mission's choppers and fighters can patrol or flee instead of chasing.
+* Added in 2026 (forum request): a strike mission's choppers and fighters can patrol or flee instead of chasing, and
+* chasing ones that haven't found the player head for the carrier (defend missions) or the player.
 */
 using System;
 using BPCSharedComponent.VectorCalculation;
@@ -52,6 +53,8 @@ namespace TDV
 		private bool followStrikeOrder()
 		{
 			isFleeing = false;
+			if (seeksTarget())
+				return true;
 			if (strikeOrder == StrikeOrders.AircraftOrder.pursue || !isAI || isReceiver() || inSplitS || Mission.player == null)
 				return false;
 			StrikeOrders.OrderStep s = StrikeOrders.orderStep(strikeOrder, x, y, orderHomeX, orderHomeY, orderPatrolMiles,
@@ -69,8 +72,39 @@ namespace TDV
 			return true;
 		}
 
+		/// <summary>
+		/// A strike mission's chasing chopper or fighter that hasn't found the player yet (they only lock on within 10
+		/// miles) heads for the carrier in a defend mission, and for the player otherwise, looking for a lock as it goes.
+		/// Before, it flew straight on from where it appeared, often away from the fight (forum report).
+		/// </summary>
+		private bool seeksTarget()
+		{
+			if (strikeOrder != StrikeOrders.AircraftOrder.pursue || !chasesAnywhere() || weapon.isValidLock()
+				|| isOnRunway || inSplitS || Mission.player == null)
+				return false;
+			float tx = Mission.player.x, ty = Mission.player.y, height = Math.Max(Mission.player.z, 1000f);
+			AircraftCarrier c = StrikeMission.missionCarrier;
+			if (c != null && StrikeMission.current != null && StrikeMission.current.goal == StrikeMissionSpec.Goal.defend
+				&& Weapons.isValidLock(c)) {
+				tx = c.x;
+				ty = c.y;
+				height = orderAltitude >= 0f ? orderAltitude : z;
+			}
+			if (orderAltitude < 0f)
+				orderAltitude = z;
+			flyToward(Degrees.GetDegreesBetween(x, y, tx, ty), height);
+			actionsArray.Add(Action.registerLock);
+			return true;
+		}
+
 		/// <summary>Turns toward a course and holds the height it had when it started following orders.</summary>
 		private void flyToward(int course)
+		{
+			flyToward(course, orderAltitude);
+		}
+
+		/// <summary>Turns toward a course and holds a height.</summary>
+		private void flyToward(int course, float height)
 		{
 			if (maxThrottlePosition - throttlePosition > 1)
 				actionsArray.Add(Action.throttleUp);
@@ -93,7 +127,7 @@ namespace TDV
 				s.bank = bankAngle;
 				// The point it flies to stands in for a target at its own patrol height.
 				s.hasTarget = true;
-				s.targetAltitude = orderAltitude;
+				s.targetAltitude = height;
 				s.targetDistance = 5f;
 				s.angleOff = off;
 				s.turnDirection = turn;
@@ -125,9 +159,9 @@ namespace TDV
 					else if (turn < 0)
 						actionsArray.Add(Action.turnLeft);
 				}
-				if (z < orderAltitude - 500f)
+				if (z < height - 500f)
 					actionsArray.Add(facingState == FacingState.inverted ? Action.descend : Action.ascend);
-				else if (z > orderAltitude + 500f)
+				else if (z > height + 500f)
 					actionsArray.Add(facingState == FacingState.inverted ? Action.ascend : Action.descend);
 				else if (noseAngle != 0 && !isLeveling)
 					actionsArray.Add(Action.level);

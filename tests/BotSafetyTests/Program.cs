@@ -287,6 +287,8 @@ static class Program
 			ForumReportFixes();
 			StrikeAircraftOrders(false);
 			StrikeAircraftOrders(true);
+			StrikeSeekersAndCarrier(false);
+			StrikeSeekersAndCarrier(true);
 			TrainingIdleSlowsDown();
 			IdleAfterAfterburner();
 			ReadoutButtonTests.run((what, expected, actual) => Check(what, expected == actual));
@@ -931,6 +933,84 @@ static class Program
 				}
 			}, 60000, out error);
 			Check("A patrol attacks when the player comes close" + how, ok && patrol.isEngaged, error);
+		} finally {
+			Options.strikeMission = false;
+			StrikeMission.current = null;
+			Options.realisticFlight = oldRealistic;
+		}
+	}
+
+	/// <summary>
+	/// Forum report: in "Defend the carrier" the fighters flew away from the fight, since they only spot the player
+	/// within 10 miles and flew straight on until then. Now they head for the carrier (defend) or the player. The
+	/// carrier is on the lock list, and the player's weapons won't fire at it.
+	/// </summary>
+	static void StrikeSeekersAndCarrier(bool realistic)
+	{
+		String how = realistic ? " (realistic flight)" : " (classic flight)";
+		Console.WriteLine("Strike fighters find the fight" + how);
+		bool oldRealistic = Options.realisticFlight;
+		Options.realisticFlight = realistic;
+		MethodInfo place = typeof(StrikeMission).GetMethod("place", BindingFlags.Static | BindingFlags.NonPublic);
+		MethodInfo reset = typeof(StrikeMission).GetMethod("reset", BindingFlags.Static | BindingFlags.NonPublic);
+		Options.strikeMission = true;
+		try {
+			foreach (bool defend in new[] { true, false }) {
+				StrikeMissionSpec m = StrikeMissionSpec.parse("name: Seek\ngoal: " + (defend ? "defend" : "destroy") + "\n"
+					+ "carrier: course 45, 12 miles\nfighter: course 30, 25 miles\nchopper: course 10, 18 miles\n");
+				StrikeMission.current = m;
+				NewGame();
+				AddPlayer();
+				WithSounds(() => { reset.Invoke(null, null); foreach (StrikeMissionSpec.Placement p in m.placements) place.Invoke(null, new object[] { Interaction.holderAt(0), p }); });
+				NewGame();
+				AddPlayer();
+				// The player is 20 miles south-east of the fighters' start, too far for them to lock on.
+				Mission.player.x = 30f; Mission.player.y = 0f; Mission.player.z = 12000f;
+				Mission.player.damage = 1000000;
+				reset.Invoke(null, null);
+				foreach (StrikeMissionSpec.Placement p in m.placements)
+					WithSounds(() => place.Invoke(null, new object[] { Interaction.holderAt(0), p }));
+				StrikeMission.startClock();
+				Aircraft fighter = null;
+				AircraftCarrier carrier = null;
+				foreach (Projector o in HolderObjects()) {
+					if (o is Aircraft a && !(o is Chopper)) fighter = a;
+					if (o is AircraftCarrier c) carrier = c;
+				}
+				String what = (defend ? " in a defend mission" : " in a destroy mission") + how;
+				Check("The mission has its fighter and carrier" + what, fighter != null && carrier != null);
+				if (fighter == null || carrier == null)
+					continue;
+				Check("The carrier is on the lock list" + what, carrier.showInList);
+				float tx = defend ? carrier.x : Mission.player.x, ty = defend ? carrier.y : Mission.player.y;
+				float before = Degrees.getDistanceBetween(fighter.x, fighter.y, tx, ty);
+				float closest = before;
+				string error;
+				bool ok = Finishes(() => {
+					int ticks = (int)(90000 / Common.intervalMS);
+					for (int t = 0; t < ticks; t++) {
+						foreach (Projector o in HolderObjects())
+							if (!(o is AircraftCarrier))
+								WithSounds(o.move);
+						StrikeMission.tick();
+						closest = Math.Min(closest, Degrees.getDistanceBetween(fighter.x, fighter.y, tx, ty));
+					}
+				}, 240000, out error);
+				Check("A minute and a half runs without an error" + what, ok, error);
+				Check("The fighter heads for " + (defend ? "the carrier" : "the player") + what, closest < before - 5f, before + " then closest " + closest + " miles");
+			}
+
+			// The player's weapons don't fire at their own carrier.
+			NewGame();
+			Aircraft me = NewComputerJet("me");
+			Mission.player = me;
+			AircraftCarrier own = null;
+			WithSounds(() => own = new AircraftCarrier(1f, 1f));
+			me.weapon.weaponIndex = WeaponTypes.missile;
+			int missiles = me.weapon.ammunitionFor(WeaponTypes.missile);
+			string fired = "x";
+			WithSounds(() => fired = me.weapon.use(WeaponTypes.missile, own, new BPCSharedComponent.VectorCalculation.Range(15f, 300f)));
+			Check("The player's missile won't fire at their own carrier" + how, fired == null && me.weapon.ammunitionFor(WeaponTypes.missile) == missiles, missiles + " then " + me.weapon.ammunitionFor(WeaponTypes.missile));
 		} finally {
 			Options.strikeMission = false;
 			StrikeMission.current = null;

@@ -6,7 +6,7 @@
 * Copyright (C) Munawar Bijani
 *
 * Changes (2026, forum report): mission tanks get endless shells (Tank.armForStrikeMission).
-* Changes (2026, forum request): choppers and fighters get their pursue, patrol or flee orders (giveStrikeOrder).
+* Changes (2026, forum request): choppers and fighters get their pursue, patrol or flee orders (giveStrikeOrder); the carrier is on the lock list.
 * Changes (2026, co-op strike): online co-op strikes (Options.Modes.onlineStrike). Every pilot's game runs the same
 * mission; enemies are numbered in file order, a destroyed enemy is reported to the server and removed from everyone
 * else's game, and the server ends the mission.
@@ -56,6 +56,12 @@ namespace TDV
 		private static Dictionary<String, Live> enemies = new Dictionary<String, Live>();
 		private static List<Wave> waves = new List<Wave>();
 		private static AircraftCarrier carrier;
+
+		/// <summary>The mission's carrier, or null if it has none (or it was sunk).</summary>
+		public static AircraftCarrier missionCarrier
+		{
+			get { return carrier; }
+		}
 		private static long startedAtMs;
 		private static long lastCheckMs;
 		private static int destroyed;
@@ -488,6 +494,7 @@ namespace TDV
 				case StrikeMissionSpec.Kind.carrier: {
 						AircraftCarrier c = new AircraftCarrier(x, y);
 						c.neutralizeSpeed(0f); // at anchor, so there is a fixed point to defend
+						c.showInList = true; // on the lock list, so the player can check where it is (your weapons won't fire at it)
 						carrier = c;
 						return c;
 					}
