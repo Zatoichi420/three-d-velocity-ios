@@ -5,6 +5,7 @@
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
 *
+* Changes (2026, forum report): mission tanks get endless shells (Tank.armForStrikeMission).
 * Changes (2026, co-op strike): online co-op strikes (Options.Modes.onlineStrike). Every pilot's game runs the same
 * mission; enemies are numbered in file order, a destroyed enemy is reported to the server and removed from everyone
 * else's game, and the server ends the mission.
@@ -462,8 +463,11 @@ namespace TDV
 					return new GuardTower(x, y);
 				case StrikeMissionSpec.Kind.radar:
 					return new RadarTower(x, y, false);
-				case StrikeMissionSpec.Kind.tank:
-					return new Tank(x, y, route(p, x, y));
+				case StrikeMissionSpec.Kind.tank: {
+						Tank t = new Tank(x, y, route(p, x, y));
+						t.armForStrikeMission();
+						return t;
+					}
 				case StrikeMissionSpec.Kind.battleship:
 					return new BattleShip(x, y, route(p, x, y));
 				case StrikeMissionSpec.Kind.chopper:

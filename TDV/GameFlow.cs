@@ -6,6 +6,7 @@
 * Copyright (C) Munawar Bijani
 * Changes (2026, race tracks): Racing mode has a track menu, the main menu has the race track editor (TrackEditor.cs), and the story campaign races only on the original tracks.
 * GameFlow was split out of GUI.cs for the cross-platform port (2026).
+* Changes (2026, forum request): Settings, Speech has "Game speech", to change recorded speech or screen reader after the first start.
 * Changes (2026, training flight): training and the tutorial ask whether to fly with realistic or classic flight.
 */
 using System;
@@ -392,7 +393,8 @@ namespace TDV
 		}
 
 		/// <summary>
-		/// The Speech options: what speaks (screen reader or the system voice), and the system voice's voice and speed.
+		/// The Speech options: recorded speech or the screen reader (Game speech), what speaks for the screen reader,
+		/// and the system voice's voice and speed.
 		/// </summary>
 		private static void switchScreenReader()
 		{
@@ -402,6 +404,7 @@ namespace TDV
 				// The voice and speed items are for what speaks now: Apple speech on the Mac, otherwise the system voice.
 				bool engine = usesEngineVoice();
 				string[] items = {
+					"Game speech: " + voiceModeChoices[currentVoiceModeChoice()],
 					"Speak with: " + SpeechChoices.nameOf(SapiSpeech.source),
 					engine ? "Apple speech voice: " + appleVoiceName(settings.AppleVoice) : "System voice: " + (settings.SpeechVoice ?? "System default"),
 					(engine ? "Apple speech speed: " : "System voice speed: ") + SpeechChoices.rateName(settings.SpeechRate),
@@ -413,13 +416,15 @@ namespace TDV
 				if (index == -1)
 					return;
 				if (index == 0)
+					chooseVoiceModes();
+				else if (index == 1)
 					chooseSpeechSource();
-				else if (index == 1) {
+				else if (index == 2) {
 					if (engine)
 						chooseAppleVoice(settings);
 					else
 						chooseSystemVoice(settings);
-				} else if (index == 2)
+				} else if (index == 3)
 					chooseSpeechRate(settings);
 				else
 					askScreenReaderPace(true);
@@ -1320,28 +1325,70 @@ namespace TDV
 			return false;
 		}
 
+		/// <summary>The four answers to "How should the game speak?", in menu order.</summary>
+		private static readonly string[] voiceModeChoices = {
+			"Screen-reader for everything",
+			"Recorded speech for everything",
+			"Screen-reader for menus, recorded speech for status messages",
+			"Recorded speech for menus, screen-reader for status messages" };
+
+		/// <summary>Which of <see cref="voiceModeChoices"/> is in use now.</summary>
+		private static int currentVoiceModeChoice()
+		{
+			bool menusSr = Options.menuVoiceMode == Options.VoiceModes.screenReader;
+			bool statusSr = Options.statusVoiceMode == Options.VoiceModes.screenReader;
+			if (menusSr && statusSr)
+				return 0;
+			if (!menusSr && !statusSr)
+				return 1;
+			return menusSr ? 2 : 3;
+		}
+
 		private static void setSVMode()
 		{
 			// One question instead of two near-identical ones (menus, then status messages),
 			// which players heard as the same prompt being asked twice.
 			int choice = -1;
 			while (choice < 0)
-				choice = Common.GenerateMenu("How should the game speak? Status messages are in-game announcements such as fuel readouts and speed", new string[] {
-					"Screen-reader for everything",
-					"Recorded speech for everything",
-					"Screen-reader for menus, recorded speech for status messages",
-					"Recorded speech for menus, screen-reader for status messages" });
+				choice = Common.GenerateMenu("How should the game speak? Status messages are in-game announcements such as fuel readouts and speed. You can change this later in Settings, Speech.", voiceModeChoices);
+			applyVoiceModeChoice(choice, true);
+		}
+
+		/// <summary>
+		/// Uses an answer to "How should the game speak?" and saves it. If the screen reader is used now and the game
+		/// doesn't know how fast it talks, asks that too (it must at first start; from Settings it may be left).
+		/// </summary>
+		private static void applyVoiceModeChoice(int choice, bool firstStart)
+		{
 			Options.menuVoiceMode = (choice == 0 || choice == 2) ? Options.VoiceModes.screenReader : Options.VoiceModes.selfVoice;
 			Options.statusVoiceMode = (choice == 0 || choice == 3) ? Options.VoiceModes.screenReader : Options.VoiceModes.selfVoice;
 			if (Options.menuVoiceMode == Options.VoiceModes.screenReader || Options.statusVoiceMode == Options.VoiceModes.screenReader) {
-				// Next, switch to the user's screen reader and ask how fast it talks. This used to be a long timed sentence
-				// that everyone had to sit through; now it's one quick question, and the timed test is in Speech options.
-				SapiSpeech.setSource(SapiSpeech.SpeechSource.auto);
-				int pace = -1;
-				while (pace < 0)
-					pace = askScreenReaderPace(false);
+				if (firstStart) {
+					// Next, switch to the user's screen reader and ask how fast it talks. This used to be a long timed sentence
+					// that everyone had to sit through; now it's one quick question, and the timed test is in Speech options.
+					SapiSpeech.setSource(SapiSpeech.SpeechSource.auto);
+					int pace = -1;
+					while (pace < 0)
+						pace = askScreenReaderPace(false);
+				} else if (SapiSpeech.screenReaderRate == 0f)
+					askScreenReaderPace(false);
 			}
 			Options.writeToFile();
+		}
+
+		/// <summary>
+		/// Settings, Speech, Game speech: asks "How should the game speak?" again, with the current answer selected.
+		/// </summary>
+		private static void chooseVoiceModes()
+		{
+			int choice = Common.returnSvOrSr(
+				() => Common.sVGenerateMenu(null, Array.ConvertAll(voiceModeChoices, c => "@" + c), currentVoiceModeChoice()),
+				() => Common.GenerateMenu("How should the game speak? Status messages are in-game announcements such as fuel readouts and speed.", voiceModeChoices, currentVoiceModeChoice()),
+				Options.menuVoiceMode);
+			if (choice < 0)
+				return;
+			applyVoiceModeChoice(choice, false);
+			SapiSpeech.speak(voiceModeChoices[choice], SapiSpeech.SpeakFlag.interruptableButStop);
 		}
 
 		/// <summary>

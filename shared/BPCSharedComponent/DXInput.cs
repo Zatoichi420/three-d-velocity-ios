@@ -4,6 +4,7 @@
 * - You state which parts of this source were changed in your work
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
+* Changes (2026, forum request): menuStickStep lets a gamepad's left stick move through menus.
 */
 using System;
 using System.Collections;
@@ -770,6 +771,33 @@ namespace BPCSharedComponent.Input
 		public static bool isJSEnabled()
 		{
 			return JSDevice != null;
+		}
+
+		private static readonly MenuStick menuStick = new MenuStick();
+
+		/// <summary>
+		/// A gamepad's left stick as a menu step: -1 for the item before (up or left), 1 for the item after (down or
+		/// right), 0 for none. Always 0 for flight sticks, which rest off-center more often and fly the jet.
+		/// </summary>
+		public static int menuStickStep()
+		{
+			if (JSDevice == null || !JSDevice.IsGamepad)
+				return 0;
+			JoystickReading r = JSState;
+			if (r == null || r.Hidden)
+				return menuStick.Step(0, 0, Environment.TickCount64);
+			// A gamepad reads its left stick as X from -5 to 5 and Y from -9 to 9 (down is positive).
+			return menuStick.Step(r.X / 5.0, r.Y / 9.0, Environment.TickCount64);
+		}
+
+		/// <summary>Called when a menu opens, so a stick already held over doesn't move it.</summary>
+		public static void primeMenuStick()
+		{
+			if (JSDevice == null || !JSDevice.IsGamepad)
+				return;
+			JoystickReading r = JSState;
+			if (r != null && !r.Hidden)
+				menuStick.Prime(r.X / 5.0, r.Y / 9.0);
 		}
 
 		/// <summary>
