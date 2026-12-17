@@ -6,6 +6,7 @@
 * Copyright (C) Munawar Bijani
 * Changes (2026, race tracks): a track may set its laps; in an online race the jet flies on after the last lap and the server decides the finish.
 * Changes (2026, co-op strike): mission-fighter rules apply online only to the mission's own enemy jets, not other players' jets.
+* Changes (2026): a co-op strike's enemy jets and choppers are flown by each pilot's own game (flownHere).
 * Changes (2026, forum report): engine pitch follows airspeed as well as throttle (EnginePitch); strike-mission enemies chase at any height (chasesAnywhere).
 * Changes (2026, training flight): training can fly with realistic flight; its stages and spoken notes allow for it.
 * Changes (2026, checkpoints): a crash in training records its section, and training can start again from it.
@@ -1019,7 +1020,7 @@ namespace TDV
 			//If not AI, actions will be handled by processInput. This method will run on separate thread.
 			if (isAI) {
 				//if this is an AI craft meant to be controlled by a player across the internet, dont' use local getActions.
-				if (Options.isPlayingOnline && !isBot()) {
+				if (Options.isPlayingOnline && !isBot() && !flownHere()) {
 					if (lockTag != null)
 						actionsArray.Add(Action.registerLock);
 					//Firetag contains types of weapons to fire.
@@ -1165,6 +1166,21 @@ namespace TDV
 			//See iterateActions and switchWeapon method for complete implementation of condition below.
 			if (gunFireCount == 0 && Common.getRandom(100) <= 5)
 				actionsArray.Add(Action.switchWeapon);
+		}
+
+		/// <summary>
+		/// True if this computer jet is flown by this game's own computer pilot. Offline that is every computer jet; online
+		/// it is a bot this game runs, or an enemy of a co-op strike, which every pilot's game runs for itself. Before, a
+		/// co-op strike's choppers and jets were treated like other players' jets, so they waited for moves from the
+		/// server that never came: they never turned, climbed or locked on (Dec 2026 report: choppers stayed far below).
+		/// </summary>
+		public bool flownHere()
+		{
+			if (!isAI)
+				return false;
+			if (!Options.isPlayingOnline || isBot())
+				return true;
+			return Options.mode == Options.Modes.onlineStrike && role == OnlineRole.none && StrikeMission.isMissionEnemy(this);
 		}
 
 		/// <summary>
