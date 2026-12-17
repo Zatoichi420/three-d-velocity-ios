@@ -1055,6 +1055,8 @@ namespace TDV
 				getPracticeTargetActions();
 				return;
 			}
+			if (followStrikeOrder()) // a strike mission's patrol or fleeing aircraft (2026)
+				return;
 			if (usesRealisticPilot()) {
 				getRealisticActions();
 				return;

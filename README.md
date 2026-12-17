@@ -473,7 +473,7 @@ In flight, the options menu (O) has the announcement settings, Realistic flight 
 
 ## Strike missions and the mission editor
 
-The easiest way to make a mission is the **Mission editor**, at the end of the Strike missions list. It's all menus: add enemies by choosing what they are, how many, which way and how far from the runway, how spread out, what tanks and ships do (stay, patrol, or attack the carrier) and when they arrive. Then set the goal, time limit, night and difficulty, hear the whole mission read back, and save it (or save and fly it straight away). If you don't write a briefing, the game makes one from what's in the mission. In a strike mission, enemy jets and choppers chase you at any height (elsewhere computer pilots only fight above the 10,000 foot hard deck), and tanks never run out of shells. The editor can also change any mission (the game's own are saved as your copy) and delete yours.
+The easiest way to make a mission is the **Mission editor**, at the end of the Strike missions list. It's all menus: add enemies by choosing what they are, how many, which way and how far from the runway, how spread out, what tanks and ships do (stay, patrol, or attack the carrier), what choppers and fighters do (chase you, patrol, or run away) and when they arrive. Then set the goal, time limit, night and difficulty, hear the whole mission read back, and save it (or save and fly it straight away). If you don't write a briefing, the game makes one from what's in the mission. In a strike mission, enemy jets and choppers chase you at any height unless told to patrol or run away; until they spot you (within 10 miles) they head for the carrier in a defend mission, or for you otherwise. Your carrier is on your lock list so you can check where it is, but your weapons won't fire at it (elsewhere computer pilots only fight above the 10,000 foot hard deck), and tanks never run out of shells. The editor can also change any mission (the game's own are saved as your copy) and delete yours.
 
 Strike missions are plain text files ending in `.tdvm`. To add one, put the file in the `missions` folder inside the game's data folder (Strike missions, then "Where to put mission files", says the exact place on your computer) and it shows up in the list. To share a mission, send someone the file.
 
@@ -509,8 +509,9 @@ Objects: `sam` (SAM battery), `tower` (guard tower), `radar` (radar station), `t
 
 * **count N**: that many of them (up to 12).
 * **spread N**: spread a group evenly around a circle N miles from the point.
-* **patrol N**: tanks and battleships drive a square N miles across.
+* **patrol N**: tanks and battleships drive a square N miles across. Choppers and fighters fly a square N miles across and only attack when you come within 10 miles (they go back to their square once you are 15 miles away). Without patrol or flees, choppers and fighters chase you.
 * **attacks**: tanks and battleships head for the carrier.
+* **flees**: choppers and fighters run from you while you are within 12 miles, and circle near where they started otherwise.
 * **after N**: they arrive N minutes after you take off, and the game tells you when.
 
 A mission can hold up to 60 objects. If a file has a mistake, the list says which file and which line.

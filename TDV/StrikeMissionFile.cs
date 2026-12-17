@@ -4,6 +4,7 @@
 * - You state which parts of this source were changed in your work
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
+* Changes (2026, forum request): choppers and fighters can patrol or flee (StrikeOrders).
 */
 using System;
 using System.Collections.Generic;
@@ -34,6 +35,8 @@ namespace TDV
 	/// carrier: course 45, 15 miles
 	/// battleship: course 45, 40 miles, attacks
 	/// fighter: course 0, 30 miles, count 2, after 3
+	/// chopper: course 60, 20 miles, patrol 5   (flies a 5 mile square, attacks when you come within 10 miles)
+	/// chopper: course 80, 25 miles, flees      (runs while you are within 12 miles)
 	/// </code>
 	/// Positions are a course and a distance from the runway, where the player takes off. Course 0 is north
 	/// and 90 is east; the sector map covers courses 0 to 90.
@@ -74,10 +77,24 @@ namespace TDV
 			public int count = 1;
 			/// <summary>The radius of the circle a group is spread around, in miles.</summary>
 			public float spread;
-			/// <summary>Tanks and battleships drive a square this many miles from their start; 0 stays put.</summary>
+			/// <summary>Tanks and battleships drive a square this many miles from their start; 0 stays put. Choppers and
+			/// fighters fly the square and attack only when the player comes close; 0 chases the player.</summary>
 			public float patrol;
 			/// <summary>Tanks and battleships head for the carrier (defend missions).</summary>
 			public bool attacks;
+			/// <summary>Choppers and fighters run from the player instead of chasing (2026).</summary>
+			public bool flees;
+
+			/// <summary>What a chopper or fighter does: patrol if it has a patrol size, flee, or chase the player.</summary>
+			public StrikeOrders.AircraftOrder order
+			{
+				get { return flees ? StrikeOrders.AircraftOrder.flee : patrol > 0f ? StrikeOrders.AircraftOrder.patrol : StrikeOrders.AircraftOrder.pursue; }
+			}
+
+			public bool isAircraft
+			{
+				get { return kind == Kind.chopper || kind == Kind.fighter; }
+			}
 			/// <summary>Minutes after take-off when this group arrives; 0 means it is there from the start.</summary>
 			public float after;
 
@@ -271,6 +288,10 @@ namespace TDV
 					p.attacks = true;
 					continue;
 				}
+				if (words.Length == 1 && (words[0] == "flees" || words[0] == "flee")) {
+					p.flees = true;
+					continue;
+				}
 				if (words.Length != 2)
 					throw new FormatException($"\"{raw.Trim()}\" should be two words, such as \"course 30\" or \"20 miles\".");
 				if (words[1] == "miles" || words[1] == "mile") {
@@ -306,15 +327,22 @@ namespace TDV
 							throw new FormatException($"after must be from 0 to {MaxMinutes} minutes.");
 						break;
 					default:
-						throw new FormatException($"\"{raw.Trim()}\" isn't understood. Use course, miles, count, spread, patrol, after or attacks.");
+						throw new FormatException($"\"{raw.Trim()}\" isn't understood. Use course, miles, count, spread, patrol, after, attacks or flees.");
 				}
 			}
 			if (!hasCourse || !hasMiles)
 				throw new FormatException("every object needs a course and a distance, such as \"course 30, 20 miles\".");
 			if (p.miles < 0f || p.miles > MaxMiles)
 				throw new FormatException($"a distance must be from 0 to {MaxMiles} miles.");
-			if ((p.patrol > 0f || p.attacks) && kind != Kind.tank && kind != Kind.battleship)
-				throw new FormatException("only tanks and battleships can patrol or attack.");
+			bool ground = kind == Kind.tank || kind == Kind.battleship;
+			if (p.attacks && !ground)
+				throw new FormatException("only tanks and battleships can attack the carrier.");
+			if (p.patrol > 0f && !ground && !p.isAircraft)
+				throw new FormatException("only tanks, battleships, choppers and fighters can patrol.");
+			if (p.flees && !p.isAircraft)
+				throw new FormatException("only choppers and fighters can flee.");
+			if (p.flees && p.patrol > 0f)
+				throw new FormatException("an aircraft can patrol or flee, not both.");
 			if (kind == Kind.carrier && (p.isWave || p.count > 1))
 				throw new FormatException("there can only be one carrier, there from the start.");
 			return p;
@@ -375,6 +403,8 @@ namespace TDV
 					s.Append(", after ").Append(p.after.ToString(c));
 				if (p.attacks)
 					s.Append(", attacks");
+				if (p.flees)
+					s.Append(", flees");
 				s.Append('\n');
 			}
 			return s.ToString();
@@ -432,5 +462,107 @@ namespace TDV
 
 		/// <summary>The file extension of mission files.</summary>
 		public const String Extension = ".tdvm";
+	}
+
+	/// <summary>
+	/// Orders for a strike mission's choppers and fighters (2026, forum request): chase the player as computer
+	/// pilots always have, patrol a square and attack only when the player comes close, or run from the player.
+	/// Kept free of game state so the tests can check it.
+	/// </summary>
+	public static class StrikeOrders
+	{
+		/// <summary>What a strike mission's chopper or fighter does: chase the player (the default), patrol a square
+		/// and attack only when the player comes close, or run from the player.</summary>
+		public enum AircraftOrder
+		{
+			pursue,
+			patrol,
+			flee
+		}
+
+		/// <summary>A patrolling aircraft attacks once the player is this close.</summary>
+		public const float PatrolEngageMiles = 10f;
+		/// <summary>An attacking patrol goes back to its route once the player is this far away.</summary>
+		public const float PatrolDisengageMiles = 15f;
+		/// <summary>A fleeing aircraft runs while the player is this close.</summary>
+		public const float FleeMiles = 12f;
+		/// <summary>A fleeing aircraft circles a square this size near where it started while the player is away.</summary>
+		public const float FleeHomeSquareMiles = 3f;
+		/// <summary>How close counts as having reached a corner of a patrol square.</summary>
+		public const float CornerReachedMiles = 1.5f;
+
+		/// <summary>Where an aircraft under orders heads this tick.</summary>
+		public struct OrderStep
+		{
+			/// <summary>True: chase the player as computer pilots always have. False: fly to (toX, toY).</summary>
+			public bool pursue;
+			public float toX, toY;
+			/// <summary>The corner of the patrol square it is heading for (0 to 3).</summary>
+			public int leg;
+			/// <summary>A patrol that has spotted the player and is attacking.</summary>
+			public bool engaged;
+			/// <summary>Running from the player.</summary>
+			public bool fleeing;
+		}
+
+		/// <summary>Corner number leg (0 to 3) of the square that starts at home and goes east then north.</summary>
+		public static void patrolCorner(float homeX, float homeY, float size, int leg, out float cx, out float cy)
+		{
+			switch (leg & 3) {
+				case 0: cx = homeX + size; cy = homeY; break;
+				case 1: cx = homeX + size; cy = homeY + size; break;
+				case 2: cx = homeX; cy = homeY + size; break;
+				default: cx = homeX; cy = homeY; break;
+			}
+		}
+
+		/// <summary>
+		/// Decides where an aircraft under orders goes this tick. Positions in miles. leg and engaged are what it
+		/// decided last tick.
+		/// </summary>
+		public static OrderStep orderStep(AircraftOrder order, float x, float y, float homeX, float homeY, float patrolMiles,
+			int leg, bool engaged, float playerX, float playerY)
+		{
+			OrderStep r = new OrderStep { leg = leg & 3 };
+			float playerMiles = distance(x, y, playerX, playerY);
+			if (order == AircraftOrder.pursue) {
+				r.pursue = true;
+				return r;
+			}
+			if (order == AircraftOrder.patrol) {
+				r.engaged = engaged ? playerMiles <= PatrolDisengageMiles : playerMiles <= PatrolEngageMiles;
+				if (r.engaged) {
+					r.pursue = true;
+					return r;
+				}
+			} else if (playerMiles <= FleeMiles) {
+				r.fleeing = true;
+				if (playerMiles < 0.01f) {
+					r.toX = x;
+					r.toY = y + 10f;
+				} else {
+					// Straight away from the player.
+					r.toX = x + (x - playerX) / playerMiles * 10f;
+					r.toY = y + (y - playerY) / playerMiles * 10f;
+				}
+				return r;
+			}
+			float size = order == AircraftOrder.patrol ? patrolMiles : FleeHomeSquareMiles;
+			float cx, cy;
+			patrolCorner(homeX, homeY, size, r.leg, out cx, out cy);
+			if (distance(x, y, cx, cy) <= CornerReachedMiles) {
+				r.leg = (r.leg + 1) & 3;
+				patrolCorner(homeX, homeY, size, r.leg, out cx, out cy);
+			}
+			r.toX = cx;
+			r.toY = cy;
+			return r;
+		}
+
+		private static float distance(float x1, float y1, float x2, float y2)
+		{
+			float dx = x2 - x1, dy = y2 - y1;
+			return (float)Math.Sqrt(dx * dx + dy * dy);
+		}
 	}
 }

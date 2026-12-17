@@ -115,7 +115,35 @@ static class Program
 		checkError("A distance too far is reported", "name: X\nsam: course 0, 900 miles\n", "distance must be");
 		checkError("A count too large is reported", "name: X\nsam: course 0, 2 miles, count 50\n", "count must be");
 		checkError("Too many objects is reported", "name: X\n" + String.Concat(System.Linq.Enumerable.Repeat("sam: course 0, 2 miles, count 12\n", 6)), "the most is");
-		checkError("A patrolling SAM is reported", "name: X\nsam: course 0, 2 miles, patrol 1\n", "only tanks and battleships");
+		checkError("A patrolling SAM is reported", "name: X\nsam: course 0, 2 miles, patrol 1\n", "can patrol");
+		checkError("An attacking chopper is reported", "name: X\ncarrier: course 0, 1 miles\nchopper: course 0, 2 miles, attacks\n", "attack the carrier");
+		checkError("A fleeing tank is reported", "name: X\ntank: course 0, 2 miles, flees\n", "only choppers and fighters can flee");
+		checkError("Patrol and flee together is reported", "name: X\nfighter: course 0, 2 miles, patrol 5, flees\n", "not both");
+
+		// Aircraft orders (2026): patrol or flee for choppers and fighters, pursue when the file says nothing.
+		StrikeMissionSpec orders = StrikeMissionSpec.parse("name: Orders\nchopper: course 10, 20 miles\nchopper: course 20, 20 miles, patrol 5\nfighter: course 30, 30 miles, flees\n");
+		check("A chopper with no orders pursues", orders.placements[0].order == StrikeOrders.AircraftOrder.pursue);
+		check("A chopper with a patrol patrols", orders.placements[1].order == StrikeOrders.AircraftOrder.patrol && orders.placements[1].patrol == 5f);
+		check("A fighter that flees flees", orders.placements[2].order == StrikeOrders.AircraftOrder.flee);
+		StrikeMissionSpec ordersAgain = StrikeMissionSpec.parse(orders.toText());
+		check("Orders are written and read back", ordersAgain.toText() == orders.toText() && ordersAgain.placements[2].flees && ordersAgain.placements[1].patrol == 5f);
+
+		StrikeOrders.OrderStep st = StrikeOrders.orderStep(StrikeOrders.AircraftOrder.patrol, 0f, 0f, 0f, 0f, 5f, 0, false, 0f, 30f);
+		check("A patrol with the player far away heads for its first corner", !st.pursue && st.toX == 5f && st.toY == 0f);
+		st = StrikeOrders.orderStep(StrikeOrders.AircraftOrder.patrol, 5f, 0.5f, 0f, 0f, 5f, 0, false, 0f, 30f);
+		check("Reaching a corner turns it to the next", st.leg == 1 && st.toX == 5f && st.toY == 5f);
+		st = StrikeOrders.orderStep(StrikeOrders.AircraftOrder.patrol, 0f, 0f, 0f, 0f, 5f, 0, false, 0f, 8f);
+		check("A patrol attacks a player within 10 miles", st.pursue && st.engaged);
+		st = StrikeOrders.orderStep(StrikeOrders.AircraftOrder.patrol, 0f, 0f, 0f, 0f, 5f, 0, true, 0f, 13f);
+		check("It keeps attacking out to 15 miles", st.pursue && st.engaged);
+		st = StrikeOrders.orderStep(StrikeOrders.AircraftOrder.patrol, 0f, 0f, 0f, 0f, 5f, 0, true, 0f, 16f);
+		check("Then goes back to its patrol", !st.pursue && !st.engaged);
+		st = StrikeOrders.orderStep(StrikeOrders.AircraftOrder.flee, 0f, 0f, 0f, 0f, 0f, 0, false, 0f, 5f);
+		check("A fleeing aircraft runs straight away from a close player", st.fleeing && !st.pursue && st.toY < 0f && Math.Abs(st.toX) < 0.01f);
+		st = StrikeOrders.orderStep(StrikeOrders.AircraftOrder.flee, 0f, 0f, 0f, 0f, 0f, 0, false, 0f, 30f);
+		check("With the player far away it circles near home", !st.fleeing && !st.pursue && st.toX == StrikeOrders.FleeHomeSquareMiles);
+		st = StrikeOrders.orderStep(StrikeOrders.AircraftOrder.pursue, 0f, 0f, 0f, 0f, 0f, 0, false, 0f, 30f);
+		check("Pursue always chases", st.pursue);
 		checkError("Defend without a carrier is reported", "name: X\ngoal: defend\nsam: course 0, 2 miles\n", "needs a carrier");
 		checkError("Attackers without a carrier are reported", "name: X\ntank: course 0, 2 miles, attacks\n", "need a carrier");
 		checkError("Two carriers are reported", "name: X\ncarrier: course 0, 2 miles\ncarrier: course 5, 2 miles\nsam: course 0, 3 miles\n", "one carrier");

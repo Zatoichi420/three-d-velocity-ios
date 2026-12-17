@@ -285,6 +285,10 @@ static class Program
 			StrikeMissions();
 			CoopStrike();
 			ForumReportFixes();
+			StrikeAircraftOrders(false);
+			StrikeAircraftOrders(true);
+			StrikeSeekersAndCarrier(false);
+			StrikeSeekersAndCarrier(true);
 			TrainingIdleSlowsDown();
 			IdleAfterAfterburner();
 			ReadoutButtonTests.run((what, expected, actual) => Check(what, expected == actual));
@@ -848,6 +852,170 @@ static class Program
 		WithSounds(() => { foe.weapon.use(WeaponTypes.cruiseMissile, me, cruiseRange); foe.weapon.use(WeaponTypes.cruiseMissile, me, cruiseRange); });
 		Check("A computer jet can still fire two at once", foe.weapon.ammunitionFor(WeaponTypes.cruiseMissile) == foeBefore - 2 || foe.weapon.hasInfiniteAmmunition(WeaponTypes.cruiseMissile), foeBefore + " then " + foe.weapon.ammunitionFor(WeaponTypes.cruiseMissile));
 		Options.realisticFlight = oldRealistic;
+	}
+
+	/// <summary>
+	/// Mission editor orders for choppers and fighters (2026, forum request): a patrol keeps to its square while the
+	/// player is far away and attacks when the player comes close; a fleeing aircraft runs from a close player.
+	/// </summary>
+	static void StrikeAircraftOrders(bool realistic)
+	{
+		String how = realistic ? " (realistic flight)" : " (classic flight)";
+		Console.WriteLine("Strike aircraft orders" + how);
+		bool oldRealistic = Options.realisticFlight;
+		Options.realisticFlight = realistic;
+		MethodInfo place = typeof(StrikeMission).GetMethod("place", BindingFlags.Static | BindingFlags.NonPublic);
+		MethodInfo reset = typeof(StrikeMission).GetMethod("reset", BindingFlags.Static | BindingFlags.NonPublic);
+		Options.strikeMission = true;
+		try {
+			// Patrols 40 miles north, a fleeing chopper and fighter 10 miles east of the player.
+			StrikeMissionSpec m = StrikeMissionSpec.parse("name: Orders\ngoal: destroy\n"
+				+ "chopper: course 0, 40 miles, patrol 5\nfighter: course 0, 45 miles, patrol 10\n"
+				+ "chopper: course 90, 10 miles, flees\nfighter: course 90, 11 miles, flees\n");
+			StrikeMission.current = m;
+			NewGame();
+			AddPlayer();
+			WithSounds(() => { reset.Invoke(null, null); foreach (StrikeMissionSpec.Placement p in m.placements) place.Invoke(null, new object[] { Interaction.holderAt(0), p }); });
+			NewGame();
+			AddPlayer();
+			Mission.player.x = 0f; Mission.player.y = 0f; Mission.player.z = 12000f;
+			Mission.player.damage = 1000000;
+			reset.Invoke(null, null);
+			foreach (StrikeMissionSpec.Placement p in m.placements)
+				WithSounds(() => place.Invoke(null, new object[] { Interaction.holderAt(0), p }));
+			StrikeMission.startClock();
+			List<Aircraft> patrols = new List<Aircraft>(), fleers = new List<Aircraft>();
+			foreach (Projector o in HolderObjects())
+				if (o is Aircraft a) {
+					if (a.order == StrikeOrders.AircraftOrder.patrol) patrols.Add(a);
+					if (a.order == StrikeOrders.AircraftOrder.flee) fleers.Add(a);
+				}
+			Check("The mission's aircraft got their orders" + how, patrols.Count == 2 && fleers.Count == 2, patrols.Count + " patrol, " + fleers.Count + " flee");
+			if (patrols.Count != 2 || fleers.Count != 2)
+				return;
+			float[] patrolStartX = { patrols[0].x, patrols[1].x };
+			float[] fleeStart = new float[2];
+			for (int i = 0; i < 2; i++)
+				fleeStart[i] = Degrees.getDistanceBetween(fleers[i].x, fleers[i].y, 0f, 0f);
+			float closestPatrol = float.MaxValue;
+			bool fled = false;
+			string error;
+			bool ok = Finishes(() => {
+				int ticks = (int)(90000 / Common.intervalMS);
+				for (int t = 0; t < ticks; t++) {
+					foreach (Projector o in HolderObjects())
+						WithSounds(o.move);
+					StrikeMission.tick();
+					foreach (Aircraft a in patrols)
+						closestPatrol = Math.Min(closestPatrol, Degrees.getDistanceBetween(a.x, a.y, 0f, 0f));
+					foreach (Aircraft a in fleers)
+						fled |= a.isFleeing;
+				}
+			}, 240000, out error);
+			Check("A minute and a half runs without an error" + how, ok, error);
+			Check("Patrols keep to their squares while the player is far away" + how, closestPatrol >= 25f, "closest " + closestPatrol + " miles");
+			Check("Patrols fly their squares" + how, Math.Abs(patrols[0].x - patrolStartX[0]) > 1f || Math.Abs(patrols[1].x - patrolStartX[1]) > 1f
+				|| patrols[0].y > 41f || patrols[1].y > 46f, patrols[0].x + "," + patrols[0].y + " and " + patrols[1].x + "," + patrols[1].y);
+			Check("Fleeing aircraft run from the close player" + how, fled);
+			for (int i = 0; i < 2; i++) {
+				float now = Degrees.getDistanceBetween(fleers[i].x, fleers[i].y, 0f, 0f);
+				Check("The fleeing " + (fleers[i] is Chopper ? "chopper" : "fighter") + " got further away" + how, now > fleeStart[i] + 1f, fleeStart[i] + " then " + now + " miles");
+			}
+
+			// Bring the player to a patrol: it attacks.
+			Aircraft patrol = patrols[0];
+			Mission.player.x = patrol.x + 3f; Mission.player.y = patrol.y;
+			Mission.player.z = patrol.z;
+			ok = Finishes(() => {
+				for (int t = 0; t < 20; t++) {
+					WithSounds(patrol.move);
+					StrikeMission.tick();
+				}
+			}, 60000, out error);
+			Check("A patrol attacks when the player comes close" + how, ok && patrol.isEngaged, error);
+		} finally {
+			Options.strikeMission = false;
+			StrikeMission.current = null;
+			Options.realisticFlight = oldRealistic;
+		}
+	}
+
+	/// <summary>
+	/// Forum report: in "Defend the carrier" the fighters flew away from the fight, since they only spot the player
+	/// within 10 miles and flew straight on until then. Now they head for the carrier (defend) or the player. The
+	/// carrier is on the lock list, and the player's weapons won't fire at it.
+	/// </summary>
+	static void StrikeSeekersAndCarrier(bool realistic)
+	{
+		String how = realistic ? " (realistic flight)" : " (classic flight)";
+		Console.WriteLine("Strike fighters find the fight" + how);
+		bool oldRealistic = Options.realisticFlight;
+		Options.realisticFlight = realistic;
+		MethodInfo place = typeof(StrikeMission).GetMethod("place", BindingFlags.Static | BindingFlags.NonPublic);
+		MethodInfo reset = typeof(StrikeMission).GetMethod("reset", BindingFlags.Static | BindingFlags.NonPublic);
+		Options.strikeMission = true;
+		try {
+			foreach (bool defend in new[] { true, false }) {
+				StrikeMissionSpec m = StrikeMissionSpec.parse("name: Seek\ngoal: " + (defend ? "defend" : "destroy") + "\n"
+					+ "carrier: course 45, 12 miles\nfighter: course 30, 25 miles\nchopper: course 10, 18 miles\n");
+				StrikeMission.current = m;
+				NewGame();
+				AddPlayer();
+				WithSounds(() => { reset.Invoke(null, null); foreach (StrikeMissionSpec.Placement p in m.placements) place.Invoke(null, new object[] { Interaction.holderAt(0), p }); });
+				NewGame();
+				AddPlayer();
+				// The player is 20 miles south-east of the fighters' start, too far for them to lock on.
+				Mission.player.x = 30f; Mission.player.y = 0f; Mission.player.z = 12000f;
+				Mission.player.damage = 1000000;
+				reset.Invoke(null, null);
+				foreach (StrikeMissionSpec.Placement p in m.placements)
+					WithSounds(() => place.Invoke(null, new object[] { Interaction.holderAt(0), p }));
+				StrikeMission.startClock();
+				Aircraft fighter = null;
+				AircraftCarrier carrier = null;
+				foreach (Projector o in HolderObjects()) {
+					if (o is Aircraft a && !(o is Chopper)) fighter = a;
+					if (o is AircraftCarrier c) carrier = c;
+				}
+				String what = (defend ? " in a defend mission" : " in a destroy mission") + how;
+				Check("The mission has its fighter and carrier" + what, fighter != null && carrier != null);
+				if (fighter == null || carrier == null)
+					continue;
+				Check("The carrier is on the lock list" + what, carrier.showInList);
+				float tx = defend ? carrier.x : Mission.player.x, ty = defend ? carrier.y : Mission.player.y;
+				float before = Degrees.getDistanceBetween(fighter.x, fighter.y, tx, ty);
+				float closest = before;
+				string error;
+				bool ok = Finishes(() => {
+					int ticks = (int)(90000 / Common.intervalMS);
+					for (int t = 0; t < ticks; t++) {
+						foreach (Projector o in HolderObjects())
+							if (!(o is AircraftCarrier))
+								WithSounds(o.move);
+						StrikeMission.tick();
+						closest = Math.Min(closest, Degrees.getDistanceBetween(fighter.x, fighter.y, tx, ty));
+					}
+				}, 240000, out error);
+				Check("A minute and a half runs without an error" + what, ok, error);
+				Check("The fighter heads for " + (defend ? "the carrier" : "the player") + what, closest < before - 5f, before + " then closest " + closest + " miles");
+			}
+
+			// The player's weapons don't fire at their own carrier.
+			NewGame();
+			Aircraft me = NewComputerJet("me");
+			Mission.player = me;
+			AircraftCarrier own = null;
+			WithSounds(() => own = new AircraftCarrier(1f, 1f));
+			me.weapon.weaponIndex = WeaponTypes.missile;
+			int missiles = me.weapon.ammunitionFor(WeaponTypes.missile);
+			string fired = "x";
+			WithSounds(() => fired = me.weapon.use(WeaponTypes.missile, own, new BPCSharedComponent.VectorCalculation.Range(15f, 300f)));
+			Check("The player's missile won't fire at their own carrier" + how, fired == null && me.weapon.ammunitionFor(WeaponTypes.missile) == missiles, missiles + " then " + me.weapon.ammunitionFor(WeaponTypes.missile));
+		} finally {
+			Options.strikeMission = false;
+			StrikeMission.current = null;
+			Options.realisticFlight = oldRealistic;
+		}
 	}
 
 	static List<Projector> HolderObjects()

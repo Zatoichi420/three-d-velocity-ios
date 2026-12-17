@@ -6,6 +6,7 @@
 * Copyright (C) Munawar Bijani
 * Changes (2026, co-op strike): the computer-enemy radar rule applies online only to the mission's own enemies.
 * Changes (2026, forum report): the player can have one cruise missile in flight at a time, as the manual says (cruiseMissileInFlight).
+* Changes (2026, forum request): in a strike mission the player's weapons don't fire at their own carrier (aimsAtOwnCarrier).
 */
 using System;
 using System.IO;
@@ -400,6 +401,26 @@ namespace TDV
 			get { return (m_creator); }
 		}
 
+		private static long carrierWarnedAtMs = -10000;
+
+		/// <summary>
+		/// In a strike mission the player's carrier is on the lock list so its position can be checked, but the
+		/// player's weapons won't fire while it is the target (a short spoken reminder says why).
+		/// </summary>
+		private bool aimsAtOwnCarrier(Projector target)
+		{
+			if (creator != Mission.player || !Options.isStrikeMission)
+				return false;
+			if (!(target is AircraftCarrier) && !(isValidLock() && getLockedTarget() is AircraftCarrier))
+				return false;
+			long now = Environment.TickCount64;
+			if (now - carrierWarnedAtMs > 3000) {
+				carrierWarnedAtMs = now;
+				SapiSpeech.speak("That's your carrier. Choose another target to fire.", SapiSpeech.SpeakFlag.interruptable);
+			}
+			return true;
+		}
+
 		/// <summary>True while a cruise missile this launcher fired is still flying (not yet hit or spent).</summary>
 		public bool cruiseMissileInFlight()
 		{
@@ -663,6 +684,8 @@ namespace TDV
 		public string use(WeaponTypes type, Projector target, Range firingRange)
 		{
 			if (isWaitingForLoad)
+				return null;
+			if (aimsAtOwnCarrier(target))
 				return null;
 			lock (validWeapons) {
 				if (target != null && target.isLanded()

@@ -237,6 +237,19 @@ namespace TDV
 				else if (mv > P.Patrols.Length)
 					p.attacks = true;
 			}
+			if (p.isAircraft) {
+				List<String> moves = new List<String> { "Chase you wherever you go" };
+				foreach (float pr in P.AircraftPatrols)
+					moves.Add("Patrol a square " + P.miles(pr) + " across, and attack when you come within " + P.miles(StrikeOrders.PatrolEngageMiles));
+				moves.Add("Run away when you come within " + P.miles(StrikeOrders.FleeMiles));
+				int mv = Common.GenerateMenu("What do they do?", moves.ToArray());
+				if (mv < 0)
+					return false;
+				if (mv >= 1 && mv <= P.AircraftPatrols.Length)
+					p.patrol = P.AircraftPatrols[mv - 1];
+				else if (mv > P.AircraftPatrols.Length)
+					p.flees = true;
+			}
 			if (p.kind != StrikeMissionSpec.Kind.carrier) {
 				int a = choose("When do they arrive?", P.Arrivals, x => x == 0 ? "There from the start" : "After " + P.minutes(x), 0);
 				if (a < 0)
@@ -286,7 +299,7 @@ namespace TDV
 					return false;
 				StrikeMissionSpec.Placement copy = new StrikeMissionSpec.Placement {
 					kind = p.kind, count = p.count, miles = p.miles, spread = p.spread, patrol = p.patrol,
-					attacks = p.attacks, after = p.after, course = P.Directions[dir].Value
+					attacks = p.attacks, flees = p.flees, after = p.after, course = P.Directions[dir].Value
 				};
 				m.placements.Add(copy);
 				if (P.problem(m) != null && P.problem(m).Contains("objects; the most")) {

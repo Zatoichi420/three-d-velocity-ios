@@ -5,6 +5,7 @@
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
 * Changes (2026, forum report): a chopper never starts below 1,000 feet (they crashed at the start of strike missions).
+* Changes (2026, forum request): a strike-mission chopper that patrols or flees isn't moved nearer the player.
 */
 using BPCSharedComponent.VectorCalculation;
 using System;
@@ -67,7 +68,9 @@ namespace TDV
 			} //if player z > 1000
 			if (z <= 1f)
 				z = 1000f;
-			if (Degrees.getDistanceBetween(x, y, Mission.player.x, Mission.player.y) >= 20f)
+			// A chopper that patrols or flees stays on its own ground rather than being brought nearer the player.
+			if (order == StrikeOrders.AircraftOrder.pursue
+				&& Degrees.getDistanceBetween(x, y, Mission.player.x, Mission.player.y) >= 20f)
 			{
 				x = Common.getRandom((int)Math.Min(x, Mission.player.x),
 					(int)Math.Max(x, Mission.player.x));
