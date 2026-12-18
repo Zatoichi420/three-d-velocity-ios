@@ -19,6 +19,14 @@ namespace TDV.iOS
 		/// <summary>The keyboard and controller service, kept so touch gestures can press virtual keys.</summary>
 		public static IosInputBackend Input { get; private set; }
 
+		/// <summary>The input service, made now if the screen needs it before the game has started.</summary>
+		public static IosInputBackend InputOrNew()
+		{
+			if (Input == null)
+				Input = new IosInputBackend();
+			return Input;
+		}
+
 		/// <summary>
 		/// Where the game keeps its settings and saved data (the app's own folder, which the app can write to),
 		/// as a TDV_DATA_DIR value. Call before the game reads any path.
@@ -52,8 +60,7 @@ namespace TDV.iOS
 		{
 			IosSpeech speech = new IosSpeech();
 			speech.InitializeScreenReaders();
-			Input = new IosInputBackend();
-			PlatformServices.Input = Input;
+			PlatformServices.Input = InputOrNew();
 			PlatformServices.Audio = IosAudio.Create(audioSettings != null && audioSettings.Headphone3D);
 			PlatformServices.Speech = speech;
 			if (audioSettings != null) {

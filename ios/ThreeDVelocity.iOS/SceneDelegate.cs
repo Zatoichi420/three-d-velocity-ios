@@ -15,15 +15,8 @@ public class SceneDelegate : UIResponder, IUIWindowSceneDelegate {
 		if (scene is UIWindowScene windowScene) {
 			Window ??= new UIWindow (windowScene);
 
-			// Create a 'UIViewController' with a single 'UILabel'
-			var vc = new UIViewController ();
-			vc.View!.AddSubview (new UILabel (Window!.Frame) {
-				BackgroundColor = UIColor.SystemBackground,
-				TextAlignment = UITextAlignment.Center,
-				Text = "Hello, iOS!",
-				AutoresizingMask = UIViewAutoresizing.All,
-			});
-
+			// The whole screen is the game's touch surface.
+			var vc = new TDV.iOS.IosGameController ();
 			Window.RootViewController = vc;
 			Window.MakeKeyAndVisible ();
 		}

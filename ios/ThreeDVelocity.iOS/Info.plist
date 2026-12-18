@@ -1,15 +1,17 @@
-﻿<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
     <key>CFBundleDisplayName</key>
-    <string>ThreeDVelocity.iOS</string>
+    <string>Three-D Velocity</string>
     <key>CFBundleIdentifier</key>
-    <string>com.companyname.ThreeDVelocity.iOS</string>
+    <string>io.github.zatoichi420.threedvelocity</string>
     <key>CFBundleShortVersionString</key>
     <string>1.0</string>
     <key>CFBundleVersion</key>
     <string>1.0</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Three-D Velocity uses the microphone for voice chat when you play online.</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>UIDeviceFamily</key>
