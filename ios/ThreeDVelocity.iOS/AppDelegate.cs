@@ -4,7 +4,9 @@ namespace ThreeDVelocity.iOS;
 public class AppDelegate : UIApplicationDelegate {
 	public override bool FinishedLaunching (UIApplication application, NSDictionary? launchOptions)
 	{
-		// Override point for customization after application launch.
+		// With TDV_SELFTEST=1 in the environment, check the iOS speech, input and audio services and log the result.
+		if (Environment.GetEnvironmentVariable ("TDV_SELFTEST") == "1")
+			TDV.iOS.IosSelfTest.Run ();
 		return true;
 	}
 

@@ -19,4 +19,21 @@
   <ItemGroup>
     <ProjectReference Include="..\..\shared\BPCSharedComponent\BPCSharedComponent.csproj" />
   </ItemGroup>
+
+  <!--
+    OpenAL Soft, the game's 3D sound mixer (also HRTF headphone audio), as a framework in the app.
+    Build it once with ios/native/build-openal.sh. The game's sound code finds it through IosAudio.
+  -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'iossimulator-arm64'">
+    <NativeReference Include="native\iphonesimulator\OpenAL.framework">
+      <Kind>Framework</Kind>
+      <SmartLink>false</SmartLink>
+    </NativeReference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'ios-arm64'">
+    <NativeReference Include="native\iphoneos\OpenAL.framework">
+      <Kind>Framework</Kind>
+      <SmartLink>false</SmartLink>
+    </NativeReference>
+  </ItemGroup>
 </Project>
