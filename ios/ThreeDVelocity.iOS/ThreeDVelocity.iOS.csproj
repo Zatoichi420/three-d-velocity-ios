@@ -16,6 +16,30 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
+  <!--
+    The game itself: the same source files as the Mac and Linux game (TDV\), except the Windows window and
+    start-up code, the SDL window, the server and an old developer tool. ClientPlatform.iOS.cs replaces
+    ClientPlatform.Sdl.cs. The game's own Main is not the entry point (the app's top-level Main.cs is); IosGameWindow runs the game.
+  -->
+  <PropertyGroup>
+    <GenerateAssemblyTitleAttribute>false</GenerateAssemblyTitleAttribute>
+    <GenerateAssemblyDescriptionAttribute>false</GenerateAssemblyDescriptionAttribute>
+    <GenerateAssemblyCompanyAttribute>false</GenerateAssemblyCompanyAttribute>
+    <GenerateAssemblyProductAttribute>false</GenerateAssemblyProductAttribute>
+    <GenerateAssemblyCopyrightAttribute>false</GenerateAssemblyCopyrightAttribute>
+    <GenerateAssemblyTrademarkAttribute>false</GenerateAssemblyTrademarkAttribute>
+    <GenerateAssemblyConfigurationAttribute>false</GenerateAssemblyConfigurationAttribute>
+    <GenerateAssemblyVersionAttribute>false</GenerateAssemblyVersionAttribute>
+    <GenerateAssemblyFileVersionAttribute>false</GenerateAssemblyFileVersionAttribute>
+    <GenerateAssemblyInformationalVersionAttribute>false</GenerateAssemblyInformationalVersionAttribute>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\TDV\**\*.cs" Exclude="..\..\TDV\TDVServer\**;..\..\TDV\Three-D-Velocity-Binaries\**;..\..\TDV\obj\**;..\..\TDV\bin\**;..\..\TDV\GUI.cs;..\..\TDV\ClientPlatform.Windows.cs;..\..\TDV\ClientPlatform.Sdl.cs;..\..\TDV\SdlGameWindow.cs;..\..\TDV\Starter.cs" LinkBase="Game" />
+    <Compile Include="..\..\shared\GlobalAssemblyInfo.cs" Link="GlobalAssemblyInfo.cs" />
+    <EmbeddedResource Include="..\..\TDV\missions\*.tdvm" LogicalName="missions/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\TDV\Tracks\*.track" LogicalName="tracks/%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\shared\BPCSharedComponent\BPCSharedComponent.csproj" />
   </ItemGroup>
