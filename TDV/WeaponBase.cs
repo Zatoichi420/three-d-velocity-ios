@@ -136,8 +136,15 @@ namespace TDV
 			move();
 			if (Options.groundAttackRules
 				&& followTarget
-				&& origTarget != null)
-				z = origTarget.z;
+				&& origTarget != null) {
+				// A missile from the ground climbs toward a jet at a limited rate; jumping straight to the jet's
+				// height made ground fire impossible to dodge (see GroundMissiles). Weapons dropped on ground targets
+				// still go straight to their height, as in the original.
+				if (GroundMissiles.firedFromGroundAt(weapon.creator, origTarget))
+					z = GroundMissiles.climbToward(z, origTarget.z, Common.interval);
+				else
+					z = origTarget.z;
+			}
 			if (damage < 1) {
 				expl = DSound.LoadSound(DSound.SoundPath + "/m4-1.wav");
 				DSound.PlaySound(expl, true, false);

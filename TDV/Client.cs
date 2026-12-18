@@ -17,6 +17,7 @@
 * says why the server turned a login down (wrong password, banned...). The admin menu moved to ServerMenus.cs.
 * Changes (2026, chat rooms): when an admin removes the room we are in, the server says so and the chat room closes.
 * Changes (2026, co-op strike): the mission from the server (cmd_strikeMission) and enemies other pilots destroyed (cmd_strikeDestroyed).
+* Changes (2026, online lag): the receive loop handles every waiting message instead of one per 50 ms (see processRCV).
 * Changes (2026, online racing): the race track from the server (cmd_raceTrack) and server-decided finishes (cmd_raceFinished).
 */
 using System;
@@ -702,6 +703,9 @@ namespace TDV
 			sendData(CSCommon.buildCMDString(command, args));
 		}
 
+		/// <summary>How long the receive loop rests when no message is waiting, in milliseconds.</summary>
+		private const int idleWaitMs = 5;
+
 		private static void processRCV()
 		{
 			try
@@ -959,7 +963,13 @@ namespace TDV
 						} //while more data to read
 						cmds.Close();
 					} //if got data
-					Thread.Sleep(50);
+					// The original read one message and then slept 50 ms, so the game took in at most 20 messages a
+					// second. Each jet sends about 10 updates a second, so with three or more other players the
+					// messages piled up: other jets lagged further and further behind (ghosts), and replies the game
+					// waited for (respawn, player list) were stuck behind the pile until the request timed out.
+					// Now everything waiting is handled straight away, and the loop only rests when nothing is left.
+					if (stream == null)
+						Thread.Sleep(idleWaitMs);
 				} //while live connection
 			}
 			catch (Exception e)

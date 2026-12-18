@@ -5,6 +5,7 @@
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
 * Changes (2026, forum report): radar stations fire at any height and aim where the player will be (aimAt).
+* Changes (2026, instant hits): no firing at a jet nearly overhead, since ground missiles now climb at a limited rate (GroundMissiles).
 */
 using System;
 using System.IO;
@@ -44,6 +45,9 @@ namespace TDV
 		{
 			if (weapon.isValidLock() && weapon.inFiringRange()) {
 				Projector t = weapon.getLockedTarget();
+				// A jet almost straight overhead is out of reach: the missile can't climb to it in time.
+				if (!GroundMissiles.canReach(Degrees.getDistanceBetween(x, y, t.x, t.y), t.z - z, MissileSpeed))
+					return null;
 				direction = aimAt(x, y, t.x, t.y, t.direction, t.speed, MissileSpeed);
 			}
 			return base.fireWeapon();

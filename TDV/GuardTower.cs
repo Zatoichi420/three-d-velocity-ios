@@ -4,9 +4,11 @@
 * - You state which parts of this source were changed in your work
 * Note that containing works (such as SharpDX) may be available under a different license.
 * Copyright (C) Munawar Bijani
+* Changes (2026, instant hits): no firing at a jet nearly overhead (GroundMissiles).
 */
 using System;
 using System.Threading;
+using BPCSharedComponent.VectorCalculation;
 
 namespace TDV
 {
@@ -26,6 +28,20 @@ namespace TDV
 		public GuardTower()
 			: this(0f, 0f)
 		{ }
+
+		/// <summary>
+		/// Doesn't fire at a jet nearly overhead: ground missiles climb at a limited rate (GroundMissiles), so the
+		/// missile would pass underneath.
+		/// </summary>
+		protected override String fireWeapon()
+		{
+			if (weapon.isValidLock()) {
+				Projector t = weapon.getLockedTarget();
+				if (t != null && !GroundMissiles.canReach(Degrees.getDistanceBetween(x, y, t.x, t.y), t.z - z, RadarTower.MissileSpeed))
+					return null;
+			}
+			return base.fireWeapon();
+		}
 
 		public override void move()
 		{
