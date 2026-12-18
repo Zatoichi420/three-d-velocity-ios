@@ -835,6 +835,13 @@ static class Program
 		int lead = RadarTower.aimAt(0f, 0f, 0f, 10f, 90, 500f, 1500f);
 		Check("A radar leads a jet crossing in front of it", lead > 10 && lead < 30, "heading " + lead);
 		Check("A radar aims straight at a jet it can't catch", RadarTower.aimAt(0f, 0f, 0f, 10f, 0, 3000f, 1500f) == 0);
+		// Ground missiles climb toward a jet at a limited rate instead of jumping to its height (instant hits).
+		Check("A ground missile climbs only part of the way in one tick", GroundMissiles.climbToward(0f, 20000f, Common.interval) == GroundMissiles.ClimbFeetPerSecond * Common.interval);
+		Check("A ground missile stops at the jet's height", GroundMissiles.climbToward(19900f, 20000f, Common.interval) == 20000f);
+		Check("A ground missile dives toward a lower jet", GroundMissiles.climbToward(5000f, 0f, Common.interval) < 5000f);
+		Check("A ground site can't reach a jet nearly overhead", !GroundMissiles.canReach(0.5f, 20000f, RadarTower.MissileSpeed));
+		Check("A ground site can reach a jet a few miles away", GroundMissiles.canReach(5f, 20000f, RadarTower.MissileSpeed));
+		Check("A ground site reaches a jet at its own height anywhere", GroundMissiles.canReach(0.1f, 0f, RadarTower.MissileSpeed));
 		RadarTower radar = null;
 		WithSounds(() => radar = new RadarTower(0f, 0f, false));
 		Check("A radar's missiles reach a jet far above it", radar.weapon.firingRange.verticalDistance >= 40000f);

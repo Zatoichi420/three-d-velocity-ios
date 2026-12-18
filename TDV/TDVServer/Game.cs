@@ -17,6 +17,7 @@
 * announces laps and finishes, and ends the race with results and valor points for the places.
 * Changes (2026, watching games): spectators can join a game under way and are started at once; a pilot shot down
 * in a co-op strike can stay to watch (cmd_strikeWatch) and spectators can ask how it stands (cmd_strikeProgress).
+* Changes (2026, online lag): each pass handles up to MaxPacketsPerPass messages from a player, not one.
 */
 #define SERVER
 using System;
@@ -326,6 +327,9 @@ namespace TDVServer
 		/// This method will periodically tick and check if a client has sent data.
 		/// It will run on its own thread and is the main operation of the server.
 		/// </summary>
+		/// <summary>The most messages handled from one player in one pass of the game loop.</summary>
+		private const int MaxPacketsPerPass = 32;
+
 		private void startMonitoringForData()
 		{
 			const int waitTime = 10;
@@ -347,7 +351,12 @@ namespace TDVServer
 								else if (player.processKick())
 									dropPlayer(s, player.name, "has been removed from the server by an admin.");
 								else {
-									performCMDRCV(s, player.client);
+									// Handle everything this player has sent since the last pass (up to a limit, so one
+									// player can't hold up the rest). One message per pass fell behind once players
+									// sent faster than the loop went round.
+									for (int n = 0; n < MaxPacketsPerPass && clientList.ContainsKey(s); n++)
+										if (!performCMDRCV(s, player.client))
+											break;
 									// Voice that came in over UDP since the last pass.
 									if (clientList.ContainsKey(s))
 										while (player.voiceIn.TryDequeue(out VoicePacket queued))
@@ -426,13 +435,13 @@ namespace TDVServer
 		/// </summary>
 		/// <param name="tag">The GUID of the player to perform commands on</param>
 		/// <param name="client">The player's TcpClient object</param>
-		private void performCMDRCV(String tag, TcpClient client)
+		private bool performCMDRCV(String tag, TcpClient client)
 		{
 			if (!CSCommon.isLiveConnection(client))
-				return;
+				return false;
 			MemoryStream stream = CSCommon.getData(client);
 			if (stream == null)
-				return;
+				return false;
 
 			BinaryReader rcvData = new BinaryReader(stream);
 			//rcvData is the list of serverCommands.
@@ -444,7 +453,7 @@ namespace TDVServer
 					start = rcvData.BaseStream.Position;
 					c = rcvData.ReadSByte();
 					if (c > 4)
-						return;
+						return true;
 					if (c == 1) {
 						command = rcvData.ReadByte();
 						if (ServerCommands.TryHandle(command, rcvData, clientList[tag]))
@@ -629,11 +638,11 @@ namespace TDVServer
 								String name = clientList[tag].name;
 								removeFromGame(tag, true, DisconnectMethod.midGame);
 								sendMessage(name + " has left the game.", null);
-								return; //no need to process things further.
+								return true; //no need to process things further.
 
 							case CSCommon.cmd_deleteFromGame: //silent exit
 								removeFromGame(tag, true, DisconnectMethod.gameEnded); //delete will only be sent on successful game end
-								return; //no need to process data further.
+								return true; //no need to process data further.
 						} //switch
 					} //if explicit command
 					else {
@@ -644,7 +653,7 @@ namespace TDVServer
 						if (updateSize < 1 + sizeof(uint) + 1 || updateSize > available) {
 							output(LoggingLevels.error, "Ignored a malformed update from " + clientList[tag].name + ": size " + updateSize
 								+ ", but " + available + " bytes arrived.");
-							return;
+							return true;
 						}
 						byte[] buffer = new byte[updateSize];
 						long afterSize = rcvData.BaseStream.Position;
@@ -683,6 +692,7 @@ namespace TDVServer
 			catch (Exception e) {
 				output(LoggingLevels.error, "Error while reading data from " + tag + ". Char = " + c + Environment.NewLine + "Last command: " + command + Environment.NewLine + "Stack trace: " + e.Message + e.StackTrace);
 			} //catch
+			return true;
 		}
 
 		/// <summary>

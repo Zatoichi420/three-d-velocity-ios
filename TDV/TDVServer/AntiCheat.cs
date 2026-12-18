@@ -11,6 +11,7 @@
 * never fired. In "watch" mode (the default) it only logs; in "enforce" mode it also drops the bad data and
 * kicks repeat offenders.
 * Changes (2026, online racing): FlightUpdate keeps the heading, for the race referee.
+* Changes (2026, false alarms): an undamaged plane switching jet type (IsJetSwitch) is not healing, and only gunfire counts toward the fire rate.
 */
 using System;
 using System.Collections.Generic;
@@ -116,6 +117,27 @@ namespace TDVServer
 		/// Fire actions allowed in any ShotWindow: full-rate gunfire for the whole stretch, plus a lag spike's worth.
 		/// A game sending fire faster than the guns can (13 or more a second, held) goes over it.
 		/// </summary>
+		/// <summary>
+		/// True if damage points going from one value to another is just an undamaged plane changing jet type: the
+		/// game makes the player's chosen jet, then switches when the server says which jet they fly in this game, and
+		/// full health is 2,000 times the jet's toughness (a light jet has 1,700, the original 2,000).
+		/// </summary>
+		public static bool IsJetSwitch(int from, int to)
+		{
+			return IsFullHealth(from) && IsFullHealth(to);
+		}
+
+		private static bool IsFullHealth(int damage)
+		{
+			foreach (TDV.Jet j in TDV.Jets.All)
+				if (Math.Abs(damage - (int)Math.Round(PlaneDamagePoints * j.Toughness)) <= 1)
+					return true;
+			return false;
+		}
+
+		/// <summary>A player's or bot's damage points at full health in the original jet.</summary>
+		public const int PlaneDamagePoints = 2000;
+
 		public static int MaxShotsPerWindow => (int)Math.Ceiling(MaxShotsPerSecond * (ShotWindow + ShotLagAllowance).TotalSeconds);
 		/// <summary>How long after firing at someone a player can still be credited with shooting them down.</summary>
 		public static readonly TimeSpan KillCreditWindow = TimeSpan.FromSeconds(120);
@@ -198,7 +220,7 @@ namespace TDVServer
 			// raises them mid-flight is healing that shouldn't happen.
 			bool respawnedOrLanded = (t.damage.HasValue && t.damage.Value <= 0) || t.onRunway || (u.OnRunway ?? false);
 			if (u.Damage.HasValue) {
-				if (t.damage.HasValue && u.Damage.Value > t.damage.Value && !respawnedOrLanded)
+				if (t.damage.HasValue && u.Damage.Value > t.damage.Value && !respawnedOrLanded && !IsJetSwitch(t.damage.Value, u.Damage.Value))
 					report(sender, "had their damage points go up from " + t.damage.Value + " to " + u.Damage.Value + " in mid-flight");
 				if (respawnedOrLanded && u.Damage.Value > (t.damage ?? 0)) {
 					// New life or repaired: start counting weapons and position afresh.
@@ -232,10 +254,14 @@ namespace TDVServer
 			foreach (string lockId in u.Locks)
 				t.lockId = lockId;
 			foreach (byte weapon in u.Fired) {
-				while (t.recentShots.Count > 0 && now - t.recentShots.Peek() > ShotWindow)
-					t.recentShots.Dequeue();
-				t.recentShots.Enqueue(now);
-				if (t.recentShots.Count > MaxShotsPerWindow) {
+				// Only gunfire counts toward the rate: the guns already fire once a tick when held, so a missile fired
+				// at the same time (limited anyway by how many a plane carries, below) used to tip an honest player over.
+				if (weapon == guns) {
+					while (t.recentShots.Count > 0 && now - t.recentShots.Peek() > ShotWindow)
+						t.recentShots.Dequeue();
+					t.recentShots.Enqueue(now);
+				}
+				if (weapon == guns && t.recentShots.Count > MaxShotsPerWindow) {
 					report(sender, String.Format("fired faster than any gun can ({0} times in {1:0} seconds; the most possible is {2})",
 						t.recentShots.Count, ShotWindow.TotalSeconds, MaxShotsPerWindow));
 					drop = true;

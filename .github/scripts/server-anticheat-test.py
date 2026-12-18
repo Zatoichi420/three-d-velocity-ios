@@ -95,8 +95,10 @@ def main():
         alice, mallory = into_game(port, ["Alice", "Mallory"])
 
         print("Honest flying raises nothing")
+        # Mallory's game makes her chosen light jet (1,700 points), then the server says she flies the original
+        # (2,000): an undamaged plane switching jet type isn't healing.
         for i in range(5):
-            mallory.send(update(mallory.tag, x=10 + i * 0.05, y=10, z=10000, speed=600))
+            mallory.send(update(mallory.tag, damage=1700 if i == 0 else 2000, x=10 + i * 0.05, y=10, z=10000, speed=600))
             time.sleep(0.2)
         # Holding the trigger with the guns: one burst per 100 ms tick, then a lag spike delivers 5 seconds' worth at once.
         for i in range(30):
@@ -104,6 +106,9 @@ def main():
             time.sleep(0.1)
         alice.send(update(alice.tag, x=12, y=12, z=9000, speed=500, fire=[GUNS] * 50))
         alice.send(update(alice.tag, x=12, y=12, z=9000, speed=500, lock=mallory.tag, fire=[MISSILE]))
+        # Gunfire right up to the limit, with missiles fired at the same time: missiles don't count toward the rate.
+        alice.send(update(alice.tag, x=12, y=12, z=9000, speed=500, fire=[GUNS] * 170))
+        alice.send(update(alice.tag, x=12, y=12, z=9000, speed=500, lock=mallory.tag, fire=[MISSILE] * 2))
         time.sleep(0.5)
         assert not logged(output, "Anti-cheat (watch)"), "honest flying (or held gunfire over a laggy connection) was reported"
         alice.drain()
@@ -116,7 +121,7 @@ def main():
         mallory.send(update(mallory.tag, x=10.3, y=10, z=10000, speed=9000))
         assert updates_seen(alice), "watch mode dropped an update"
         assert logged(output, "Mallory reported a speed of 9000"), "impossible speed wasn't logged"
-        mallory.send(update(mallory.tag, x=400, y=400, z=10000, speed=600))
+        mallory.send(update(mallory.tag, damage=100, x=400, y=400, z=10000, speed=600))
         assert logged(output, "Mallory jumped"), "a jump across the map wasn't logged"
         mallory.send(update(alice.tag, x=1, y=1, z=1000, speed=500))
         assert logged(output, "isn't theirs"), "an update for someone else's plane wasn't logged"
