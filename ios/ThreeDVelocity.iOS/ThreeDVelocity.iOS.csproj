@@ -40,6 +40,13 @@
     <EmbeddedResource Include="..\..\TDV\Tracks\*.track" LogicalName="tracks/%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!-- The game's sounds, maps and race tracks, from the Three-D-Velocity-Binaries submodule, kept in their folders at the top of the app. -->
+  <ItemGroup>
+    <BundleResource Include="..\..\TDV\Three-D-Velocity-Binaries\s\**\*" Link="s\%(RecursiveDir)%(Filename)%(Extension)" />
+    <BundleResource Include="..\..\TDV\Three-D-Velocity-Binaries\maps\**\*" Link="maps\%(RecursiveDir)%(Filename)%(Extension)" />
+    <BundleResource Include="..\..\TDV\Three-D-Velocity-Binaries\tracks\**\*" Link="tracks\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\shared\BPCSharedComponent\BPCSharedComponent.csproj" />
   </ItemGroup>
